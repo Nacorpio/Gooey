@@ -41,8 +41,12 @@ A named theme value, such as an accent color, a spacing step, a corner radius or
 _Avoid_: Resource, variable, constant
 
 **Theme**:
-A complete set of Token values, applied to the whole app or to one subtree.
+A complete set of Token values, applied to the whole app or to one subtree, which can inherit from a base Theme and override only some of its Tokens.
 _Avoid_: Skin, palette
+
+**Theme Variant**:
+One version of a Theme for a display condition, such as light, dark or high contrast.
+_Avoid_: Mode, color scheme, flavor
 
 ### Input
 
@@ -111,6 +115,16 @@ _Avoid_: Screenshot, dump, UI state
 **Agent**:
 A program, usually driven by an LLM, that reads the Automation Tree and invokes Commands on behalf of a user.
 _Avoid_: Bot, assistant, automation client
+
+### Generated UI
+
+**UI Document**:
+A data description of a tree of Components, with their properties, Slots, Style variants and Command bindings, that an LLM can write and read.
+_Avoid_: View definition, markup, template, layout file
+
+**UI Patch**:
+A small change to a UI Document that adds, replaces or removes one part of it.
+_Avoid_: Diff, delta, update
 
 ### Observability
 
