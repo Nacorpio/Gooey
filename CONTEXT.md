@@ -1,6 +1,6 @@
 # Gooey
 
-A high-performance UI framework for .NET that owns its own windowing, input and rendering. It targets large, data-heavy applications such as chat clients, where every UI element must be customizable in both look and behavior.
+A high-performance UI framework for .NET that owns its own windowing, input and rendering. It targets large, data-heavy applications such as chat clients and agentic applications, and interface-based games, where every UI element must be customizable in both look and behavior.
 
 ## Language
 
@@ -58,9 +58,87 @@ _Avoid_: Middleware, preview handler, filter
 A named user intent, such as Message.Send, that is independent of the input that triggers it.
 _Avoid_: Action, shortcut, key binding
 
+**Command Risk**:
+How much harm a Command can do if run by mistake, from safe and read-only to destructive, which decides whether an agent needs the user's confirmation to run it.
+_Avoid_: Danger level, permission level, severity
+
 **Key Binding**:
 A mapping from a key combination to a Command, which users and Extensions can change.
 _Avoid_: Shortcut, hotkey
+
+### Animation
+
+**Animation**:
+A change of an Element's value over time or over progress, from a start value to a target, which a newer Animation on the same value can take over.
+_Avoid_: Tween, effect, storyboard
+
+**Transition**:
+An Animation that runs automatically when a Style value changes, instead of the value jumping.
+_Avoid_: Implicit animation, state animation
+
+**Spring**:
+An Animation driven by stiffness and damping instead of a fixed duration, which keeps its velocity when its target changes.
+_Avoid_: Physics animation, elastic easing
+
+**Timeline**:
+A composition of Animations that run in sequence, in parallel or staggered.
+_Avoid_: Storyboard, sequence, choreography
+
+**Motion Token**:
+A Token for motion: a duration, an easing or a Spring setting.
+_Avoid_: Animation preset, timing variable
+
+**Animation Clock**:
+The time source of a window's Animations, which can be paused, slowed or stepped by hand.
+_Avoid_: Timer, ticker
+
+### Frames
+
+**Render Mode**:
+Whether a window draws a new frame only when something visible changes (On Demand) or on every display refresh (Continuous).
+_Avoid_: Game mode, loop mode, refresh mode
+
+### Automation
+
+**Automation Tree**:
+The UI as seen from outside the app: each Element's role, name, state and the Commands it offers, read by screen readers, tests and AI agents.
+_Avoid_: Accessibility tree, UI tree, visual tree
+
+**Automation Snapshot**:
+A compact, readable description of part of the Automation Tree at one moment, sized for an agent to reason about.
+_Avoid_: Screenshot, dump, UI state
+
+**Agent**:
+A program, usually driven by an LLM, that reads the Automation Tree and invokes Commands on behalf of a user.
+_Avoid_: Bot, assistant, automation client
+
+### Observability
+
+**Frame Timeline**:
+The record of how long each phase of each recent frame took, and what it allocated.
+_Avoid_: Frame log, profiler trace, frame stats
+
+**Flight Recorder**:
+The always-kept last few seconds of the Frame Timeline, saved when a frame misses its budget.
+_Avoid_: Crash dump, black box
+
+**Invalidation Cause**:
+The Element and reason that made part of the UI need layout or drawing again.
+_Avoid_: Dirty reason, repaint trigger
+
+**Inspector**:
+The separate tool that shows a running app's Element tree, Automation Tree, Styles, input routes and Frame Timeline.
+_Avoid_: Debugger, dev tools, visualizer
+
+### Performance
+
+**Performance Budget**:
+The limit a Scenario must stay within, such as a p99 frame time or zero allocations per frame.
+_Avoid_: Target, SLA, threshold
+
+**Scenario**:
+A repeatable, measured use of real Components, such as scrolling a long Chat List or streaming an Agent response.
+_Avoid_: Benchmark case, test case, workload
 
 ### Packaging
 

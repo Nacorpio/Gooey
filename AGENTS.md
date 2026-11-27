@@ -20,6 +20,13 @@ Build settings live in `Directory.Build.props`: net11.0, latest C#, nullable on,
 - Validate arguments at the top of public methods with `ArgumentNullException.ThrowIfNull` and `ArgumentException.ThrowIfNullOrEmpty`, followed by a blank line.
 - Separate logical steps inside a method with blank lines.
 
+### C# 15 features
+
+Use the C# 14 and C# 15 features described in `docs/research/csharp-15.md`, following its Recommendations section. In particular:
+
+- Do not use the `union` keyword with struct cases on per-frame paths: it boxes every value (about 24 B per Input Event, measured). Use a `[Union]` struct with `HasValue` and `TryGetValue`, which allocates nothing and keeps exhaustiveness checks.
+- Do not use the memory safety preview or Runtime Async yet.
+
 ### Documentation comments
 
 - Every type and member has XML documentation, including private fields.
