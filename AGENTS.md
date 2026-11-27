@@ -5,7 +5,9 @@ Follow the style of the Silo project (`C:\Users\Black\source\repos\Silo`), with 
 - **Every member has an explicit access modifier, including `private`** (IDE0040). Silo omits `private`.
 - **Private fields, instance and static, are `_camelCase`**, for example `private int _count;` and `private static readonly Lock _gate = new();` (IDE1006). Silo uses camelCase without a prefix.
 
-Build settings live in `Directory.Build.props`: net11.0, latest C#, nullable on, implicit usings, warnings as errors, AOT-compatible, XML documentation generated.
+Take only the code style and the XML documentation style from Silo. Do not copy anything else from it (architecture, project layout, build or test setup, Markdown docs, code or names) unless the user asks for that specific thing.
+
+`Directory.Build.props` holds net11.0, latest C#, nullable on, implicit usings, AOT-compatible, and XML documentation generated.
 
 ### Source files
 
@@ -29,16 +31,26 @@ Use the C# 14 and C# 15 features described in `docs/research/csharp-15.md`, foll
 
 ### Documentation comments
 
-- Every type and member has XML documentation, including private fields.
-- Properties start with "Gets" or "Gets or sets". Boolean returns say when they are `<see langword="true"/>`.
-- Public types get a `<remarks>` section when the behavior is not obvious, and an `<example>` with `<code language="csharp">`.
+Follow the XML documentation style of Silo.
+
+- Every type and member has XML documentation, including private fields and enum members.
+- Keep a summary to one line when it fits: `/// <summary>The number of increments.</summary>`. Use a multi-line summary only when one line cannot hold it.
+- Write plain, short sentences that say what a thing is or does for its caller, not how it is implemented.
+- Properties start with "Gets" or "Gets or sets", and end with the default when there is one: "The default is `<see langword="null"/>`."
+- Constructors start with "Creates", followed by the state of the new object: "Creates a Chat List with no messages."
+- `<param>` describes the value, with its unit or format where it matters: "The Class name, without the leading dot."
+- `<returns>` for a Boolean says when it is `<see langword="true"/>`, and adds when it is `<see langword="false"/>` only if that is not obvious.
+- `<exception>` states the condition that causes it: "`<paramref name="name"/>` is empty, or the owner already declares a property with that name."
+- Interface implementations and overrides use `/// <inheritdoc/>` unless they behave differently from the base.
+- Public types get `<remarks>`, with one `<para>` per idea, when the behavior is not obvious, and an `<example>` with `<code language="csharp">` that shows typical use. Escape `<` and `>` in code examples as `&lt;` and `&gt;`.
+- Refer to code with `<see cref="..."/>`, to keywords with `<see langword="..."/>`, to parameters with `<paramref name="..."/>`, and to literal values and names that are not symbols with `<c>...</c>`. Do not use `<value>` or `<seealso>`.
 - Use glossary terms from `CONTEXT.md`, capitalized as they appear there (Element, Behavior, Token).
+- Line comments (`//`) are rare. Use one only to explain *why* code does something that would otherwise look wrong, as a full sentence. Never restate what the code does.
 
 ### Tests
 
-- xUnit v3 on Microsoft.Testing.Platform. Test projects live in `tests/<Project>.Tests/`, set `OutputType` to `Exe`, `IsAotCompatible` to `false` and `GenerateDocumentationFile` to `false`.
 - Test classes have no namespace and are named `<Subject>Tests`.
-- Test methods are sentences with underscores that state the behavior, for example `Adding_a_child_sets_its_parent_and_removing_clears_it`.
+- Test methods are sentences with underscores that state the behavior, for example `Pressing_enter_without_shift_invokes_the_send_command`.
 - Arrange, act and assert are separated by blank lines.
 
 ## Agent skills
