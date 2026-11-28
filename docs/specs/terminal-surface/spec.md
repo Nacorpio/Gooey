@@ -68,6 +68,12 @@ A terminal is a grid of cells, which is the best case for Gooey's renderer and s
    - In the Console, images need no wire protocol: output blocks can contain image cells through the C# API.
    - For the Shell Host, support the **Kitty graphics protocol first**, because it carries full RGBA images without palette loss, can place, move and reuse an image by ID, and so matches the quality goal. Support **Sixel second** for compatibility, because more existing command-line tools emit it and Windows Terminal supports it; it is limited to a palette and must be resent to redraw.
 
+## Tickets and what comes later (2026-11-28)
+
+Version 1 is ticketed under `issues/`: the Terminal Surface (tickets 01 to 10), the Console (11 to 14), and a comparison with Windows Terminal, Alacritty and WezTerm (15). The escape sequence parser and keyboard encoding are in version 1 because decision 1 requires them to be written for a pseudo-terminal from the start.
+
+The Shell Host is ticketed when it becomes next: a ConPTY backend on Windows, then the Kitty graphics protocol, then Sixel. The open questions below belong with it.
+
 ## Open questions
 
 - Which shells and tools must the Shell Host be tested against (PowerShell, cmd, bash in WSL, vim, tmux)?
