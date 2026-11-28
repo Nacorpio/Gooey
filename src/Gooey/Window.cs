@@ -32,6 +32,9 @@ namespace Gooey;
 /// </example>
 public sealed class Window : IDisposable
 {
+    /// <summary>The platform, which waits for the render thread without blocking messages the operating system sends.</summary>
+    private readonly IPlatform _platform;
+
     /// <summary>The operating system window.</summary>
     private readonly IPlatformWindow _platformWindow;
 
@@ -49,6 +52,9 @@ public sealed class Window : IDisposable
 
     /// <summary>Guards the hand-over between the threads; the render thread waits on it for packets.</summary>
     private readonly object _gate = new();
+
+    /// <summary>Signaled by the render thread after each frame it presents, and when it ends.</summary>
+    private readonly AutoResetEvent _frameDone = new(false);
 
     /// <summary>The packet waiting for the render thread. Guarded by <see cref="_gate"/>.</summary>
     private FramePacket _pendingPacket;
@@ -93,6 +99,7 @@ public sealed class Window : IDisposable
         ArgumentNullException.ThrowIfNull(gpu);
         ArgumentNullException.ThrowIfNull(options);
 
+        _platform = platform;
         _gpu = gpu;
         _uiThreadId = Environment.CurrentManagedThreadId;
         _platformWindow = platform.CreateWindow(options, new Events(this));
@@ -101,10 +108,10 @@ public sealed class Window : IDisposable
 
         var initialSize = _size;
         _renderThread = new Thread(() => RenderLoop(initialSize)) { IsBackground = true, Name = "Gooey render thread" };
+        _platformWindow.Show();
         _renderThread.Start();
 
         Invalidate();
-        _platformWindow.Show();
     }
 
     /// <summary>Gets or sets the color the window is cleared to. The default is <see cref="Color.White"/>.</summary>
@@ -158,12 +165,19 @@ public sealed class Window : IDisposable
     /// <exception cref="Exception">The render thread failed; the exception is the one it threw.</exception>
     public void Flush()
     {
-        lock (_gate)
+        while (true)
         {
-            while (_lastPresented < _lastHandedOver && !_renderThreadEnded)
-                Monitor.Wait(_gate);
+            lock (_gate)
+            {
+                if (_lastPresented >= _lastHandedOver || _renderThreadEnded)
+                {
+                    _renderError?.Throw();
 
-            _renderError?.Throw();
+                    return;
+                }
+            }
+
+            _platform.Wait(_frameDone);
         }
     }
 
@@ -182,6 +196,7 @@ public sealed class Window : IDisposable
             _platformWindow.Close();
 
         _platformWindow.Dispose();
+        _frameDone.Dispose();
     }
 
     /// <summary>Builds the frame packet on the UI thread and hands it to the render thread.</summary>
@@ -233,7 +248,19 @@ public sealed class Window : IDisposable
             Monitor.PulseAll(_gate);
         }
 
+        // Releasing a swap chain can send messages to this thread, so a plain Join could deadlock until the surface is gone.
+        while (!HasRenderThreadEnded())
+            _platform.Wait(_frameDone);
+
         _renderThread.Join();
+    }
+
+    /// <summary>Gets whether the render thread has released its surface and ended its loop.</summary>
+    /// <returns><see langword="true"/> once the render thread no longer touches GPU objects.</returns>
+    private bool HasRenderThreadEnded()
+    {
+        lock (_gate)
+            return _renderThreadEnded;
     }
 
     /// <summary>Creates the GPU surface, then records and presents each frame packet until the window closes.</summary>
@@ -259,27 +286,39 @@ public sealed class Window : IDisposable
                 Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes));
 
                 lock (_gate)
-                {
                     _lastPresented = Math.Max(_lastPresented, packet.FrameNumber);
-                    Monitor.PulseAll(_gate);
-                }
+
+                _frameDone.Set();
             }
         }
         catch (Exception exception)
         {
-            lock (_gate)
-                _renderError = ExceptionDispatchInfo.Capture(exception);
+            KeepRenderError(exception);
         }
         finally
         {
-            surface?.Dispose();
+            try
+            {
+                surface?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                KeepRenderError(exception);
+            }
 
             lock (_gate)
-            {
                 _renderThreadEnded = true;
-                Monitor.PulseAll(_gate);
-            }
+
+            _frameDone.Set();
         }
+    }
+
+    /// <summary>Keeps the first failure of the render thread, for <see cref="Flush"/> to rethrow.</summary>
+    /// <param name="exception">The failure.</param>
+    private void KeepRenderError(Exception exception)
+    {
+        lock (_gate)
+            _renderError ??= ExceptionDispatchInfo.Capture(exception);
     }
 
     /// <summary>Waits on the render thread for the next frame packet.</summary>

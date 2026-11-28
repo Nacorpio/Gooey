@@ -1,0 +1,165 @@
+using System.Runtime.InteropServices;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.Windows.Windows;
+
+namespace Gooey.Platform.Windows;
+
+/// <summary>A Win32 window, created by <see cref="Win32Platform"/>.</summary>
+internal sealed unsafe class Win32Window : IPlatformWindow
+{
+    /// <summary>The window style of a normal resizable top-level window.</summary>
+    private const uint Style = WS.WS_OVERLAPPEDWINDOW;
+
+    /// <summary>The receiver of the window's events.</summary>
+    private readonly IPlatformWindowEvents _events;
+
+    /// <summary>The handle that lets the window procedure find this object.</summary>
+    private GCHandle _self;
+
+    /// <summary>Whether a frame was requested and its message has not been handled yet; set from any thread.</summary>
+    private int _frameRequested;
+
+    /// <summary>Whether the window is created, so its events may be forwarded.</summary>
+    private bool _created;
+
+    /// <summary>Whether the window has been destroyed.</summary>
+    private bool _destroyed;
+
+    /// <summary>Creates a hidden window with the given title and client size.</summary>
+    /// <param name="platform">The platform that creates the window.</param>
+    /// <param name="options">The title and client size.</param>
+    /// <param name="events">The receiver of the window's events.</param>
+    /// <exception cref="InvalidOperationException">The operating system could not create the window.</exception>
+    public Win32Window(Win32Platform platform, WindowOptions options, IPlatformWindowEvents events)
+    {
+        Platform = platform;
+        _events = events;
+        _self = GCHandle.Alloc(this);
+
+        fixed (char* className = Win32Platform.WindowClassName)
+        fixed (char* title = options.Title)
+        {
+            Handle = CreateWindowExW(0, className, title, Style, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
+                HWND.NULL, HMENU.NULL, GetModuleHandleW(null), (void*)GCHandle.ToIntPtr(_self));
+        }
+
+        if (Handle == HWND.NULL)
+        {
+            _self.Free();
+            throw new InvalidOperationException($"CreateWindowExW failed with error {Marshal.GetLastSystemError()}.");
+        }
+
+        SetClientSize(options.Size);
+        _created = true;
+    }
+
+    /// <summary>Gets the platform that created the window.</summary>
+    public Win32Platform Platform { get; }
+
+    /// <summary>Gets the window handle.</summary>
+    public HWND Handle { get; }
+
+    /// <inheritdoc/>
+    public PixelSize ClientSize
+    {
+        get
+        {
+            RECT rect;
+            GetClientRect(Handle, &rect);
+
+            return new PixelSize(rect.right - rect.left, rect.bottom - rect.top);
+        }
+    }
+
+    /// <inheritdoc/>
+    public NativeSurface Surface => new(NativeSurfaceKind.Win32Window, Handle);
+
+    /// <inheritdoc/>
+    public void Show() => ShowWindow(Handle, SW.SW_SHOWNORMAL);
+
+    /// <inheritdoc/>
+    public void RequestFrame()
+    {
+        if (Interlocked.Exchange(ref _frameRequested, 1) == 0)
+            PostMessageW(Handle, Win32Platform.FrameRequestMessage, 0, 0);
+    }
+
+    /// <inheritdoc/>
+    public void Resize(PixelSize size)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(size.Width, 1, nameof(size));
+        ArgumentOutOfRangeException.ThrowIfLessThan(size.Height, 1, nameof(size));
+
+        SetClientSize(size);
+    }
+
+    /// <inheritdoc/>
+    public void Close()
+    {
+        if (!_destroyed)
+            DestroyWindow(Handle);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => Close();
+
+    /// <summary>Handles a window message.</summary>
+    /// <param name="hwnd">The window handle.</param>
+    /// <param name="message">The message.</param>
+    /// <param name="wParam">The first message parameter.</param>
+    /// <param name="lParam">The second message parameter.</param>
+    /// <param name="result">The result of handling the message.</param>
+    /// <returns><see langword="true"/> when the window handled the message; <see langword="false"/> when the default handling applies.</returns>
+    internal bool TryHandle(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam, out LRESULT result)
+    {
+        result = 0;
+        switch (message)
+        {
+            case Win32Platform.FrameRequestMessage:
+                Interlocked.Exchange(ref _frameRequested, 0);
+                if (_created && !_destroyed)
+                    _events.OnFrameRequested();
+                return true;
+
+            case WM.WM_SIZE:
+                if (_created && wParam != SIZE_MINIMIZED)
+                    _events.OnResized(new PixelSize((int)(lParam & 0xFFFF), (int)((lParam >> 16) & 0xFFFF)));
+                return true;
+
+            // The frames the render thread presents cover the client area, so erasing it first would only flicker.
+            case WM.WM_ERASEBKGND:
+                result = 1;
+                return true;
+
+            case WM.WM_DPICHANGED:
+                var suggested = (RECT*)lParam;
+                SetWindowPos(hwnd, HWND.NULL, suggested->left, suggested->top, suggested->right - suggested->left,
+                    suggested->bottom - suggested->top, SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE);
+                return true;
+
+            case WM.WM_DESTROY:
+                _destroyed = true;
+                Platform.OnWindowDestroyed();
+                _events.OnClosed();
+                return true;
+
+            case WM.WM_NCDESTROY:
+                SetWindowLongPtrW(hwnd, GWLP.GWLP_USERDATA, 0);
+                _self.Free();
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Sizes the window so its client area has the given size at the window's current DPI.</summary>
+    /// <param name="size">The client size, in physical pixels.</param>
+    private void SetClientSize(PixelSize size)
+    {
+        var rect = new RECT(0, 0, size.Width, size.Height);
+        AdjustWindowRectExForDpi(&rect, Style, false, 0, GetDpiForWindow(Handle));
+        SetWindowPos(Handle, HWND.NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+            SWP.SWP_NOMOVE | SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE);
+    }
+}

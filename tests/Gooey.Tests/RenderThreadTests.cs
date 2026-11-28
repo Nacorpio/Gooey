@@ -71,9 +71,22 @@ public sealed class RenderThreadTests
         var platform = new FakePlatform();
         using var window = WindowFrameTests.OpenFirstFrame(platform, new FakeGpuBackend());
 
-        var change = Task.Run(() => window.Background = Color.Black);
+        Exception? thrown = null;
+        var other = new Thread(() =>
+        {
+            try
+            {
+                window.Background = Color.Black;
+            }
+            catch (Exception exception)
+            {
+                thrown = exception;
+            }
+        });
+        other.Start();
+        other.Join();
 
-        await Assert.That(async () => await change).Throws<InvalidOperationException>();
+        await Assert.That(thrown).IsTypeOf<InvalidOperationException>();
     }
 
     /// <summary>Checks that a failure on the render thread reaches the UI thread when it waits for frames.</summary>

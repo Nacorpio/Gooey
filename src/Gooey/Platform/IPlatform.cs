@@ -33,4 +33,15 @@ public interface IPlatform
     /// <summary>Handles the messages that are waiting, without waiting for more.</summary>
     /// <returns><see langword="true"/> while at least one window is open.</returns>
     public bool DispatchPending();
+
+    /// <summary>Blocks the UI thread until a handle is signaled, while still handling the messages that other threads send to its windows.</summary>
+    /// <remarks>
+    /// <para>
+    /// A GPU API may send messages to a window from the render thread, for example when a swap chain is resized or
+    /// released, so the UI thread must keep handling them whenever it waits for the render thread. Posted messages
+    /// and input are not handled during the wait.
+    /// </para>
+    /// </remarks>
+    /// <param name="handle">The handle to wait for.</param>
+    public void Wait(WaitHandle handle);
 }

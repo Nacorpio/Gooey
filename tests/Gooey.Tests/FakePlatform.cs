@@ -36,6 +36,14 @@ public sealed class FakePlatform : IPlatform
         return _windows.Count > 0;
     }
 
+    /// <inheritdoc/>
+    public void Wait(WaitHandle handle)
+    {
+        ArgumentNullException.ThrowIfNull(handle);
+
+        handle.WaitOne();
+    }
+
     /// <summary>Runs one frame for each window that requested one.</summary>
     public void RunPendingFrames()
     {
