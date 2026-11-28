@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="ChatListA/ChatListA.csproj" />
+  <Project Path="ChatListB/ChatListB.csproj" />
+  <Project Path="Common/Common.csproj" />
+</Solution>
