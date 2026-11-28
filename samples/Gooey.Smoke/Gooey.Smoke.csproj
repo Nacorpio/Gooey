@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\src\Gooey\Gooey.csproj" />
     <ProjectReference Include="..\..\src\Gooey.Platform.Windows\Gooey.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\Gooey.Rendering.D3D12\Gooey.Rendering.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Generators\Gooey.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>
