@@ -161,6 +161,40 @@ public sealed class SignalCollectionTests
         await Assert.That(log.ToString()).IsEqualTo("Insert 0 a | Insert 1 b | Insert 2 echo");
     }
 
+    /// <summary>Checks that disposing a subscription stops its reports.</summary>
+    [Test]
+    public async Task Disposing_the_subscription_stops_reports()
+    {
+        var messages = new SignalCollection<string>();
+        var log = Subscribe(messages);
+        messages.Add("a");
+
+        log.Subscription!.Dispose();
+        messages.Add("b");
+
+        await Assert.That(log.ToString()).IsEqualTo("Insert 0 a");
+    }
+
+    /// <summary>Checks that each edit that changes the collection is recorded as one Invalidation Cause with the collection's identifier.</summary>
+    [Test]
+    public async Task Each_edit_is_recorded_as_an_invalidation_cause()
+    {
+        var messages = new SignalCollection<string>(["a", "b"]);
+        using var causes = InvalidationCauseLog.Start(1024);
+
+        messages.Add("c");
+        using (messages.BeginBatch())
+        {
+            messages.Move(0, 1);
+            messages[0] = "B";
+        }
+
+        messages[0] = "B";
+
+        var recorded = causes.ToArray().Count(cause => cause.SignalId == messages.Id && cause.Reason == InvalidationReason.SignalWrite);
+        await Assert.That(recorded).IsEqualTo(3);
+    }
+
     /// <summary>Checks that editing a subscribed Signal Collection, alone and in batches, allocates nothing once warmed up.</summary>
     [Test]
     public async Task Steady_state_edits_and_batches_allocate_nothing()

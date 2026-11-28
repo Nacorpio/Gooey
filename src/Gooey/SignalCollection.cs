@@ -7,6 +7,8 @@ namespace Gooey;
 /// <remarks>
 /// <para>Every edit reports one <see cref="CollectionChange{T}"/> with the index it affected, so a subscriber such as a virtualized Chat List updates only the items that changed instead of scanning the whole list.</para>
 /// <para>A Signal Collection holds each subscribed target weakly, so subscribing does not keep the target alive. Once the target is collected, its subscription ends on its own. Pass a <see langword="static"/> lambda as the callback so it does not capture the target.</para>
+/// <para>Edits made inside a batch, begun with <see cref="BeginBatch"/>, are reported together in the order they were made when the batch ends. An edit a subscriber makes while changes are being reported is reported after them.</para>
+/// <para>Each edit that changes the collection is recorded as an Invalidation Cause, with the collection's <see cref="Id"/>, in every open <see cref="InvalidationCauseLog"/>.</para>
 /// <para>Reporting a change allocates nothing once subscribed. Reads and writes happen on the UI thread.</para>
 /// </remarks>
 /// <example>
@@ -45,6 +47,9 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
 
         _items = [.. items];
     }
+
+    /// <summary>Gets the identifier of the collection, unique in the process among Signals and Signal Collections, which Invalidation Causes refer to.</summary>
+    public long Id { get; } = SignalIds.Next();
 
     /// <inheritdoc/>
     public int Count => _items.Count;
@@ -152,6 +157,7 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
     /// <param name="change">The change to report.</param>
     private void Report(in CollectionChange<T> change)
     {
+        InvalidationCauseLog.RecordSignalWrite(Id);
         _pending.Add(change);
         if (_batchDepth == 0)
             ReportPending();

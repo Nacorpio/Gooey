@@ -86,6 +86,31 @@ flowchart LR
     Visible -- no --> Nothing["Nothing else happens"]
 ```
 
+Each edit reports one `CollectionChange<T>`: its kind (`Insert`, `Remove`, `Move` or `Replace`), the index it affected, the index a moved item came from, and the items involved.
+
+```csharp
+var messages = new SignalCollection<Message>();
+using var subscription = messages.Subscribe(chatList, static (chatList, change) => chatList.Apply(change));
+
+messages.Add(welcome);          // Insert at 0.
+messages.Insert(0, pinned);     // Insert at 0.
+messages.Move(1, 0);            // Move from 1 to 0.
+messages[1] = pinned with { Read = true }; // Replace at 1.
+messages.RemoveAt(0);           // Remove at 0.
+
+using (messages.BeginBatch())
+{
+    messages.Add(first);
+    messages.Add(second);
+} // Both Inserts are reported here, in order.
+```
+
+- Each change's indices refer to the collection just before that change, so applying the changes in the order they arrive keeps a copy of the list in step.
+- Edits inside a batch are reported together, in order, when the batch ends. Batches can nest; the outermost one reports.
+- Replacing an item with an equal one, or moving an item to its own index, reports nothing.
+- Subscriptions hold their target weakly, like a Signal's, and reporting a change allocates nothing once subscribers are in place.
+- Each edit is an Invalidation Cause carrying the collection's `Id`.
+
 ## The Environment
 
 Values that many Components need, such as the Theme, services and the Command registry, are read from the **Environment** instead of being passed through every Component. A subtree can provide its own values, for example its own Theme.
