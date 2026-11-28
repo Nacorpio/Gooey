@@ -1,6 +1,6 @@
 # 08: Key Bindings as data
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 06
 

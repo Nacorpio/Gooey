@@ -1,6 +1,6 @@
 # 06: Declare a Command and invoke it by name
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 01
 

@@ -1,6 +1,6 @@
 # 09: Probe EventSource and EventPipe under NativeAOT
 
-Status: ready-for-agent
+Status: resolved
 Type: research
 Blocked by: None (can start immediately)
 

@@ -1,6 +1,6 @@
 # 11: Headless windows in CI
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 10
 

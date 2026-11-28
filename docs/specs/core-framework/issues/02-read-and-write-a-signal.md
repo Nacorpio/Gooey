@@ -1,6 +1,6 @@
 # 02: Read and write a Signal on the UI thread
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 01
 

@@ -1,6 +1,6 @@
-﻿# 10: A window that clears to a color, On Demand, on a render thread
+# 10: A window that clears to a color, On Demand, on a render thread
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 01
 

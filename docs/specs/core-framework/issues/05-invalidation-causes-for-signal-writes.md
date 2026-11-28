@@ -1,6 +1,6 @@
 # 05: Invalidation Causes for Signal writes
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02
 

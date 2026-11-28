@@ -1,6 +1,6 @@
 # 04: Signal Collections report each change
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02
 

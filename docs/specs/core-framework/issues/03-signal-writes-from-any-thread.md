@@ -1,6 +1,6 @@
 # 03: Signal writes from any thread apply at the next frame boundary
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02
 
