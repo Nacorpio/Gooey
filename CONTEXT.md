@@ -150,6 +150,28 @@ _Avoid_: Animation preset, timing variable
 The time source of a window's Animations, which can be paused, slowed or stepped by hand.
 _Avoid_: Timer, ticker
 
+### Media
+
+**Video**:
+A Component that plays a video without controls, such as an inline chat clip.
+_Avoid_: Media element, clip view, video control
+
+**Video Player**:
+A Video with playback controls and captions.
+_Avoid_: Media player, video control
+
+**Audio Player**:
+A Component that plays audio without video, such as a voice message, with a waveform and a seek bar.
+_Avoid_: Voice note player, sound control
+
+**Media Source**:
+Where a Video or Audio Player reads its bytes from, supplied by the app.
+_Avoid_: Stream, URL, media file
+
+**Poster Frame**:
+The still image a Video shows while it is not playing.
+_Avoid_: Thumbnail, preview image, placeholder
+
 ### Windows
 
 **Window Chrome**:

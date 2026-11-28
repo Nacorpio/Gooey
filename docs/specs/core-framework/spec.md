@@ -149,7 +149,7 @@ Order rule: dependencies first; between milestones that are equally ready, the o
 - macOS and Linux, and the Metal and Vulkan backends: one spec each, before the public release.
 - Published comparisons with Avalonia, WPF, MAUI and Electron (ADR-0012): their own spec.
 - UI Documents (ADR-0013), custom window chrome (ADR-0015), the MCP server beyond what M7 needs, and Extensions loading (ADR-0006): later specs.
-- `Gooey.Media` and `Gooey.Vector`, split out of the animated-images spec.
+- `Gooey.Media` (`docs/specs/media/`) and `Gooey.Vector`, split out of the animated-images spec.
 
 ## Further Notes
 
