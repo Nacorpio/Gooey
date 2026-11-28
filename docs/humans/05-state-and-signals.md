@@ -12,7 +12,7 @@ sequenceDiagram
     participant Text as Text Element
     participant Frame as Next frame
 
-    Worker->>Queue: reply.Value = reply.Value + token
+    Worker->>Queue: reply.Value = text so far
     Note over Queue: writes from other threads wait<br/>for the next frame boundary
     Queue->>Signal: apply at frame start
     Signal->>Text: notify readers (one Element)
@@ -33,8 +33,9 @@ var reply = new Signal<string>("");
 var bubble = MessageBubble.Create(new(reply, Outgoing: false));
 
 // On any thread, many times per second:
+var text = new StringBuilder();
 await foreach (var token in model.StreamAsync(prompt))
-    reply.Value += token;
+    reply.Value = text.Append(token).ToString();
 ```
 
 One streamed token updates one text Element. The Chat List around it does not lay out again.
@@ -55,6 +56,31 @@ unread.Value = 3; // Equal value: no one is notified.
 - The Signal holds `badge` weakly, so a subscription never keeps its target alive; once `badge` is collected, its subscription ends. The callback is `static` and receives the target as a parameter, so it does not capture `badge` either.
 - Disposing the subscription stops its notifications. A subscriber may dispose it while it is being notified.
 - Reading and writing a Signal allocate nothing once subscribers are in place.
+
+## Writes from other threads
+
+The UI thread owns a **Frame Queue**. A Signal created on that thread applies a write from the UI thread at once, and queues a write from any other thread until the frame loop drains the queue at the next frame boundary:
+
+```csharp
+using var frames = new FrameQueue(); // On the UI thread, before the Signals it reads.
+var reply = new Signal<string>("");
+
+_ = Task.Run(async () =>
+{
+    var text = new StringBuilder();
+    await foreach (var token in model.StreamAsync(prompt))
+        reply.Value = text.Append(token).ToString(); // Queued, not applied.
+});
+
+frames.Drain(); // At the frame boundary: applies the queued writes and notifies subscribers.
+```
+
+- Several writes to one Signal between two drains notify its subscribers once, with the last value. A stream of 50 tokens in one frame costs one update.
+- Queued Signals are applied in the order of their first write since the last drain.
+- Queueing and draining allocate nothing once the queue has grown to fit one frame's writes.
+- A Signal created on a thread without a Frame Queue writes directly on every thread. Tests can create a Frame Queue and call `Drain` without opening a window.
+
+A background thread keeps its own copy of the state it builds, as `text` does above, and writes the result. Reading `Value` there, as in `reply.Value += token`, returns the value of the last drain, so tokens written since then would be lost. Reads belong on the UI thread.
 
 ## Why did it update? Invalidation Causes
 
