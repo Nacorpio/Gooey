@@ -60,6 +60,12 @@ var theme = Theme.FromBase(Themes.Default) with
 }
 ```
 
+## Tickets and what comes later (2026-11-28)
+
+Ticketed under `issues/`: built-in Densities for the app or a subtree, the open registry, Densities in Theme JSON, the `view.density` Command with per-user persistence, the picker Component, and animated changes.
+
+Ticketed when they become next: touch input raising the effective Density (after pen and touch input in Desktop Integration), and Densities in the UI Document schema (after ADR-0013 is built). The Element Reviewer's view of every Component at every Density belongs to `docs/specs/developer-tools/issues/03-element-reviewer.md`.
+
 ## Open questions
 
 - Should line height (not font size) follow Density too, as in some editors?
