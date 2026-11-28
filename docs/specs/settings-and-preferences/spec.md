@@ -110,7 +110,7 @@ Tickets are written for Stage 1 only.
 ### Settings Page (Stage 2)
 
 - Generated from the schema: categories become sections in a Navigation View (`docs/specs/app-shell-and-navigation/spec.md`).
-- The control follows the type: Switch for `bool`, Select or Radio Group for an enum, Number Box or Slider for numbers, Text Box for strings, Color Picker for colors, Shortcut Recorder for key bindings, Date Picker for dates. An app can replace any row with its own template.
+- The control follows the type: Switch for `bool`, Select or Radio Group for an enum, Number Box or Slider for numbers, Text Box for strings, Color Field for colors (`docs/specs/color/spec.md`), Shortcut Recorder for key bindings, Date Picker for dates. An app can replace any row with its own template.
 - Search covers names, descriptions and keywords, and highlights matches.
 - Deep links `settings/<section>/<key>` go through the Navigator.
 - Changes apply at once, with Undo in a Toast. Invalid values are stopped by Validators (`docs/specs/forms-and-flows/spec.md`) and never reach the store.

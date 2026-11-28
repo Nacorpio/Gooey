@@ -208,3 +208,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; later stages are ticketed when they become next.
 - Later ideas, not in any stage: Onion Skin Overlay, Contact Sheet, Rating Aggregate, Review History Timeline, Agent Annotation Ghosts, Review Prompt Chips, Latency Meter, Budget Bar, Token Override Tray, Dimension Strip, Context Stage and Stress Content Picker.
+- The Contrast Overlay computes its ratios with the core `Contrast` utility of `docs/specs/color/spec.md`.

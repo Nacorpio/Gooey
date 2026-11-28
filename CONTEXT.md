@@ -696,6 +696,40 @@ _Avoid_: Wizard step, question, check
 The Property Grid edits a reviewer kept during a review, saved in the Review Record as a ready-made change for the Component's next iteration.
 _Avoid_: Suggestion, patch, fix
 
+### Color
+
+**Color**:
+The core's color value: four floats in extended sRGB with straight alpha (ADR-0027).
+_Avoid_: RGBA, color value, brush
+
+**Color Space**:
+A way of numbering colors, such as sRGB, Display P3, OKLab or OKLCH, that `Color` converts to and from.
+_Avoid_: Color model, color mode
+
+**Swatch Set**:
+A named list of colors, optionally named and grouped, from the Theme, the document or recent colors.
+_Avoid_: Palette, color list
+
+**Color Picker**:
+A Component for choosing a color by eye or by value, with an HSV area, an OKLCH mode, sliders, inputs and swatches.
+_Avoid_: Color dialog, color chooser
+
+**Color Field**:
+A swatch button that opens the Color Picker in a Popover.
+_Avoid_: Color button, color input
+
+**Eyedropper**:
+A Component that samples a color from the app, or from the whole screen when the app allows it.
+_Avoid_: Color sampler, dropper
+
+**Gradient Editor**:
+A Component for building linear, radial and conic gradients from stops.
+_Avoid_: Gradient picker
+
+**Contrast**:
+The core utility that computes WCAG 2.2 contrast ratios and APCA values for two colors.
+_Avoid_: Contrast calculator, luminance check
+
 ### Viewers and canvas
 
 **Pan and Zoom**:

@@ -20,3 +20,5 @@ Container queries are the primary tool: a Component adapts to the size of its co
 ## Right-to-left languages
 
 The layout and Style APIs use logical directions (start and end) instead of physical ones (left and right) from version 1, such as `Padding.Start` instead of `Padding.Left`, so Arabic and Hebrew can mirror the layout. Mirroring itself can be completed later; the API shape cannot change after 1.0 without breaking every user (ADR-0023).
+
+Note (2026-11-28): ADR-0027 defines the color model behind CSS colors and gradients: four floats in extended sRGB, blending in gamma sRGB, and gradients interpolated in OKLab by default.

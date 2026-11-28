@@ -1,0 +1,20 @@
+---
+status: accepted
+---
+
+# Colors are four floats in extended sRGB, and gradients blend in OKLab
+
+Gooey stores a color as a public 16-byte `Color` struct: four `float`s in extended sRGB, gamma-encoded as in CSS, with straight alpha. Values outside 0 to 1 hold wide-gamut colors such as Display P3 today and HDR colors later. The core converts to and from linear sRGB, Display P3, HSL, HSV, OKLab and OKLCH, and reads and writes CSS color syntax (hex, `rgb()`, `hsl()`, `oklch()`, `color(display-p3 …)`). Blending stays in gamma sRGB, as browsers do, so CSS parity holds (ADR-0019). Gradients interpolate in OKLab by default, and a Token chooses another space; Elements and `Path` (`docs/specs/vector/spec.md`) use the same interpolation, so the same gradient looks the same on both. Decided in the color spec (`docs/specs/color/spec.md`).
+
+## Considered Options
+
+- **Four bytes of sRGB**: compact, but it cannot hold wide-gamut colors and loses precision every time colors are mixed or converted.
+- **Linear-light floats**: correct for physics, but CSS colors, Tokens and design tools all speak gamma-encoded sRGB, so every authored value would need converting and blending would no longer match browsers.
+- **Gradients in sRGB**: matches older CSS, but midpoints between saturated colors turn gray and muddy; OKLab keeps them vivid, as modern CSS allows.
+
+## Consequences
+
+- Every Token, Element, path and Component uses one color type, and Automation carries colors as CSS strings.
+- A `Color` is 16 bytes. Struct-of-arrays storage (ADR-0003) may pack color arrays to 8 bits per channel where the values allow, so dense screens do not pay four times the memory.
+- The swap chain stays SDR sRGB, so colors outside sRGB display clipped until the renderer gains HDR swap chains; the Color Picker warns about them.
+- One public `Contrast` utility (WCAG 2.2 and APCA) is built on this model and shared by every tool that judges readability.

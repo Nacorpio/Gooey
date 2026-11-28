@@ -166,3 +166,4 @@ Tickets are written for the next stage only, as in the core and components specs
 - Stage 1 and the probe ticket are ticketed first; later stages are ticketed when they become next.
 - The probe ticket checks `Server-Media-Foundation` and the decoders Media Foundation enumerates on a GitHub Windows runner, and records the result in this spec.
 - The animated-images spec keeps GIF, APNG, WebP and AVIF; Videos follow the same playback, visibility and memory rules.
+- Wide-gamut and HDR colors are defined by the color model (ADR-0027, `docs/specs/color/spec.md`); showing them waits for the same HDR swap chains as HDR video output.

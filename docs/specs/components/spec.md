@@ -256,7 +256,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   6. Advanced inputs: Search Box, Autocomplete, Tag Box, Password Box, Inline Edit, Masked Box, Verification Code, Phone Box, Money Box, Range Slider, Rating, Segmented Control, Chip Group, Tree Select, Transfer List, Query Box, Shortcut Recorder, File Drop Zone, File Path Box, Knob (`docs/specs/advanced-inputs/spec.md`).
   7. Alerts and feedback: Message Box, Info Bar, Skeleton, Empty State, Notification Center (`docs/specs/alerts-and-feedback/spec.md`).
   8. Date and time: Calendar, Date Picker, Time Picker, Date Time Picker, Date Range Picker, Duration Box, Relative Time (`docs/specs/date-and-time/spec.md`).
-  9. Color: Color Picker, Swatches, Eyedropper, Gradient Editor, Contrast Checker.
+  9. Color: Color Picker, Color Field, Swatches, Eyedropper, Gradient Editor, Contrast Checker, and the core color model of ADR-0027 (`docs/specs/color/spec.md`).
   10. Charts: Sparkline, Line, Bar, Area, Heatmap, Pie and Donut, Scatter, Histogram, Gauge, KPI Tile, Strip Chart.
   11. Code and text views: Code Editor, Diff Viewer, Log Viewer, Hex Viewer, JSON and Tree Viewer.
   12. Rich text editing: Rich Text Box, Find and Replace bar (shared with the Code Editor).
