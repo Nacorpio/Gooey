@@ -1,0 +1,144 @@
+variant: A-structs-d3d12-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 41 atlas glyphs, 9180 quads in the last frame
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 29.6 s
+startup to first frame: 510.9 ms
+frames: 42900, mean 0.690 ms (1449 fps)
+frame time p50 0.363 ms, p95 1.055 ms, p99 8.969 ms, max 325.263 ms
+render work (variant code only, no present) p50 0.232 ms, p95 0.380 ms, p99 0.529 ms, max 49.374 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 66.9 MiB, working set 141.8 MiB
+
+variant: B-objects-skia-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 55 realized messages
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 732.2 ms
+frames: 43103, mean 0.696 ms (1437 fps)
+frame time p50 0.647 ms, p95 0.971 ms, p99 1.363 ms, max 7.901 ms
+render work (variant code only, no present) p50 0.491 ms, p95 0.724 ms, p99 1.011 ms, max 6.738 ms
+allocated: 3021920 bytes total, 70.1 bytes per frame, max 3400 bytes in one frame, 3896 frames allocated
+GC collections during measurement: gen0 1, gen1 1, gen2 0
+GC heap after run: 95.2 MiB, working set 217.9 MiB
+
+variant: A-structs-d3d12-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 41 atlas glyphs, 9180 quads in the last frame
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 491.4 ms
+frames: 78676, mean 0.381 ms (2623 fps)
+frame time p50 0.355 ms, p95 0.494 ms, p99 0.850 ms, max 53.461 ms
+render work (variant code only, no present) p50 0.225 ms, p95 0.294 ms, p99 0.431 ms, max 28.439 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 66.9 MiB, working set 143.2 MiB
+
+variant: B-objects-skia-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 55 realized messages
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 722.2 ms
+frames: 43991, mean 0.682 ms (1466 fps)
+frame time p50 0.645 ms, p95 0.877 ms, p99 1.192 ms, max 33.615 ms
+render work (variant code only, no present) p50 0.488 ms, p95 0.658 ms, p99 0.874 ms, max 33.051 ms
+allocated: 3021920 bytes total, 68.7 bytes per frame, max 4624 bytes in one frame, 3901 frames allocated
+GC collections during measurement: gen0 1, gen1 1, gen2 0
+GC heap after run: 95.2 MiB, working set 217.6 MiB
+
+variant: A-structs-d3d12-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 41 atlas glyphs, 9180 quads in the last frame
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 492.9 ms
+frames: 59636, mean 0.503 ms (1988 fps)
+frame time p50 0.364 ms, p95 0.894 ms, p99 2.936 ms, max 81.687 ms
+render work (variant code only, no present) p50 0.233 ms, p95 0.407 ms, p99 1.140 ms, max 47.104 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 66.9 MiB, working set 142.4 MiB
+
+variant: B-objects-skia-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 55 realized messages
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1362.1 ms
+frames: 11785, mean 2.545 ms (393 fps)
+frame time p50 1.320 ms, p95 7.873 ms, p99 22.632 ms, max 111.615 ms
+render work (variant code only, no present) p50 0.956 ms, p95 3.537 ms, p99 8.388 ms, max 67.423 ms
+allocated: 3023552 bytes total, 256.6 bytes per frame, max 11832 bytes in one frame, 2908 frames allocated
+GC collections during measurement: gen0 1, gen1 1, gen2 0
+GC heap after run: 95.2 MiB, working set 215.3 MiB
+
+variant: A-structs-d3d12-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 41 atlas glyphs, 9692 quads in the last frame
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 911.0 ms
+frames: 43243, mean 0.693 ms (1442 fps)
+frame time p50 0.388 ms, p95 1.358 ms, p99 7.542 ms, max 151.900 ms
+render work (variant code only, no present) p50 0.245 ms, p95 0.559 ms, p99 1.641 ms, max 38.653 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 64.9 MiB, working set 142.8 MiB
+
+variant: B-objects-skia-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 51 realized messages
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 824.9 ms
+frames: 23380, mean 1.283 ms (779 fps)
+frame time p50 0.771 ms, p95 4.786 ms, p99 8.857 ms, max 49.643 ms
+render work (variant code only, no present) p50 0.602 ms, p95 1.244 ms, p99 2.567 ms, max 39.419 ms
+allocated: 20177232 bytes total, 863.0 bytes per frame, max 32640 bytes in one frame, 13949 frames allocated
+GC collections during measurement: gen0 6, gen1 2, gen2 0
+GC heap after run: 92.3 MiB, working set 219.9 MiB
+
+variant: A-structs-d3d12-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 41 atlas glyphs, 9692 quads in the last frame
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 652.1 ms
+frames: 73960, mean 0.405 ms (2468 fps)
+frame time p50 0.362 ms, p95 0.542 ms, p99 1.041 ms, max 56.998 ms
+render work (variant code only, no present) p50 0.233 ms, p95 0.319 ms, p99 0.518 ms, max 41.765 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 64.9 MiB, working set 144.0 MiB
+
+variant: B-objects-skia-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 53 realized messages
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 689.3 ms
+frames: 38191, mean 0.786 ms (1273 fps)
+frame time p50 0.696 ms, p95 1.231 ms, p99 1.791 ms, max 72.815 ms
+render work (variant code only, no present) p50 0.538 ms, p95 0.908 ms, p99 1.289 ms, max 15.228 ms
+allocated: 20163496 bytes total, 528.0 bytes per frame, max 35768 bytes in one frame, 20149 frames allocated
+GC collections during measurement: gen0 6, gen1 2, gen2 0
+GC heap after run: 92.3 MiB, working set 220.5 MiB
+
+variant: A-structs-d3d12-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 41 atlas glyphs, 9692 quads in the last frame
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 505.5 ms
+frames: 48033, mean 0.625 ms (1601 fps)
+frame time p50 0.368 ms, p95 0.832 ms, p99 8.092 ms, max 25.985 ms
+render work (variant code only, no present) p50 0.237 ms, p95 0.402 ms, p99 0.523 ms, max 22.005 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 66.9 MiB, working set 143.1 MiB
+
+variant: B-objects-skia-dense
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 53 realized messages
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 843.6 ms
+frames: 39061, mean 0.768 ms (1302 fps)
+frame time p50 0.696 ms, p95 1.148 ms, p99 1.648 ms, max 33.166 ms
+render work (variant code only, no present) p50 0.537 ms, p95 0.865 ms, p99 1.262 ms, max 32.929 ms
+allocated: 20176008 bytes total, 516.5 bytes per frame, max 24072 bytes in one frame, 20515 frames allocated
+GC collections during measurement: gen0 6, gen1 2, gen2 0
+GC heap after run: 92.3 MiB, working set 220.6 MiB
+

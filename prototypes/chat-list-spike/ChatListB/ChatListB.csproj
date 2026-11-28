@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
+    <OutputType>Exe</OutputType>
     <PublishAot>true</PublishAot>
     <RootNamespace>ChatListSpike.B</RootNamespace>
   </PropertyGroup>

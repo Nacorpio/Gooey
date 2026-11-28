@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="HarfBuzzSharp" Version="15.0.0" />
+    <PackageReference Include="TerraFX.Interop.Windows" Version="10.0.28000" />
   </ItemGroup>
 </Project>
