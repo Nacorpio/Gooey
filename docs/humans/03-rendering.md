@@ -1,6 +1,6 @@
 # 03 Rendering
 
-Gooey draws with its own small GPU renderer instead of Skia (ADR-0002, currently marked for reconsideration until one more measurement; see below). The renderer is built for what UI actually draws: many rectangles, rounded rectangles and glyphs.
+Gooey draws with its own small GPU renderer instead of Skia (ADR-0002, accepted after two measurements; see below). The renderer is built for what UI actually draws: many rectangles, rounded rectangles and glyphs.
 
 ## From Elements to pixels
 
@@ -39,7 +39,13 @@ The spike built the same 100,000-message Chat List twice: (A) Gooey's design wit
 | Bytes allocated per frame | 0 | 70 to 1,223 on average, up to 36 KB |
 | Garbage collections in 30 s | 0 | up to 6 gen0 and 2 gen1 |
 
-The storage design (ADR-0003) was accepted. The renderer does clearly less work, but end-to-end frame time was dominated by presenting uncapped frames on the test machine, so one more measurement with paced frames and equal text quality decides ADR-0002 (`.scratch/architecture-spikes/issues/04-paced-frame-renderer-measurement.md`).
+The storage design (ADR-0003) was accepted. A second measurement with frames paced to a 144 Hz display and equal text quality (`.scratch/architecture-spikes/issues/04-paced-frame-renderer-measurement.md`) accepted the renderer (ADR-0002):
+
+| Dense screen, paced at 144 Hz | A: Gooey design | B: objects + Skia |
+| --- | --- | --- |
+| Missed frames (pooled, about 25,000 frames each) | 1.3 % | 2.6 % |
+| Display refreshes skipped | 670 | 1,649 |
+| GPU time per frame, p50 | 0.11 ms | about 1.1 ms |
 
 ## Text quality comes first
 
