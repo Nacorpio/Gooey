@@ -318,6 +318,40 @@ _Avoid_: App bar, ribbon
 A layer that shows the Key Bindings of the Commands on screen, opened by holding Ctrl or pressing `?`.
 _Avoid_: Shortcut hints, keyboard cheat sheet, key tips
 
+### Navigation
+
+**App Shell**:
+An optional layout Component that frames a window with Title Bar, Navigation, Content, Inspector and Status Bar regions.
+_Avoid_: Main window, layout root, scaffold
+
+**Navigator**:
+The service that holds an app's Routes, its back and forward history and the current Route.
+_Avoid_: Router, navigation service, frame
+
+**Route**:
+A place in the app that the Navigator can go to, declared as data.
+_Avoid_: Page, path, URL
+
+**Navigation View**:
+A sidebar of items bound to Routes that collapses to an icon rail and then to an overlay on narrow windows.
+_Avoid_: Sidebar, nav pane, drawer
+
+**Status Bar**:
+The strip at the bottom of a window that shows the app's state in items that can act and overflow by priority.
+_Avoid_: Status strip, footer, info bar
+
+**Tab Strip**:
+A row of document tabs that the user opens, closes, pins and reorders.
+_Avoid_: Document tabs, tab bar, tab well
+
+**Breadcrumb**:
+A row of path segments that shows where the user is and lets them move up or across.
+_Avoid_: Path bar, address bar, trail
+
+**Pager**:
+A Component that moves through pages of results.
+_Avoid_: Pagination, page navigator, paginator
+
 ### Windows
 
 **Window Chrome**:
