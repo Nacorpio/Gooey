@@ -263,7 +263,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   13. Viewers and canvas: Image Viewer, Infinite Canvas, Diagram surface, PDF Viewer, Pan and Zoom container, Node Graph Editor.
 - Categories 14 to 26 were added on the same day from a second round of suggestions, keeping only the ones the author starred:
   14. Layout and docking: Dock Layout, Dashboard Grid, Drawer, Adaptive Layout, Overflow Bar, Accordion, Wrap Panel (`docs/specs/layout-and-docking/spec.md`).
-  15. Settings and preferences: Settings Page, Settings Row.
+  15. Settings and preferences: Settings Page, Settings Row, Key Binding Editor, Theme Gallery, About dialog, and the settings model and store (`docs/specs/settings-and-preferences/spec.md`).
   16. Files and documents: File Browser, Path Bar, Transfer List.
   17. Agents (renamed from AI and Agent UI): Tool Call Card, Approval Prompt, Proposed Changes Card, Run Tree, Run Timeline, Run Controls, Approval Inbox, and later Agent Roster, Task Board, Usage Meters, Tool Permission Matrix, Agent Editor, Message Flow, Artifacts Panel, Run Replay and Compare, Checkpoint Tree, Workflow Graph. The Approval Prompt shares its rule with the Message Box's Command Risk confirmations: only the user answers (`docs/specs/agents/spec.md`).
   18. Collections and boards: Item Grid, Sortable List, Kanban Board.

@@ -394,6 +394,32 @@ _Avoid_: Breakpoint, screen size, media query
 The Behavior that moves items that do not fit into a "more" Menu, by priority.
 _Avoid_: Collapse, chevron menu, hidden items
 
+### Settings
+
+**Setting**:
+One user preference declared in a typed settings record, with a key, type, default, risk and schema, read as a Signal.
+_Avoid_: Option, preference, config value
+
+**Settings Store**:
+The Strategy (`ISettingsStore`) that loads, saves and watches settings, by default one JSON file per user.
+_Avoid_: Config file, preferences store, registry
+
+**Settings Scope**:
+A layer that can set a Setting: default, user or workspace; the highest one that sets it wins.
+_Avoid_: Level, profile, layer
+
+**Policy Lock**:
+A machine policy, read from Group Policy, that fixes a Setting so nobody can change it.
+_Avoid_: Managed setting, admin override
+
+**Settings Page**:
+The page generated from the settings schema, with sections, search, deep links and instant apply.
+_Avoid_: Options dialog, preferences window
+
+**Settings Row**:
+A row with an icon, a header, a description and a control, in the Windows 11 card style.
+_Avoid_: Settings card, option row
+
 ### Feedback
 
 **Info Bar**:

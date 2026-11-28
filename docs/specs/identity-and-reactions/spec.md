@@ -161,3 +161,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - Chat List ticket 06 (the default template) uses the Avatar from ticket 01 of this spec.
+- The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.

@@ -163,3 +163,4 @@ Tickets are written for Stage 1 only.
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - The Wave 2 Tabs remain the Component for a few fixed panels; the Tab Strip is for open documents.
 - Apps that let users arrange panes host a Dock Layout (`docs/specs/layout-and-docking/spec.md`) in the App Shell's content region; its tab groups use the Tab Strip.
+- The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.

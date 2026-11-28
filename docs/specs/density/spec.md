@@ -70,3 +70,7 @@ Ticketed when they become next: touch input raising the effective Density (after
 
 - Should line height (not font size) follow Density too, as in some editors?
 - May an end user create a Density from the settings UI, or only pick from those an app or Theme provides?
+
+## Further Notes
+
+- The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration. Settings and preferences ticket 06 moves the chosen Density onto the settings model.

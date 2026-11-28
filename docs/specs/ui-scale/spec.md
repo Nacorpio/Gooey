@@ -99,3 +99,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; the Toast is ticketed when components Wave 3 is next.
 - UI Scale needs no new package; it lives in `Gooey` next to DPI handling.
+- The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.

@@ -189,3 +189,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - The Agents spec's views (`docs/specs/agents/spec.md`) are natural tool panes of a Dock Layout.
+- The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.
