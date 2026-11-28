@@ -352,6 +352,28 @@ _Avoid_: Path bar, address bar, trail
 A Component that moves through pages of results.
 _Avoid_: Pagination, page navigator, paginator
 
+### Feedback
+
+**Info Bar**:
+A banner with a severity, inline or below the Title Bar, that stays until it is dismissed or its problem is solved.
+_Avoid_: Banner, alert bar, notification bar
+
+**Skeleton**:
+Placeholder shapes shown while content loads, matching the layout of the content to come.
+_Avoid_: Placeholder, shimmer, loading ghost
+
+**Empty State**:
+What a region shows when it has nothing to show, explaining why and what the user can do.
+_Avoid_: Blank slate, no-data view, zero state
+
+**Message Box**:
+A modal question or notice with buttons, which the app awaits for the user's answer.
+_Avoid_: Alert, confirm dialog, popup
+
+**Notification Center**:
+A panel of past notifications with unread counts, marking read and do not disturb.
+_Avoid_: Inbox, activity feed, notification list
+
 ### Windows
 
 **Window Chrome**:
