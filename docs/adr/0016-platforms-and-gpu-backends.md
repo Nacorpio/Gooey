@@ -15,4 +15,4 @@ Gooey supports Windows first, then macOS and Linux before the first public relea
 
 - The minimum Windows version is Windows 10 22H2. Windows 11 features, such as Snap Layouts (ADR-0015) and Mica, are used when present and degrade gracefully otherwise. Revisit the minimum at the public release.
 - The backend choice is confirmed or refuted by the ADR-0002 spike.
-- CI needs a headless rendering path (ADR-0021, `Gooey.Testing`) because CI runners usually have no GPU.
+- CI needs a headless rendering path (ADR-0021, `Gooey.Testing`) because CI runners usually have no GPU. Decided on 2026-11-28 (`docs/specs/core-framework/spec.md`): CI runs the Direct3D 12 backend on the WARP software adapter, so the real backend draws the golden images and runs the Scenarios, and a recording backend behind the same GPU interface captures draw lists for fast, exact tests. WARP timings are not GPU timings, so timing budgets compare only against a WARP baseline until a GPU runner exists.
