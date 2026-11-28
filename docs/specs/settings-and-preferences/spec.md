@@ -172,3 +172,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 to 4 are ticketed when they become next.
 - The density spec's ticket 04 and the ui-scale spec store through this spec's `ISettingsStore`; ticket 06 of this spec moves them onto the settings model.
+- Undo on the Settings Page uses the Undo Stack of `docs/specs/viewers-and-canvas/spec.md`.

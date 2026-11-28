@@ -260,7 +260,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   10. Charts: Sparkline, Line, Bar, Area, Heatmap, Pie and Donut, Scatter, Histogram, Gauge, KPI Tile, Strip Chart.
   11. Code and text views: Code Editor, Diff Viewer, Log Viewer, Hex Viewer, JSON and Tree Viewer.
   12. Rich text editing: Rich Text Box, Find and Replace bar (shared with the Code Editor).
-  13. Viewers and canvas: Image Viewer, Infinite Canvas, Diagram surface, PDF Viewer, Pan and Zoom container, Node Graph Editor.
+  13. Viewers and canvas: Pan and Zoom, Image Viewer, Infinite Canvas, Diagram Surface, Node Graph Editor, PDF Viewer, and the shared Undo Stack (`docs/specs/viewers-and-canvas/spec.md`).
 - Categories 14 to 26 were added on the same day from a second round of suggestions, keeping only the ones the author starred:
   14. Layout and docking: Dock Layout, Dashboard Grid, Drawer, Adaptive Layout, Overflow Bar, Accordion, Wrap Panel (`docs/specs/layout-and-docking/spec.md`).
   15. Settings and preferences: Settings Page, Settings Row, Key Binding Editor, Theme Gallery, About dialog, and the settings model and store (`docs/specs/settings-and-preferences/spec.md`).

@@ -186,3 +186,4 @@ Tickets are written for Stage 1 only.
 - The Run Tree waits on the Tree Grid in data-views Stage 3; the other Stage 1 views do not.
 - Every view in this spec works as a tool pane of a Dock Layout (`docs/specs/layout-and-docking/spec.md`).
 - The Element Reviewer's Agent Pre-review Card follows the Proposed Changes Card pattern (`docs/specs/review-and-inspection/spec.md`, Stage 5).
+- The Workflow Graph builds on the Node Graph Editor and the Message Flow can use the Diagram Surface (`docs/specs/viewers-and-canvas/spec.md`, Stages 3 and 4).

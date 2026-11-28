@@ -173,3 +173,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - The State Matrix Grid of `docs/specs/review-and-inspection/spec.md` is built on the Item Grid.
+- Kanban Board moves and their rollbacks are recorded on the Undo Stack of `docs/specs/viewers-and-canvas/spec.md`.

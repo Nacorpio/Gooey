@@ -97,7 +97,7 @@ Tickets are written for Stage 1 only.
 
 - A minimal image view: pan by drag and wheel, zoom from 10% to 6,400%, nearest-neighbour sampling above 100% so single pixels stay sharp, and a pixel grid from 800% up.
 - Zoom in, zoom out, fit and 100% are Commands with keyboard bindings.
-- When category 13 (Viewers and canvas) is specified, its Image Viewer and Pan and Zoom build on the Image Surface.
+- The Image Surface is Pan and Zoom (`docs/specs/viewers-and-canvas/spec.md`) with the Image primitive; the Image Viewer is a preset on it.
 
 ### Image comparison
 

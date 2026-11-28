@@ -696,6 +696,56 @@ _Avoid_: Wizard step, question, check
 The Property Grid edits a reviewer kept during a review, saved in the Review Record as a ready-made change for the Component's next iteration.
 _Avoid_: Suggestion, patch, fix
 
+### Viewers and canvas
+
+**Pan and Zoom**:
+The viewport Component that moves a camera over content larger than the window, with inertia, zoom limits and an optional minimap.
+_Avoid_: Zoom box, scroll viewer, viewport control
+
+**Image Viewer**:
+A preset on the Image Surface for viewing photos and images, with fit, 100%, rotation and a gallery strip.
+_Avoid_: Photo viewer, picture box
+
+**Infinite Canvas**:
+A Component that shows Canvas Items on unbounded world coordinates, with a spatial index, level of detail and editing.
+_Avoid_: Whiteboard, board, scene view
+
+**Canvas Item**:
+A lightweight item on an Infinite Canvas, stored in struct-of-arrays and drawn directly, given an Element subtree only when visible and readable.
+_Avoid_: Shape, node, canvas element
+
+**Diagram Surface**:
+An Infinite Canvas with shapes, Connectors, routing and auto-layout.
+_Avoid_: Diagram editor, flowchart
+
+**Connector**:
+A line between anchor points on two shapes that follows them when they move.
+_Avoid_: Edge, arrow, link (links join Ports)
+
+**Node Graph Editor**:
+A Diagram Surface whose nodes have typed Ports that users link.
+_Avoid_: Node editor, visual scripting view
+
+**Port**:
+A typed input or output on a node in a Node Graph Editor.
+_Avoid_: Pin, socket, slot
+
+**Connection Rule**:
+The public rule that decides whether two Ports can be linked.
+_Avoid_: Link validator, port filter
+
+**PDF Viewer**:
+A Component that shows PDF documents through PDFium, with thumbnails, outline, links, text selection and search.
+_Avoid_: Document viewer, PDF control
+
+**Undo Stack**:
+The shared, per-document history of undoable edits, with `edit.undo` and `edit.redo` Commands.
+_Avoid_: History, undo manager, command stack
+
+**Transaction**:
+A group of edits that the Undo Stack undoes and redoes as one step.
+_Avoid_: Batch, compound edit
+
 ### Review and inspection
 
 **Image Surface**:
