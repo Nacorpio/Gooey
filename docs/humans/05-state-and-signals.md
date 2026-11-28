@@ -56,6 +56,23 @@ unread.Value = 3; // Equal value: no one is notified.
 - Disposing the subscription stops its notifications. A subscriber may dispose it while it is being notified.
 - Reading and writing a Signal allocate nothing once subscribers are in place.
 
+## Why did it update? Invalidation Causes
+
+Every write that changes a Signal is recorded as an **Invalidation Cause** at the moment it happens, because the reason for an update cannot be worked out afterwards. A test or a tool opens an `InvalidationCauseLog` and reads the causes back in order:
+
+```csharp
+using var log = InvalidationCauseLog.Start(capacity: 1024);
+
+unread.Value = 3;
+
+foreach (var cause in log.ToArray())
+    Console.WriteLine($"#{cause.Sequence}: Signal {cause.SignalId} ({cause.Reason})");
+```
+
+- The log is a ring buffer allocated when it starts: when it is full, each new cause replaces the oldest one.
+- While no log is open, a write pays one branch for this, and recording allocates nothing either way.
+- A cause names the Signal by its `Id` and says why it changed, but never holds the written value, so message text and field values stay out of diagnostics (ADR-0011).
+
 ## Signal Collections
 
 A Chat List of 100,000 messages is backed by a **Signal Collection**, which reports each insert, removal and move on its own:
