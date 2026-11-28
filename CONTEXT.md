@@ -742,6 +742,56 @@ _Avoid_: JSON tree, JSON inspector
 The Strategy (`ILanguageService`) that provides completion, hover, diagnostics and Code Actions for a language.
 _Avoid_: Language server (that is one implementation), intellisense
 
+### Rich text
+
+**Schema**:
+The declaration of the node types and Marks a rich text document may contain, and where each may appear.
+_Avoid_: Document type, grammar
+
+**Mark**:
+Formatting applied to a range of inline content, such as bold, italic, code or a link.
+_Avoid_: Style run, span style, inline style
+
+**Step**:
+One invertible change to a rich text document, with a position map that moves positions across it.
+_Avoid_: Operation, delta, patch
+
+**Atom Node**:
+An inline or block node, such as a mention, emoji or embed, that the caret treats as one unit.
+_Avoid_: Token, chip, widget
+
+**Text Selection**:
+A rich text selection between an anchor position and a head position.
+_Avoid_: Range selection
+
+**Node Selection**:
+A rich text selection of one whole node, such as an Atom Node, an image or a block.
+_Avoid_: Object selection
+
+**Cell Selection**:
+A rich text selection of a rectangle of table cells.
+_Avoid_: Table selection
+
+**Input Rule**:
+A registered pattern that turns typed text into structure, such as `# ` into a heading.
+_Avoid_: Autoformat, Markdown shortcut
+
+**Inline Menu**:
+A suggestion list that opens at the caret on a trigger character, such as `@`, `:` or `/`.
+_Avoid_: Mention popup, slash menu
+
+**Rich Text Box**:
+A field-sized rich text editor.
+_Avoid_: Rich edit, WYSIWYG box
+
+**Document Editor**:
+The rich text editor preset for long documents, with virtualized blocks, tables, images and an outline.
+_Avoid_: Word processor, page editor
+
+**Formatting Toolbar**:
+A Toolbar of rich text formatting Commands whose states follow the selection.
+_Avoid_: Format bar, ribbon
+
 ### Color
 
 **Color**:

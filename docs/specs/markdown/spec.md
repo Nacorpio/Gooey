@@ -34,6 +34,8 @@ Ticketed under `issues/`, as package `Gooey.Markdown`: the incremental parser (b
 
 Ticketed when they become next: the math Extension and the Mermaid Extension (each its own package), and SVG in Markdown (after vector Stage 2, `docs/specs/vector/spec.md`). Markdown editing is not ticketed until the open question below is answered.
 
+Note (2026-11-28): the Rich Text Box and the Document Editor of `docs/specs/rich-text-editing/spec.md` draw their blocks with the Markdown View's block renderers (ticket 05) and import and export through this parser. This answers the first open question for formatted editing; a Markdown source editor with live preview is not planned.
+
 ## Open questions
 
 - Is Markdown editing (a Markdown-aware text editor with live preview) also wanted, or only rendering?

@@ -185,7 +185,7 @@ Tickets are written for Stage 1 only.
 ## Out of Scope
 
 - A full IDE: projects, debugging and build integration belong to apps.
-- Rich text formatting: category 12 (Rich text editing).
+- Rich text formatting: category 12, `docs/specs/rich-text-editing/spec.md`. The Rich Text Box reuses the Find and Replace Bar and `ISyntaxHighlighter`, but stores its document as a Schema block tree, not in the Text Buffer.
 - A three-way merge editor, snippets, ghost text, Vim and Emacs keys, and Hex editing in the first versions.
 
 ## Further Notes

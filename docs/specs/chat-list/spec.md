@@ -170,7 +170,7 @@ Tickets are written for Stage 1 only.
 ## Out of Scope
 
 - A full chat-app shell (sidebar, channel list, headers): apps assemble it.
-- Rich-text editing in the composer, mentions autocomplete and slash commands in the composer.
+- Rich-text editing in the composer, mentions autocomplete and slash commands in the composer: the rich Chat Composer mode of `docs/specs/rich-text-editing/spec.md` (Stage 2).
 - Threads as a separate view.
 - The Emoji Picker, Reaction Chips and Avatars: the identity-and-reactions spec.
 - Networking, end-to-end encryption and message storage: the app's, behind the Message Source.

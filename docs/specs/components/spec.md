@@ -237,8 +237,8 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 
 - Chat List (`docs/specs/chat-list/spec.md`), Data Grid (`docs/specs/data-views/spec.md`), Date Picker and Color Picker: their own specs, built on this one.
 - The Property Grid (developer-tools) and the Density picker (density): built on these Components in their own specs.
-- Rich text editing: a different Component, not planned here.
-- Spell-check in the Text Box: a later ticket, because it needs an operating system service.
+- Rich text editing: `docs/specs/rich-text-editing/spec.md`.
+- Spell-check in the Text Box: a later ticket, because it needs an operating system service. It uses the `ISpellChecker` Strategy of `docs/specs/rich-text-editing/spec.md`.
 - Operating-system-like Themes: later, as Theme data.
 - Vector icons: wait for vector Stage 2 (Vector Image in the Icon Slot) and Stage 5 (SVG icon sets as a Token), `docs/specs/vector/spec.md`.
 - Operating system notifications: desktop-integration.
@@ -259,7 +259,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   9. Color: Color Picker, Color Field, Swatches, Eyedropper, Gradient Editor, Contrast Checker, and the core color model of ADR-0027 (`docs/specs/color/spec.md`).
   10. Charts: Sparkline, Line, Bar, Area, Heatmap, Pie and Donut, Scatter, Histogram, Gauge, KPI Tile, Strip Chart.
   11. Code and text views: Text Buffer, Text View, Code Editor, Diff Viewer, Log Viewer, Hex Viewer, JSON Viewer, and the shared Find and Replace Bar and Syntax Highlighter (`docs/specs/code-and-text-views/spec.md`).
-  12. Rich text editing: Rich Text Box, reusing the Find and Replace Bar of category 11.
+  12. Rich text editing: Rich Text Box, rich Chat Composer mode, Document Editor, Formatting Toolbar and Inline Menus, on one Schema and Step engine in `Gooey.RichText`, reusing the Markdown View's renderers and the Find and Replace Bar of category 11 (`docs/specs/rich-text-editing/spec.md`).
   13. Viewers and canvas: Pan and Zoom, Image Viewer, Infinite Canvas, Diagram Surface, Node Graph Editor, PDF Viewer, and the shared Undo Stack (`docs/specs/viewers-and-canvas/spec.md`).
 - Categories 14 to 26 were added on the same day from a second round of suggestions, keeping only the ones the author starred:
   14. Layout and docking: Dock Layout, Dashboard Grid, Drawer, Adaptive Layout, Overflow Bar, Accordion, Wrap Panel (`docs/specs/layout-and-docking/spec.md`).

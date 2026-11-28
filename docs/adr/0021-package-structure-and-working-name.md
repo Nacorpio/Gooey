@@ -18,6 +18,8 @@ Note (2026-11-28): the `viewers-and-canvas` spec adds `Gooey.Canvas` (Infinite C
 
 Note (2026-11-28): the `review-and-inspection` spec adds `Gooey.Inspection`, the tool Components shared by `Gooey.Reviewer` and the Inspector.
 
+Note (2026-11-28): the `rich-text-editing` spec adds `Gooey.RichText` (the Schema and Step engine, the Rich Text Box, the Document Editor and the Formatting Toolbar), which depends on `Gooey.Markdown`.
+
 Note (2026-11-28): the `element-reviewer` spec adds `Gooey.Reviewer` (the state matrix, the Review Record, the wizard and its Strategies) and `Gooey.Tool`, the `dotnet gooey` tool whose `review` command starts it and which later tools can extend. Neither is referenced by apps at runtime.
 
 Note (2026-11-28): the `vector` spec adds `Gooey.Vector` (the SVG and Lottie parsers and the Vector Image Component). The `Path` type and path rendering stay in `Gooey` and the renderer, because CSS clip paths and custom drawing need them without SVG.
