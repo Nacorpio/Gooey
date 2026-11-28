@@ -126,7 +126,7 @@ Tickets are written for Stage 1 only.
 
 ### Editing (Stage 2)
 
-- F2, Enter, a double-click or typing starts an edit. Each type has an editor: Text Box, Number Box, Select, Checkbox, and the Date Picker once the Date and time category exists.
+- F2, Enter, a double-click or typing starts an edit. Each type has an editor: Text Box, Number Box, Select, Checkbox, and the date and time pickers from Stage 2 of the Date and time spec (`docs/specs/date-and-time/spec.md`), whose Relative Time also serves as a cell template.
 - Esc cancels, Tab moves to the next cell, Enter commits and moves down. Validation uses the Validators and display policy of the Forms and flows spec (`docs/specs/forms-and-flows/spec.md`).
 - Each commit runs a Command, so undo works. Pasting a block of values fills editable cells.
 

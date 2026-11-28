@@ -171,7 +171,7 @@ Tickets are written for Stage 1 only.
 - A form designer or drag-and-drop form builder.
 - Forms generated from JSON Schema at runtime: UI Documents (`docs/specs/ui-documents/spec.md`) cover generated UI.
 - Specialized inputs (Search Box, Tag Box, Masked Box, Rating, File Drop Zone and others): the Advanced inputs spec (`docs/specs/advanced-inputs/spec.md`).
-- Date and time inputs: the Date and time category spec.
+- Date and time inputs: the Date and time spec (`docs/specs/date-and-time/spec.md`); its pickers work as Fields.
 - Rich text Fields: the Rich text editing category spec.
 
 ## Further Notes

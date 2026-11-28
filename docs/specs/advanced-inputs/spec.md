@@ -191,7 +191,7 @@ Tickets are written for Stage 1 only.
 ## Out of Scope
 
 - The Quantity Input: the unitsnet-extension spec.
-- Date and time inputs: the Date and time category spec.
+- Date and time inputs: the Date and time spec (`docs/specs/date-and-time/spec.md`), whose pickers use the segmented input Behavior.
 - Color inputs: the Color category spec.
 - Signature and ink input: the Viewers and canvas category spec.
 - Rich text with formatting: the Rich text editing category spec.

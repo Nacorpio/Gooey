@@ -255,7 +255,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   5. App shell and navigation: App Shell, Navigator, Status Bar, Navigation View, Breadcrumb, Pager, Tab Strip (`docs/specs/app-shell-and-navigation/spec.md`).
   6. Advanced inputs: Search Box, Autocomplete, Tag Box, Password Box, Inline Edit, Masked Box, Verification Code, Phone Box, Money Box, Range Slider, Rating, Segmented Control, Chip Group, Tree Select, Transfer List, Query Box, Shortcut Recorder, File Drop Zone, File Path Box, Knob (`docs/specs/advanced-inputs/spec.md`).
   7. Alerts and feedback: Message Box, Info Bar, Skeleton, Empty State, Notification Center (`docs/specs/alerts-and-feedback/spec.md`).
-  8. Date and time: Calendar, Date Picker, Time Picker, Date Range Picker.
+  8. Date and time: Calendar, Date Picker, Time Picker, Date Time Picker, Date Range Picker, Duration Box, Relative Time (`docs/specs/date-and-time/spec.md`).
   9. Color: Color Picker, Swatches, Eyedropper.
   10. Charts: Sparkline, Line, Bar, Area, Heatmap.
   11. Code and text views: Code Editor, Diff Viewer, Log Viewer.

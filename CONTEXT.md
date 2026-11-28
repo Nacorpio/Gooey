@@ -400,6 +400,40 @@ _Avoid_: Split input, mask field
 A search input that understands structured `key:value` tokens and produces a filter.
 _Avoid_: Advanced search, filter bar, search syntax box
 
+### Date and time
+
+**Calendar**:
+A month grid, with year and decade views, for viewing and selecting dates.
+_Avoid_: Date grid, month view, calendar control
+
+**Date Picker**:
+A segmented date field that opens a Calendar in a Popover.
+_Avoid_: Date input, date box, datepicker
+
+**Time Picker**:
+A segmented time field that opens a list of times at a fixed step.
+_Avoid_: Time input, clock picker, time spinner
+
+**Date Time Picker**:
+A Date Picker and a Time Picker that edit one `DateTimeOffset`, with an optional time zone.
+_Avoid_: Datetime field, timestamp picker
+
+**Date Range Picker**:
+A picker for a start and end date across two months, with presets.
+_Avoid_: Period picker, date span picker
+
+**Duration Box**:
+A field for a length of time, such as `1h 30m`, shown in the culture's format.
+_Avoid_: Timespan input, interval box
+
+**Relative Time**:
+Text such as "5 min ago" that updates itself at the next unit boundary, never by ticking.
+_Avoid_: Time ago, humanized time, live timestamp
+
+**Date Parser**:
+A Strategy that turns free text such as "next fri" into a date for a picker.
+_Avoid_: Natural date parser, date recognizer
+
 ### Windows
 
 **Window Chrome**:
