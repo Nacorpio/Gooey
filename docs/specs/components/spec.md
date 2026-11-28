@@ -272,7 +272,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   21. Collaboration: Comment Thread, Comment Anchors, Comment Margin, Live Cursors, Remote Selections, Collaborator Bar, and the Yjs adapter (`docs/specs/collaboration/spec.md`).
   22. Planning and scheduling: Scheduler, Recurrence Editor, Gantt Chart, and the shared Time Axis (`docs/specs/planning-and-scheduling/spec.md`).
   23. Media and audio: Playback Session, Voice Message, Mini Player, Voice Recorder, Audio Level Meter and Recording Indicator, extending the Audio Player of the media spec (`docs/specs/media/spec.md`), with the `Gooey.Chat.Media` bridge (`docs/specs/media-and-audio/spec.md`).
-  24. Creative and pro-tool controls: Layers Panel, Curve Editor, Keyframe Timeline.
+  24. Creative and pro-tool controls: Scrub Field, Tool Palette, Curve Editor, Easing Editor, Layers Panel, Rulers and Guides, Snap Service, Keyframe Timeline, Transport Bar, and the core `IPointerLock` and `Curve` (`docs/specs/creative-and-pro-tool-controls/spec.md`).
   25. Monitoring and live status: Status Indicator, Animated Number, Live Value, Status History Bar, Status Board, and the open Status registry, like Presence (`docs/specs/monitoring-and-live-status/spec.md`).
   26. Touch, kiosk and hardware panels: Numeric Keypad and PIN Pad, On-screen Keyboard.
   27. Review and inspection: Image Surface, Image Diff View, Before/After Slider, Synced Compare Viewport, Pixel Loupe, Annotation Pin Layer, Performance HUD, and the tool Components of `Gooey.Inspection` that the Element Reviewer and the Inspector are built from (`docs/specs/review-and-inspection/spec.md`).

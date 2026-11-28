@@ -34,6 +34,8 @@ The package cannot start until these are done. Each is an issue under `issues/`.
 4. `04-extensible-schema-types.md`: Extensions can contribute JSON schemas for their types.
 5. `05-unit-system-preference.md`: a user preference for metric or imperial units.
 
+Note (2026-11-28): the Scrub Field of `docs/specs/creative-and-pro-tool-controls/spec.md` takes its units from this extension.
+
 ## Out of scope
 
 - Custom units and quantity types that UnitsNet does not define.

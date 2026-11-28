@@ -202,3 +202,4 @@ Tickets are written for Stage 1 only.
 - Reaction Chips (identity-and-reactions Stage 2) adopt the shared Chip from ticket 04.
 - The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.
 - The suggestion list's highlighted matches use Highlighted Text and `ITextMatcher` (`docs/specs/text-display-helpers/spec.md`).
+- The Knob's vertical drag uses the `IPointerLock` seam of `docs/specs/creative-and-pro-tool-controls/spec.md`, so it continues past the screen edge.

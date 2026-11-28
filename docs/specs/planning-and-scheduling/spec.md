@@ -162,3 +162,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; later stages are ticketed when they become next.
 - `Gooey.Scheduling` is noted in ADR-0021.
+- The Keyframe Timeline and the Curve Editor of `docs/specs/creative-and-pro-tool-controls/spec.md` draw time on the Time Axis.

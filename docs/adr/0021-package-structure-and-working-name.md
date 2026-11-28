@@ -26,6 +26,8 @@ Note (2026-11-28): the `collaboration` spec adds `Gooey.Collaboration` (comments
 
 Note (2026-11-28): the `planning-and-scheduling` spec adds `Gooey.Scheduling` (the Scheduler, recurrence, iCalendar and the Gantt Chart), which depends on `Gooey.Components` and the data-views Tree Grid. The shared Time Axis stays in `Gooey.Components`.
 
+Note (2026-11-28): the `creative-and-pro-tool-controls` spec adds `Gooey.Creative` (the Curve and Easing Editors, the Layers Panel, Rulers and Guides, the Snap Service, the Keyframe Timeline and the Transport Bar). The Scrub Field and the Tool Palette stay in `Gooey.Components`, and `IPointerLock` and `Curve` in the core.
+
 Note (2026-11-28): the `element-reviewer` spec adds `Gooey.Reviewer` (the state matrix, the Review Record, the wizard and its Strategies) and `Gooey.Tool`, the `dotnet gooey` tool whose `review` command starts it and which later tools can extend. Neither is referenced by apps at runtime.
 
 Note (2026-11-28): the `vector` spec adds `Gooey.Vector` (the SVG and Lottie parsers and the Vector Image Component). The `Path` type and path rendering stay in `Gooey` and the renderer, because CSS clip paths and custom drawing need them without SVG.

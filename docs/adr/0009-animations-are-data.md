@@ -18,3 +18,5 @@ An Animation is a description (target value, Spring or easing, delay, Timeline p
 - **Theming.** Durations, easings and Spring settings are Motion Tokens, so a Theme changes how the whole app moves.
 - **Exit Animations split removal in two.** An Element that is removed leaves the Automation Tree (ADR-0008) and stops receiving input at once, but is still drawn until its exit Animation ends.
 - **Escape hatch.** Custom per-frame logic, such as a game view, belongs in an Element that draws its own content and requests Continuous mode, not in the animation system.
+
+Note (2026-11-28): `docs/specs/creative-and-pro-tool-controls/spec.md` adds a public `Curve` type (keyframes with tangents and constant, linear or Bezier interpolation) that keyframe Animations accept as their interpolation, so the Curve Editor edits exactly what the animation system plays.

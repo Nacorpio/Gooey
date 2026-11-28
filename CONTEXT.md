@@ -950,6 +950,52 @@ _Avoid_: Predecessor link, constraint
 The Strategy (`IScheduleCalculator`) that moves dependent tasks and finds the critical path.
 _Avoid_: Scheduling engine, solver
 
+### Creative tools
+
+**Pointer Lock**:
+The platform seam (`IPointerLock`) that hides the pointer during a drag, wraps it at screen edges and reports relative movement.
+_Avoid_: Mouse capture, cursor clipping
+
+**Scrub Field**:
+A number field whose value changes when its label is dragged.
+_Avoid_: Scrubby slider, drag number, ladder
+
+**Tool**:
+A registered mode of interaction, such as select, pan or pen, with a shortcut; exactly one is active at a time.
+_Avoid_: Mode, brush
+
+**Tool Palette**:
+A Component that shows Tools as buttons with flyouts and spring-loaded shortcuts.
+_Avoid_: Toolbox, toolbar
+
+**Curve**:
+The core's keyframed curve, with tangents and interpolation, that keyframe Animations can follow.
+_Avoid_: Spline, function curve, F-curve
+
+**Curve Editor**:
+A Component for editing Curves with tangent handles.
+_Avoid_: Graph editor, F-curve editor
+
+**Easing Editor**:
+A Curve Editor preset for cubic-bezier easings and Springs.
+_Avoid_: Bezier picker, timing function editor
+
+**Layers Panel**:
+A Component that lists a document's layers with visibility, lock, thumbnail and reordering.
+_Avoid_: Layer list, outliner
+
+**Snap Service**:
+The shared service that snaps dragged things to guides, grids, objects and keyframes.
+_Avoid_: Snapping engine, magnet
+
+**Keyframe Timeline**:
+A Component that shows tracks with keyframes on a Time Axis, with a playhead.
+_Avoid_: Dope sheet, animation timeline
+
+**Transport Bar**:
+A Component with play, stop, loop, frame stepping and timecode that drives a preview clock.
+_Avoid_: Playback controls, player bar
+
 ### Color
 
 **Color**:

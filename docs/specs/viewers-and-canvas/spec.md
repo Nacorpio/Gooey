@@ -202,3 +202,4 @@ Tickets are written for Stage 1 only.
 - Rich text Steps (`docs/specs/rich-text-editing/spec.md`) are grouped into Undo Stack Transactions; an Agent's Steps form one entry labeled with the Agent's name.
 - PDF Viewer search hits draw with Highlighted Text from precomputed ranges (`docs/specs/text-display-helpers/spec.md`).
 - The Time Axis of `docs/specs/planning-and-scheduling/spec.md` pans and zooms horizontally on Pan and Zoom.
+- The Infinite Canvas and the Diagram Surface snap through the Snap Service, and canvases can show the Rulers and Guides and the Tool Palette of `docs/specs/creative-and-pro-tool-controls/spec.md`.
