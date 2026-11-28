@@ -58,11 +58,11 @@ Scroll a Chat List of 100,000 messages in which every tenth message contains a G
 ## Decisions (2026-11-28)
 
 1. **All image formats**: GIF first, then APNG, animated WebP and animated AVIF, all behind the same decoder interface and the same Animated Image Component.
-2. **Video too**: MP4 (H.264, and HEVC where the system has the codec) and WebM (VP9, AV1) are in scope, mainly for the short looping clips chat services send in place of GIFs. Decoding uses the platform's hardware decoders (Media Foundation with DXVA on Windows), which output frames as GPU textures, so a playing video costs one textured quad per frame and no CPU copy, the same as a GIF. Video likely becomes its own package (working name `Gooey.Media`) because it brings platform codec code; it shares the playback, visibility and memory rules above. Whether audio is in scope is open.
+2. **Video too**: MP4 (H.264, and HEVC where the system has the codec) and WebM (VP9, AV1) are in scope, mainly for the short looping clips chat services send in place of GIFs. Decoding uses the platform's hardware decoders (Media Foundation with DXVA on Windows), which output frames as GPU textures, so a playing video costs one textured quad per frame and no CPU copy, the same as a GIF. Video becomes its own package (`Gooey.Media`, decision 6) because it brings platform codec code; it shares the playback, visibility and memory rules above.
 3. **Lottie and SVG**: both wanted. SVG covers static vector images and icons (and SVG's own animations later); Lottie covers vector animations. Both render through Gooey's vector path (ADR-0019's shapes, gradients and clip paths) rather than by rasterizing to bitmaps, so they stay sharp at any DPI. They need the path renderer that ADR-0002 deferred ("paths ... added back only when needed"), which they now justify.
 
-## Open questions
+4. **Audio is in scope for video** (answered "yes" on 2026-11-28): video plays with sound, through the platform's audio output (WASAPI on Windows, via Media Foundation), synchronized to the video clock. Muted autoplay stays the default for inline chat clips, as in browsers.
+5. **SVG subset, as suggested**: static SVG 1.1 and SVG Tiny first, then animation inside SVG (SMIL and CSS animations).
+6. **Package split, as suggested**: `Gooey.Media` for video and audio, and one `Gooey.Vector` package for SVG and Lottie. Animated raster images (GIF, APNG, WebP, AVIF) stay in the core package's Animated Image Component.
 
-- Video: is audio playback in scope, or only muted looping clips at first?
-- Which subset of SVG first: static SVG 1.1 and SVG Tiny, then SMIL and CSS animation inside SVG?
-- One package for vector formats (`Gooey.Vector` with SVG and Lottie) or one per format?
+The author answered "yes" to the three questions together; decisions 5 and 6 take that as approval of the suggestions in the questions. Correct them here if that reading is wrong.

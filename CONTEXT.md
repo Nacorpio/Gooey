@@ -62,6 +62,10 @@ _Avoid_: Resource, variable, constant
 A complete set of Token values, applied to the whole app or to one subtree, which can inherit from a base Theme and override only some of its Tokens.
 _Avoid_: Skin, palette
 
+**Density**:
+How much space the UI uses between and inside Elements, chosen by the user for the whole app or one subtree without changing text size: compact, normal, roomy, or a Density that an app, Extension or Theme registers.
+_Avoid_: Spacing mode, size mode, zoom
+
 **Theme Variant**:
 One version of a Theme for a display condition, such as light, dark or high contrast.
 _Avoid_: Mode, color scheme, flavor
@@ -87,6 +91,12 @@ _Avoid_: Danger level, permission level, severity
 **Key Binding**:
 A mapping from a key combination to a Command, which users and Extensions can change.
 _Avoid_: Shortcut, hotkey
+
+### Rich content
+
+**Markdown View**:
+A Component that renders Markdown as native Elements and keeps rendering correctly while the text is still streaming in.
+_Avoid_: Markdown control, Markdown viewer, rich text box
 
 ### Terminal
 

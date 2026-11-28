@@ -30,6 +30,19 @@ The work happens on the left side, once. During a frame the renderer only reads 
 | Behavior or Interceptor | How it reacts | A Button that confirms before invoking |
 | New Component | Everything | Built from the same primitives as the built-in ones |
 
+## Density
+
+Users choose how much space the UI uses: compact, normal or roomy. Density is an axis of the Theme next to light and dark: the Theme defines spacing Tokens per Density, and Components that read spacing through Tokens follow automatically. Text size does not change, hit targets never shrink below the accessibility minimum, and changing Density rebuilds the Style tables once. Compact, normal and roomy are only the built-in Densities: apps, Extensions and Themes can register new ones (for example "ultra compact" for data grids), each based on an existing Density with a scale or explicit Token values, so every Theme can resolve it. The spec is in `.scratch/density/spec.md`.
+
+```mermaid
+flowchart LR
+    User["User picks Compact"] --> Command["view.density Command"]
+    Command --> Theme["Theme resolves spacing Tokens<br/>for Compact (for example x0.75)"]
+    Theme --> Tables["Style tables rebuilt once"]
+    Tables --> Layout["One layout pass"]
+    Layout --> More["More rows fit on screen"]
+```
+
 ## Example
 
 ```csharp

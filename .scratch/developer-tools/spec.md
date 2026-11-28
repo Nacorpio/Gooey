@@ -72,6 +72,42 @@ Suggested and triaged on 2026-11-28. The author accepted every item below except
 28. Several reviewers, with answers aggregated.
 29. Review pages, checks and property editors registered through public APIs, so Extensions can add their own.
 
+### 30. Link a review to a pull request and merge on approval (proposed, 2026-11-28)
+
+The author asked whether a review can be linked to a specific pull request, which is then merged automatically when the review is approved. Proposed design, not yet decided:
+
+1. **Link**: `dotnet gooey review <Component> --pr <number>` fetches the pull request, builds its exact head commit and reviews that build. The review record stores the repository, the pull request number and the head commit SHA.
+2. **Report**: when the wizard finishes, the tool attaches the record's Markdown summary to the pull request, turns the reviewer's issues into review comments with their screenshot crops, and sets a required check, `gooey/element-review`, to pass or fail on that exact commit.
+3. **Merge**: branch protection requires `gooey/element-review` together with the normal CI checks, and GitHub's own auto-merge merges the pull request when all of them pass. The Gooey tool never merges by itself.
+
+Rules:
+
+- **An approval belongs to one commit.** A new push leaves the new head commit without a passing check, so unreviewed code cannot merge on an old approval.
+- **Every changed Component needs an approved record** for the head commit, or the check fails.
+- **Only allowed reviewers can pass the check.** The check is set by a GitHub App or a token held only by allowed reviewers, and the record names the reviewer. GitHub does not let a pull request's author approve their own pull request, so on a solo project the check, not a GitHub review approval, carries the decision.
+- **Budgets still gate the merge**: Scenario budgets and tests run as required checks too.
+
+### The review record: everything the next iteration needs
+
+Added on 2026-11-28 at the author's request: the reviewer must capture all the data needed to make the next iteration of the Component better. Each review is saved as one **review record**: a JSON file that follows a published schema, plus a readable Markdown summary and the images. An Agent or a developer can then turn it into concrete changes without asking the reviewer again.
+
+A review record contains:
+
+1. **Identity**: Component name and version, the commit it was built from, the Gooey version, and the previous review it follows (if any).
+2. **Environment**: operating system and version, DPI scale, monitor size and refresh rate, GPU, Theme, Theme Variant, Density, locale and text direction, and reduced-motion and high-contrast settings.
+3. **What was shown**: the full state matrix that was rendered (states, Style Variants, Theme Variants, sizes, Densities, stress content), each with a screenshot.
+4. **Answers per wizard page**: the rating, the free-text comment, and a required "what would make this better?" answer when the rating is below the top, so a low score never arrives without a reason.
+5. **Pinned comments**: region coordinates, a cropped screenshot, the Part under the region, and the comment text.
+6. **The Property Grid edit log**: every property, Style or Token the reviewer changed, from which value to which value, and which edits they kept. Edits are the most precise signal of what the reviewer wants, so a set of kept edits can be saved as a **proposal** ("make it like this"), which is a ready-made change for the next iteration.
+7. **Interaction recording**: the Input Events of the playground session with timestamps, the states reached, and any state the reviewer expected but could not reach.
+8. **Measurements**: input-to-photon latency, frame time, allocations and memory per instance from the Component's Scenarios, next to the budget and to the previous review.
+9. **Accessibility findings**: keyboard-only and screen reader page results, each as pass, fail or note.
+10. **Comparisons**: for old-versus-new pages, which version the reviewer chose and why.
+11. **Issues**: each problem the reviewer raised, with severity (blocker, major, minor, polish), the affected Part and state, and the evidence above that supports it; these become the issue files of item 24.
+12. **Completeness**: the wizard does not finish until every page has an answer or an explicit skip with a reason, and the record lists anything skipped, so gaps are visible rather than silent.
+
+The next review of the same Component opens with the previous record's issues and proposals, and asks for each whether it is now resolved.
+
 ### Not taken
 
 The author did not choose these on 2026-11-28. They are kept here so the numbering above stays stable.
