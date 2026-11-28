@@ -11,10 +11,11 @@ public static class GeneratorHarness
 
     /// <summary>Runs the generator on one source file.</summary>
     /// <param name="source">The C# source of the app.</param>
+    /// <param name="documentationMode">How the compiler reads documentation comments. The default is <see cref="DocumentationMode.Parse"/>, as in an app that generates a documentation file.</param>
     /// <returns>The generated sources, keyed by hint name, the generator's diagnostics, and the compiler's errors on the generated compilation.</returns>
-    public static GeneratorResult Run(string source)
+    public static GeneratorResult Run(string source, DocumentationMode documentationMode = DocumentationMode.Parse)
     {
-        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest, documentationMode);
         var compilation = CSharpCompilation.Create(
             "App",
             [CSharpSyntaxTree.ParseText(source, parseOptions)],

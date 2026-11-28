@@ -10,6 +10,8 @@ public sealed class CommandGeneratorTests
 
             namespace App;
 
+            /// <summary>Sends the draft.</summary>
+            /// <param name="Text">The text to send.</param>
             [Command("message.send", Risk = CommandRisk.Destructive)]
             public sealed partial record SendMessage(string? Text = null);
             """;
@@ -27,7 +29,9 @@ public sealed class CommandGeneratorTests
             partial record SendMessage : global::Gooey.Commands.ICommand<global::App.SendMessage>
             {
                 /// <summary>Gets the Command registry entry of this Command.</summary>
-                public static global::Gooey.Commands.CommandDescriptor Descriptor { get; } = new("message.send", global::Gooey.Commands.CommandRisk.Destructive);
+                public static global::Gooey.Commands.CommandDescriptor Descriptor { get; } = new("message.send", global::Gooey.Commands.CommandRisk.Destructive,
+                    "Sends the draft.",
+                    "{\"type\":\"object\",\"properties\":{\"Text\":{\"type\":[\"string\",\"null\"],\"description\":\"The text to send.\",\"default\":null}},\"additionalProperties\":false}");
 
                 /// <summary>Creates this Command from its arguments.</summary>
                 /// <param name="arguments">The arguments, keyed by parameter name.</param>
@@ -48,6 +52,7 @@ public sealed class CommandGeneratorTests
 
             namespace App;
 
+            /// <summary>Sends the draft.</summary>
             [Command("message.send")]
             public sealed partial record SendMessage(string? Text = null);
             """;
@@ -71,9 +76,12 @@ public sealed class CommandGeneratorTests
 
             namespace App;
 
+            /// <summary>Sends the draft.</summary>
+            /// <param name="Text">The text to send.</param>
             [Command("message.send", Risk = CommandRisk.Destructive)]
             public sealed partial record SendMessage(string? Text = null);
 
+            /// <summary>Saves the draft.</summary>
             [Command("message.send", Risk = CommandRisk.Safe)]
             public sealed partial record SendDraft;
             """;
@@ -96,6 +104,8 @@ public sealed class CommandGeneratorTests
 
             namespace App;
 
+            /// <summary>Sends the draft.</summary>
+            /// <param name="Text">The text to send.</param>
             [Command("message.send", Risk = CommandRisk.Destructive)]
             public sealed record SendMessage(string? Text = null);
             """;
@@ -107,6 +117,65 @@ public sealed class CommandGeneratorTests
         await Assert.That(result.Sources).IsEmpty();
     }
 
+    /// <summary>Checks that a Command without an XML summary is an error, since the summary is the tool description an Agent reads.</summary>
+    [Test]
+    public async Task A_command_without_a_summary_is_an_error_that_names_the_record()
+    {
+        var source = """
+            using Gooey.Commands;
+
+            namespace App;
+
+            // Sends the draft.
+            [Command("message.send", Risk = CommandRisk.Destructive)]
+            public sealed partial record SendMessage(string? Text = null);
+            """;
+
+        var result = GeneratorHarness.Run(source);
+
+        var diagnostic = result.Diagnostics.Single();
+        await Assert.That(diagnostic.Id).IsEqualTo("GOOEY0004");
+        await Assert.That(diagnostic.Severity).IsEqualTo(Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        await Assert.That(diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)).IsEqualTo(
+            "The Command 'SendMessage' has no XML summary; document what it does, since the summary is the tool description an Agent reads");
+    }
+
+    /// <summary>Checks that an empty XML summary counts as no summary.</summary>
+    [Test]
+    public async Task A_command_with_an_empty_summary_is_an_error()
+    {
+        var source = """
+            using Gooey.Commands;
+
+            /// <summary>  </summary>
+            /// <param name="Text">The text to send.</param>
+            [Command("message.send", Risk = CommandRisk.Destructive)]
+            public sealed partial record SendMessage(string? Text = null);
+            """;
+
+        var result = GeneratorHarness.Run(source);
+
+        await Assert.That(result.Diagnostics.Single().Id).IsEqualTo("GOOEY0004");
+    }
+
+    /// <summary>Checks that the summary is read even when the app does not generate a documentation file.</summary>
+    [Test]
+    public async Task The_summary_is_read_without_a_documentation_file()
+    {
+        var source = """
+            using Gooey.Commands;
+
+            /// <summary>Quits the app, saving <see cref="System.String"/> drafts first.</summary>
+            [Command("app.quit", Risk = CommandRisk.Safe)]
+            public sealed partial record Quit;
+            """;
+
+        var result = GeneratorHarness.Run(source, Microsoft.CodeAnalysis.DocumentationMode.None);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(result.Sources["Quit.g.cs"]).Contains("\"Quits the app, saving String drafts first.\"");
+    }
+
     /// <summary>Checks the factory of a Command with no parameters, in the global namespace.</summary>
     [Test]
     public async Task A_command_without_parameters_in_the_global_namespace_compiles()
@@ -114,6 +183,7 @@ public sealed class CommandGeneratorTests
         var source = """
             using Gooey.Commands;
 
+            /// <summary>Quits the app.</summary>
             [Command("app.quit", Risk = CommandRisk.Safe)]
             public sealed partial record Quit;
             """;
@@ -136,6 +206,7 @@ public sealed class CommandGeneratorTests
 
             public enum Mode { Fast, Careful }
 
+            /// <summary>Sorts the list.</summary>
             [Command("list.sort", Risk = CommandRisk.Reversible)]
             public sealed partial record SortList(string Column, int Limit = -1, double Weight = 1.5, bool Descending = true, Mode Mode = Mode.Careful, char Separator = ',');
             """;

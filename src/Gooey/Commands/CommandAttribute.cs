@@ -3,7 +3,8 @@ namespace Gooey.Commands;
 /// <summary>Marks a partial record as a Command, which the source generator turns into a Command registry entry.</summary>
 /// <remarks>
 /// <para>The record's primary constructor parameters are the Command's arguments, and its XML documentation is part of its contract (ADR-0010).</para>
-/// <para>The build fails when <see cref="Risk"/> is not set, when two Commands share a name, or when the record is not a top-level, non-generic partial record.</para>
+/// <para>The record's XML summary becomes the Command's description, and each <c>param</c> becomes the description of that parameter in the Command's JSON schema.</para>
+/// <para>The build fails when <see cref="Risk"/> is not set, when two Commands share a name, when the record is not a top-level, non-generic partial record, or when it has no XML summary.</para>
 /// </remarks>
 /// <example>
 /// <code language="csharp">

@@ -39,7 +39,8 @@ public sealed class CommandRegistryTests
         var found = registry.TryGetDescriptor("item.rename", out var descriptor);
 
         await Assert.That(found).IsTrue();
-        await Assert.That(descriptor).IsEqualTo(new CommandDescriptor("item.rename", CommandRisk.Reversible));
+        await Assert.That(descriptor!.Name).IsEqualTo("item.rename");
+        await Assert.That(descriptor.Risk).IsEqualTo(CommandRisk.Reversible);
     }
 
     /// <summary>Checks that invoking a name with no registered Command fails with the name in the message.</summary>
