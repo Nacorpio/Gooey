@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 02, and the core quad renderer (ADR-0002), the Animation Clock (ADR-0009) and the On Demand frame loop (ADR-0007), which are not yet tracked as issues
+Blocked by: 02, and core-framework M3 (Images on the quad renderer; the frame loop arrives in M1 and the Animation Clock in M2)
 
 **What to build:** the Animated Image Component. An app shows a GIF with it and the GIF plays at the right speed, looping as encoded. This is the first ticket a user can see.
 

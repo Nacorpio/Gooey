@@ -2,7 +2,7 @@
 
 Status: needs-triage
 Type: task
-Blocked by: the core renderer and glyph atlas (ADR-0002), text shaping (ADR-0020), the Command registry (ADR-0010)
+Blocked by: core-framework M4 (renderer, glyph atlas and text shaping from M1, input from M4) and core-framework 06 (Command registry)
 
 Build `Gooey.Terminal` as described in `../spec.md`, in the order its decisions set: the Terminal Surface (cell grid, colors, attributes, emoji and symbols), then the Console (command system with both syntaxes), then the Shell Host (escape sequences, ConPTY, Kitty graphics, then Sixel). Split into one issue per layer when work starts.
 

@@ -2,7 +2,7 @@
 
 Status: needs-triage
 Type: task
-Blocked by: the automation API of ADR-0008 and the Overlay layer of ADR-0022 (not yet tracked as issues)
+Blocked by: core-framework M7 (automation) and core-framework M8 (Overlays)
 
 Build the Agent Badge described in `../spec.md`: an expandable Component in the window's top-right corner, below the Title Bar, that shows an Agent's mission and its planned steps while it controls the UI.
 
