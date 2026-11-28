@@ -208,3 +208,4 @@ All accepted features keep their numbers; 12, 13 and 20 were not taken (contrast
 - Stage 1 is ticketed first; later stages are ticketed when they become next.
 - Wave 1 Components are reviewed with quick approvals once Stage 1 lands, and again with the wizard once Stage 2 lands.
 - `docs/humans/10-developer-tools.md` describes the Element Reviewer and is updated in the same change as the first Stage 1 code.
+- The reviewer's Components (State Matrix Grid, Image Diff View, Annotation Pin Layer, Review Page Frame, Approval Bar and others) are specified in `docs/specs/review-and-inspection/spec.md`. Features 12 and 13 return there as the informational Contrast and Hit Target overlays, with no gate.

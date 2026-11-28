@@ -119,3 +119,4 @@ Answered on 2026-11-28 in the element-reviewer spec:
 - The Element Reviewer is started by `dotnet gooey review <Component>`, and a CI check reports built-in Components without an approved review.
 - Reviews are stored next to the Component in `Reviews/<Component>/<version-hash>/`.
 - The Property Grid edits Element properties, Styles per Part, Style Variants and Tokens, not Signals.
+- The Inspector's building blocks (Element Tree View, Element Picker Overlay, Style Cascade View, Automation Tree View, Signal Graph, Performance HUD) and the Diagnostics Overlay layer are specified in `docs/specs/review-and-inspection/spec.md`, Stage 3.

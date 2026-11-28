@@ -172,4 +172,4 @@ Tickets are written for Stage 1 only.
 ## Further Notes
 
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
-- The Element Reviewer's State Matrix Grid idea would build on the Item Grid; the reviewer ideas are kept apart from this category.
+- The State Matrix Grid of `docs/specs/review-and-inspection/spec.md` is built on the Item Grid.

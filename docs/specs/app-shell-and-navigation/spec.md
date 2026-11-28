@@ -6,13 +6,13 @@ Grilled with the author on 2026-11-28 in one round; every recommendation was acc
 
 ## Problem Statement
 
-Every desktop app has the same frame: a Title Bar, a sidebar to move between sections, the content, sometimes an inspector, and a Status Bar at the bottom; document apps add tabs, file apps add a breadcrumb, and data apps add paging. Gooey has the Title Bar (Window Chrome) but nothing else in that frame. Apps would each build a sidebar that does not collapse on narrow windows, navigation without Back and Forward, tabs without Ctrl+Tab or unsaved markers, and a Status Bar whose items are not announced or overflow badly. Without one navigation model, the sidebar, tabs and breadcrumb disagree about where the user is.
+Every desktop app has the same frame: a Title Bar, a sidebar to move between sections, the content, sometimes a details pane, and a Status Bar at the bottom; document apps add tabs, file apps add a breadcrumb, and data apps add paging. Gooey has the Title Bar (Window Chrome) but nothing else in that frame. Apps would each build a sidebar that does not collapse on narrow windows, navigation without Back and Forward, tabs without Ctrl+Tab or unsaved markers, and a Status Bar whose items are not announced or overflow badly. Without one navigation model, the sidebar, tabs and breadcrumb disagree about where the user is.
 
 ## Solution
 
 A **Navigator** service holds routes, history and the current route, and every navigation Component is a view of it. In `Gooey.Components`:
 
-- **App Shell**: an optional layout with Title Bar, Navigation, Content, Inspector and Status Bar regions and resizable, collapsible panes.
+- **App Shell**: an optional layout with Title Bar, Navigation, Content, Details Pane and Status Bar regions and resizable, collapsible panes.
 - **Navigation View**: a sidebar bound to Navigator routes that collapses to an icon rail and then to an overlay on narrow windows.
 - **Status Bar**: the strip at the bottom with Slots, live items and overflow by priority.
 - **Tab Strip**: document tabs, separate from the Wave 2 Tabs.
@@ -47,8 +47,8 @@ Tickets are written for Stage 1 only.
 
 ### App Shell
 
-10. As an app developer, I want a ready layout with Title Bar, Navigation, Content, Inspector and Status Bar regions, so that I start with a standard app frame.
-11. As a user, I want to resize and collapse the sidebar and the inspector, and have the app remember it, so that the layout fits how I work.
+10. As an app developer, I want a ready layout with Title Bar, Navigation, Content, Details Pane and Status Bar regions, so that I start with a standard app frame.
+11. As a user, I want to resize and collapse the sidebar and the details pane, and have the app remember it, so that the layout fits how I work.
 12. As an app developer, I want to skip the App Shell and arrange the parts myself, so that unusual layouts are possible.
 
 ### Status Bar
@@ -95,8 +95,8 @@ Tickets are written for Stage 1 only.
 
 ### App Shell
 
-- An optional layout Component with Title Bar, Navigation, Content, Inspector and Status Bar regions.
-- Navigation and Inspector panes resize with the Splitter and collapse; their sizes and collapsed states are stored per user through the settings store.
+- An optional layout Component with Title Bar, Navigation, Content, Details Pane and Status Bar regions.
+- The Navigation pane and the Details Pane resize with the Splitter and collapse; their sizes and collapsed states are stored per user through the settings store.
 - Uses Extended Chrome Mode by default (`docs/specs/window-chrome/spec.md`).
 
 ### Status Bar
@@ -165,3 +165,4 @@ Tickets are written for Stage 1 only.
 - Apps that let users arrange panes host a Dock Layout (`docs/specs/layout-and-docking/spec.md`) in the App Shell's content region; its tab groups use the Tab Strip.
 - The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.
 - Tab Strip drag reordering moves onto the shared drag-and-drop model (Drag Session, Drop Target, Reorderable) in Stage 3 of `docs/specs/collections-and-boards/spec.md`.
+- The region called Inspector in earlier drafts is the Details Pane; the name Inspector belongs to the developer tool (`docs/specs/review-and-inspection/spec.md`).

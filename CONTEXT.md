@@ -321,8 +321,8 @@ _Avoid_: Shortcut hints, keyboard cheat sheet, key tips
 ### Navigation
 
 **App Shell**:
-An optional layout Component that frames a window with Title Bar, Navigation, Content, Inspector and Status Bar regions.
-_Avoid_: Main window, layout root, scaffold
+An optional layout Component that frames a window with Title Bar, Navigation, Content, Details Pane and Status Bar regions.
+_Avoid_: Main window, layout root, scaffold, Inspector (for the Details Pane region)
 
 **Navigator**:
 The service that holds an app's Routes, its back and forward history and the current Route.
@@ -695,6 +695,40 @@ _Avoid_: Wizard step, question, check
 **Proposal**:
 The Property Grid edits a reviewer kept during a review, saved in the Review Record as a ready-made change for the Component's next iteration.
 _Avoid_: Suggestion, patch, fix
+
+### Review and inspection
+
+**Image Surface**:
+A Component that shows an image with pan and zoom, keeping single pixels sharp at high zoom.
+_Avoid_: Image canvas, zoom view
+
+**Image Comparer**:
+The Strategy (`IImageComparer`) that compares two images perceptually and reports changed pixels, anti-aliasing and changed regions.
+_Avoid_: Differ, pixel matcher
+
+**Diagnostics Overlay layer**:
+The layer an app draws above every other Overlay for the Inspector, the Element Reviewer or the Performance HUD, on only while one of them needs it.
+_Avoid_: Debug layer, adorner layer
+
+**Annotation Pin**:
+A numbered comment marker on a render or a live Element, stored with its image coordinates and an Element Anchor.
+_Avoid_: Marker, note, sticky
+
+**Element Anchor**:
+The Element path, Part and relative offset that lets a pin follow its Element across layouts.
+_Avoid_: Element reference, selector
+
+**Feedback Mode**:
+A mode in which app users pin comments on the live screen and send a report through `IFeedbackSink`.
+_Avoid_: Bug reporter, feedback tool
+
+**State Matrix Grid**:
+A grid of a Component rendered in every combination of interaction state, Style Variant and Theme Variant.
+_Avoid_: State gallery, matrix view
+
+**Performance HUD**:
+A corner display of frame time, allocations, Invalidation Causes, draw calls and GPU time against the frame budget.
+_Avoid_: FPS counter, stats overlay
 
 ### Performance
 

@@ -275,5 +275,6 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   24. Creative and pro-tool controls: Layers Panel, Curve Editor, Keyframe Timeline.
   25. Monitoring and live status: Status Indicator, Animated Number. The Status Indicator uses an open state registry, like Presence.
   26. Touch, kiosk and hardware panels: Numeric Keypad and PIN Pad, On-screen Keyboard.
+  27. Review and inspection: Image Surface, Image Diff View, Before/After Slider, Synced Compare Viewport, Pixel Loupe, Annotation Pin Layer, Performance HUD, and the tool Components of `Gooey.Inspection` that the Element Reviewer and the Inspector are built from (`docs/specs/review-and-inspection/spec.md`).
 - When Wave 1 tickets are written, the "not yet written" blocker lines in density 05, developer-tools 01 and 03, markdown 08 and system-one 07 are rewritten to name the wave or ticket that gates them.
 - `docs/humans/06-styling-and-themes.md` is updated for the `StyleVariant` struct, and a guide section on built-in Components and public Behaviors is added in the same change as the first Wave 1 code.
