@@ -17,7 +17,7 @@ Two packages: `Gooey.Reviewer`, a library that renders a Component's state matri
 | Stage | Starts after | Delivers |
 | --- | --- | --- |
 | 1. Record | components Wave 1, `Gooey.Testing` headless window | `dotnet gooey review`, review metadata, matrix screenshots, the Review Record and its schema, the version hash, storage, quick approval, the CI check as a warning |
-| 2. Wizard | Stage 1, components Wave 2 (Text Box, Slider) | The reviewer window with the gallery, Review Pages, ratings, pinned comments, save and resume, old-versus-new comparison, issues through `IReviewIssueSink` (GitHub by default) |
+| 2. Wizard | Stage 1, components Wave 2 (Text Box, Slider), forms-and-flows Stage 2 (Wizard) | The reviewer window with the gallery, Review Pages, ratings, pinned comments, save and resume, old-versus-new comparison, issues through `IReviewIssueSink` (GitHub by default) |
 | 3. Edit | Stage 2, developer-tools 01 (Property Grid), components Wave 3 | The Property Grid beside the Component, the edit log, Proposals and their export, Theme hot reload |
 | 4. Feel | Stage 2, core M6 (Animation) and M7 (Automation) | The live playground, the stepped Animation Clock, the keyboard-only page, the screen reader preview |
 | 5. Measure | Stage 1, the Component's Scenarios (ADR-0012) | Budgets against the previous review, input-to-photon latency, visual regression, pixel-snapping and blur detection |
@@ -118,6 +118,7 @@ Tickets are written for the next stage only, as in the core and components specs
 
 ### The wizard
 
+- The wizard is built on the Wizard of the Forms and flows spec (`docs/specs/forms-and-flows/spec.md`): Review Pages are Wizard Steps, pages for the Component's kind use step visibility conditions, skipping uses skippable steps, and save and resume plugs the Review Record store into the Wizard State Store.
 - Review Pages come from a fixed core set, pages for the Component's kind (feature 19), and pages registered by Extensions (feature 29). The core set: overall look, spacing and alignment, typography, color per Theme Variant, states, motion, Density, stress content, right-to-left, keyboard, screen reader, performance, and old versus new when a previous review exists.
 - Each page takes a rating from 1 to 5 and a comment; a rating below 5 requires an answer to "what would make this better?".
 - **Approval**: every page is answered or skipped with a reason, and no blocker or major issue is open. The record names the reviewer from their git identity; restricting who may approve comes with feature 30 in Stage 6.

@@ -258,6 +258,36 @@ _Avoid_: Data provider, grid adapter, backing store
 A rule that summarizes a column over a group or the whole grid, such as a sum or an average.
 _Avoid_: Summary function, total, rollup
 
+### Forms
+
+**Form**:
+A Component that binds the app's record to its Fields, tracks what changed, was visited and is valid, and submits through a Command.
+_Avoid_: Form view, data form, edit form
+
+**Field**:
+One input in a Form with its label, help text, required marker and validation message.
+_Avoid_: Form control, form item, input row
+
+**Validator**:
+A rule, synchronous or asynchronous, that decides whether a Field's value or a Form's values are valid and says why not.
+_Avoid_: Validation rule, checker, constraint
+
+**Display Policy**:
+The rule that decides when a Field's validation errors become visible, such as after the Field first loses focus.
+_Avoid_: Validation mode, error timing
+
+**Wizard**:
+A Component that leads the user through Wizard Steps one at a time, with Back, Next, Skip and Finish.
+_Avoid_: Assistant, multi-step form, guided flow
+
+**Wizard Step**:
+One page of a Wizard, with its content, a validation gate and an optional condition that decides whether it is shown.
+_Avoid_: Wizard page, stage, screen
+
+**Stepper**:
+A Component that shows progress through a series of steps, inside a Wizard or on its own.
+_Avoid_: Progress steps, breadcrumb, step indicator
+
 ### Windows
 
 **Window Chrome**:

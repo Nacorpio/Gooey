@@ -249,7 +249,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 - Larger Components are grouped into category specs, agreed with the author on 2026-11-28, in this order:
   1. Identity and reactions: Avatar, Avatar Group, Presence, Persona Card, Emoji Picker, Reaction Chips (`docs/specs/identity-and-reactions/spec.md`).
   2. Data views: Data Grid, Table, Tree Grid (`docs/specs/data-views/spec.md`).
-  3. Forms and flows: Form, Field, Form layout, Inline Validation, Wizard, Stepper. The Element Reviewer's wizard builds on the Wizard.
+  3. Forms and flows: Form, Field, Form layout, Inline Validation, Wizard, Stepper. The Element Reviewer's wizard builds on the Wizard (`docs/specs/forms-and-flows/spec.md`).
   4. Commands and menus: Context Menu, Command Palette, Menu, Menu Bar, Toolbar, Command Bar, Shortcut Overlay. Wave 3 keeps these Components for timing; their behavior is specified there.
   5. App shell and navigation: Status Bar, Navigation View, Breadcrumb, Pager, Tab Strip.
   6. Advanced inputs: Search Box, Autocomplete, Tag Box, Masked Box, Rating, File Drop Zone.
