@@ -185,3 +185,4 @@ Tickets are written for Stage 1 only.
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - The Property Grid in the developer-tools spec is a different Component: it shows one object's properties, not rows of records.
 - The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.
+- The Gantt Chart of `docs/specs/planning-and-scheduling/spec.md` shows its tasks in a Tree Grid beside bars on the Time Axis.

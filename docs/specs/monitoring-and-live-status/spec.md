@@ -154,3 +154,4 @@ Tickets are written for Stage 1 only.
 ## Further Notes
 
 - Stage 1 is ticketed under `issues/`; Stage 2 is ticketed when it becomes next, and Stage 3 lives in the tickets of the specs that adopt the Status Indicator.
+- The Status History Bar draws its slots on the shared Time Axis of `docs/specs/planning-and-scheduling/spec.md`.

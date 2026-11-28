@@ -912,6 +912,44 @@ _Avoid_: Presence bar, participants list
 A mode in which the local view follows another collaborator's viewport.
 _Avoid_: Spotlight, presenter mode
 
+### Scheduling
+
+**Time Axis**:
+A shared horizontal scale that maps time to x, with ticks for each zoom level, used by every timeline.
+_Avoid_: Time scale, timeline ruler
+
+**Scheduler**:
+A Component that shows Schedule Events in day, week, month, agenda and timeline views.
+_Avoid_: Calendar view, event calendar, planner
+
+**Schedule Event**:
+One event in a Scheduler, with a start and end or all-day range, a time zone, an optional recurrence and resources.
+_Avoid_: Appointment, booking, calendar item
+
+**Schedule Rules**:
+The Strategy (`IScheduleRules`) that decides which creates, moves and resizes are allowed, where they snap and which conflicts to flag.
+_Avoid_: Constraints, validation rules
+
+**Recurrence Rule**:
+An RFC 5545 RRULE that says when a Schedule Event repeats.
+_Avoid_: Repeat pattern, recurrence pattern
+
+**Recurrence Editor**:
+A Component that builds Recurrence Rules from presets and a custom form.
+_Avoid_: Repeat picker
+
+**Gantt Chart**:
+A Component that shows tasks as bars on a Time Axis beside a Tree Grid, with dependencies.
+_Avoid_: Project timeline, task timeline
+
+**Task Dependency**:
+A link between two tasks in a Gantt Chart, such as finish-to-start.
+_Avoid_: Predecessor link, constraint
+
+**Schedule Calculator**:
+The Strategy (`IScheduleCalculator`) that moves dependent tasks and finds the critical path.
+_Avoid_: Scheduling engine, solver
+
 ### Color
 
 **Color**:

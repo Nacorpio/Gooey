@@ -190,3 +190,4 @@ Tickets are written for Stage 1 only.
 - The Tool Call Card's "show more" for large results is Expandable Text (`docs/specs/text-display-helpers/spec.md`).
 - The Tool Call Card's state draws with the Status Indicator (`docs/specs/monitoring-and-live-status/spec.md`, Stage 3).
 - Agents appear as collaborators with an Agent badge, their own cursor and labeled comments (`docs/specs/collaboration/spec.md`).
+- The Run Timeline moves onto the shared Time Axis of `docs/specs/planning-and-scheduling/spec.md`.

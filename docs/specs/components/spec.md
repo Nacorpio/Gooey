@@ -270,7 +270,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   19. Text display helpers: Highlighted Text, Truncated Text, Expandable Text, the Text Matcher, and the core Truncation Strategy with `text-overflow` and `line-clamp` (`docs/specs/text-display-helpers/spec.md`).
   20. Onboarding and help: Guided Tour, Teaching Tip, Key Glyph.
   21. Collaboration: Comment Thread, Comment Anchors, Comment Margin, Live Cursors, Remote Selections, Collaborator Bar, and the Yjs adapter (`docs/specs/collaboration/spec.md`).
-  22. Planning and scheduling: Scheduler, Gantt Chart.
+  22. Planning and scheduling: Scheduler, Recurrence Editor, Gantt Chart, and the shared Time Axis (`docs/specs/planning-and-scheduling/spec.md`).
   23. Media and audio: Playback Session, Voice Message, Mini Player, Voice Recorder, Audio Level Meter and Recording Indicator, extending the Audio Player of the media spec (`docs/specs/media/spec.md`), with the `Gooey.Chat.Media` bridge (`docs/specs/media-and-audio/spec.md`).
   24. Creative and pro-tool controls: Layers Panel, Curve Editor, Keyframe Timeline.
   25. Monitoring and live status: Status Indicator, Animated Number, Live Value, Status History Bar, Status Board, and the open Status registry, like Presence (`docs/specs/monitoring-and-live-status/spec.md`).

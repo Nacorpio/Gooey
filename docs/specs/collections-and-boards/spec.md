@@ -176,3 +176,4 @@ Tickets are written for Stage 1 only.
 - Kanban Board moves and their rollbacks are recorded on the Undo Stack of `docs/specs/viewers-and-canvas/spec.md`.
 - The Document Editor's block drag handles (`docs/specs/rich-text-editing/spec.md`) use the Reorderable Behavior, and images dropped into rich text arrive as a Drag Payload.
 - The Status Board of `docs/specs/monitoring-and-live-status/spec.md` is built on the Item Grid.
+- Scheduler and Gantt Chart drags (`docs/specs/planning-and-scheduling/spec.md`) use the Drag Session and the Move Handler.
