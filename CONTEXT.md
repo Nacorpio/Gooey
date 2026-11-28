@@ -96,6 +96,24 @@ _Avoid_: Animation preset, timing variable
 The time source of a window's Animations, which can be paused, slowed or stepped by hand.
 _Avoid_: Timer, ticker
 
+### Windows
+
+**Window Chrome**:
+Everything around a window's content that belongs to the window itself: the Title Bar, the borders and the caption buttons.
+_Avoid_: Decorations, frame, non-client area
+
+**Chrome Mode**:
+Who draws a window's Window Chrome: the operating system (Native), the app around the operating system's caption buttons (Extended), or the app alone (Custom).
+_Avoid_: Window style, frame mode, decoration mode
+
+**Chrome Role**:
+A label on an Element that tells the operating system what that part of the window is, such as a Caption to drag by, a Close Button, a Resize Border, or Client content.
+_Avoid_: Hit-test region, drag region, non-client role
+
+**Title Bar**:
+The strip at the top of a window that shows its title and caption buttons and by which it can be dragged.
+_Avoid_: Caption bar, header, top bar
+
 ### Frames
 
 **Render Mode**:
