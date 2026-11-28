@@ -67,3 +67,22 @@ jumpList.Recent.Add(new("Design review", Commands.Chat.Open, new OpenChat(42)));
 
 - **First Windows release:** taskbar progress, overlay badge, flash, system theme following, and per-monitor DPI.
 - **Toast notifications are postponed** past version 1: their app identity, COM activation and NativeAOT probe are not worth the work yet. Revisit with packaging (MSIX).
+
+## Tickets and what comes later (2026-11-28)
+
+The first Windows release is ticketed under `issues/`: taskbar progress (which sets the platform service pattern), overlay badge and flash, system theme following, per-monitor DPI, and the mixed refresh-rate Scenario.
+
+These are ticketed when they become next, each with its blockers:
+
+- Mica and Acrylic backdrops, with a fallback on Windows 10 (after system theme following).
+- Thumbnail toolbar buttons bound to Commands (after taskbar progress and the Command registry).
+- Single-instance activation, and protocol and file associations (after the Command registry).
+- Jump List of recent, pinned and task items bound to Commands (after single-instance activation).
+- Tray icon with a menu built from Components (after the Overlay layer and the `components` spec).
+- Global hotkeys as Key Bindings (after Key Bindings as data).
+- Shell drag and drop, and a rich clipboard with image data (after core input and text editing).
+- Share sheet, and start with Windows (after taskbar progress).
+- Power and session events, lowering Continuous-mode frame rates on battery (after core Animation).
+- Pen and touch through pointer messages, with pressure (after core input).
+
+Owned by other specs: Text Services Framework and IME belong to the core text editing milestone, the UI Automation provider to core milestone M7, and Snap Layouts and Window Chrome to ADR-0015.
