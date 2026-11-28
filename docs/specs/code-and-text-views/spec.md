@@ -192,3 +192,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; later stages are ticketed when they become next.
 - Markdown ticket 04 decides the default highlighter for this spec and the markdown spec.
+- Comments on code ranges (`docs/specs/collaboration/spec.md`) draw as decorations on the Text View and map through Text Buffer edits.

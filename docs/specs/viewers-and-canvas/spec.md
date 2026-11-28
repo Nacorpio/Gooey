@@ -140,7 +140,7 @@ Tickets are written for Stage 1 only.
 
 - The app owns the content: items, connectors and nodes bind to its Signal Collections, and every edit flows back through Commands and the Undo Stack.
 - An optional JSON document format with a published schema saves and loads diagrams and node graphs for apps without their own model.
-- Editing by several people at once belongs to category 21 (Collaboration).
+- Editing by several people at once: `docs/specs/collaboration/spec.md`.
 
 ### PDF Viewer (Stage 5)
 
@@ -189,7 +189,7 @@ Tickets are written for Stage 1 only.
 
 ## Out of Scope
 
-- Multi-user editing: category 21 (Collaboration).
+- Multi-user editing: `docs/specs/collaboration/spec.md`, which also anchors comments to Canvas Points and shows Live Cursors in world coordinates.
 - PDF form filling, annotations and printing in the first version.
 - Shape libraries and graph evaluation: apps.
 - A PDF engine of our own.

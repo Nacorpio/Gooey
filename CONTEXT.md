@@ -814,6 +814,104 @@ _Avoid_: Ellipsis label, trimmed text
 A Component that clamps text to a number of lines and lets the user show the rest.
 _Avoid_: Read more, collapsible text
 
+### Live status
+
+**Status Kind**:
+One state in the open Status registry, such as ok, warning or critical, with a color, a shape, Automation text and a severity rank.
+_Avoid_: State, level, status code
+
+**Status Indicator**:
+A Component that shows a Status Kind as a dot, icon, label or pill.
+_Avoid_: Status dot, badge, LED
+
+**Animated Number**:
+A Component that shows a number and counts or rolls to each new value.
+_Avoid_: Counter, odometer, ticker
+
+**Live Value**:
+A Component that shows a value with its age and dims it when it goes stale.
+_Avoid_: Fresh value, timestamped value
+
+**Status History Bar**:
+A Component that shows past Status Kinds per time slot, with an optional uptime percentage.
+_Avoid_: Uptime bar, history strip
+
+**Status Board**:
+A Component that shows many Status Indicators in a grid, grouped and rolled up.
+_Avoid_: Status page, health grid, wall
+
+**Status Rollup**:
+The Strategy (`IStatusRollup`) that combines several Status Kinds into one, "worst of" by default.
+_Avoid_: Aggregation, summary status
+
+### Voice and audio
+
+**Playback Session**:
+Playback of one Media Source owned by the window's Environment, so it continues when the Element that started it is recycled.
+_Avoid_: Player instance, audio session
+
+**Playback Queue**:
+The Strategy (`IPlaybackQueue`) that supplies the next Media Source when a Playback Session ends.
+_Avoid_: Playlist, autoplay list
+
+**Voice Message**:
+A chat-bubble preset over the Audio Player with a played state, a waveform and a transcript.
+_Avoid_: Voice note, audio message, audio bubble
+
+**Mini Player**:
+A small control for the current Playback Session, shown while its source is out of view.
+_Avoid_: Now playing bar, floating player
+
+**Transcriber**:
+The Strategy (`ITranscriber`) that turns a voice message into text.
+_Avoid_: Speech recognizer, captioner
+
+**Voice Recorder**:
+A Component that records a voice message with a live waveform and lets the user review it before sending.
+_Avoid_: Audio recorder, mic button
+
+**Audio Level Meter**:
+A Component that shows an input or output level on a dBFS scale with peak hold.
+_Avoid_: VU meter, volume bar
+
+**Recording Indicator**:
+The mark that is always visible while Gooey captures from the microphone.
+_Avoid_: Mic light, recording dot
+
+### Collaboration
+
+**Comment Thread**:
+A discussion attached to a Comment Anchor: comments with rich text bodies and reactions, and a resolved state.
+_Avoid_: Comment, conversation, note
+
+**Comment Anchor**:
+What a Comment Thread is attached to, such as a text range, an Element, a canvas point or an image region, kept valid through edits.
+_Avoid_: Comment target, attachment point
+
+**Comment Margin**:
+A Component that lays out Comment Threads beside the content, aligned to their anchors.
+_Avoid_: Comment sidebar, gutter
+
+**Awareness**:
+Ephemeral state each collaborator shares, such as cursor, selection and viewport, kept separate from document sync.
+_Avoid_: Presence data, ephemeral state
+
+**Live Cursor**:
+Another collaborator's pointer, drawn with their name and color.
+_Avoid_: Remote pointer, multiplayer cursor
+
+**Remote Selection**:
+Another collaborator's selection, highlighted in their color.
+_Avoid_: Shared selection
+
+**Collaborator Bar**:
+An Avatar Group of who is here, with unread counts and Follow Mode.
+_Avoid_: Presence bar, participants list
+
+**Follow Mode**:
+A mode in which the local view follows another collaborator's viewport.
+_Avoid_: Spotlight, presenter mode
+
 ### Color
 
 **Color**:

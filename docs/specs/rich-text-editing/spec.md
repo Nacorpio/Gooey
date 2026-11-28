@@ -29,7 +29,7 @@ The document is a **Schema**-based block tree, edited only through invertible **
 | 3. Document Editor | Stage 2, collections-and-boards Stage 1 | Block virtualization, tables with Cell Selection, images, block drag handles (Reorderable), outline, the Find and Replace Bar |
 | 4. Collaboration seam | Stage 3 | `IDocumentSync` (operational transformation over Steps), remote cursors and selections |
 
-A CRDT adapter for `IDocumentSync` belongs to category 21 (Collaboration).
+A CRDT adapter for `IDocumentSync` belongs to `docs/specs/collaboration/spec.md` (Stage 3).
 
 Tickets are written for Stage 1 only.
 
@@ -152,8 +152,8 @@ Tickets are written for Stage 1 only.
 
 ## Out of Scope
 
-- The CRDT adapter for `IDocumentSync`: category 21 (Collaboration).
-- Comments anchored to ranges: category 21.
+- The CRDT adapter for `IDocumentSync`: `docs/specs/collaboration/spec.md`, Stage 3.
+- Comments anchored to ranges: `docs/specs/collaboration/spec.md`, Stage 1.
 - Page layout, printing, and Word `.docx` import and export.
 - Multiple carets in rich text.
 - A Markdown source editor with live preview: the Code Editor with Markdown highlighting covers it.

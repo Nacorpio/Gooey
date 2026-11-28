@@ -168,3 +168,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - Chat List timestamps and Data Grid date cells use Relative Time from ticket 06 of this spec.
+- Live Values (`docs/specs/monitoring-and-live-status/spec.md`) show their age with Relative Time on a shared clock.

@@ -141,3 +141,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - Stage 1 needs only Wave 1 and Animation, so it can ship before the other category specs' first stages and serve their loading and empty screens.
+- Mentions in comments (`docs/specs/collaboration/spec.md`) raise events that apps can route into the Notification Center.

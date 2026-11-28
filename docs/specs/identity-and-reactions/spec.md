@@ -162,3 +162,5 @@ Tickets are written for Stage 1 only.
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - Chat List ticket 06 (the default template) uses the Avatar from ticket 01 of this spec.
 - The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.
+- The Status registry of `docs/specs/monitoring-and-live-status/spec.md` is built on the same registry mechanism as Presence; the two stay separate registries.
+- Comment Threads and the Collaborator Bar of `docs/specs/collaboration/spec.md` use Personas, the Avatar Group and Reaction Chips.

@@ -152,8 +152,8 @@ Tickets are written for the next stage only, as in the core and components specs
 ## Out of Scope
 
 - DRM such as PlayReady.
-- Camera and microphone capture, screen capture and recording.
-- Encoding and transcoding.
+- Camera and screen capture. Microphone capture and recording moved to `docs/specs/media-and-audio/spec.md`.
+- Video encoding and transcoding. Audio encoding for voice messages moved to `docs/specs/media-and-audio/spec.md`.
 - Playlists.
 - Picture-in-picture as a separate operating system window.
 - Low-latency UI sound effects for games: a different audio path with its own spec if wanted.
@@ -167,3 +167,4 @@ Tickets are written for the next stage only, as in the core and components specs
 - The probe ticket checks `Server-Media-Foundation` and the decoders Media Foundation enumerates on a GitHub Windows runner, and records the result in this spec.
 - The animated-images spec keeps GIF, APNG, WebP and AVIF; Videos follow the same playback, visibility and memory rules.
 - Wide-gamut and HDR colors are defined by the color model (ADR-0027, `docs/specs/color/spec.md`); showing them waits for the same HDR swap chains as HDR video output.
+- The Voice Message, Playback Session, Mini Player, Voice Recorder and Audio Level Meter of `docs/specs/media-and-audio/spec.md` build on the Audio Player, the audio clock, audio focus and `IAudioOutput`.

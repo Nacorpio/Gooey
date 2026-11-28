@@ -175,3 +175,4 @@ Tickets are written for Stage 1 only.
 - The State Matrix Grid of `docs/specs/review-and-inspection/spec.md` is built on the Item Grid.
 - Kanban Board moves and their rollbacks are recorded on the Undo Stack of `docs/specs/viewers-and-canvas/spec.md`.
 - The Document Editor's block drag handles (`docs/specs/rich-text-editing/spec.md`) use the Reorderable Behavior, and images dropped into rich text arrive as a Drag Payload.
+- The Status Board of `docs/specs/monitoring-and-live-status/spec.md` is built on the Item Grid.

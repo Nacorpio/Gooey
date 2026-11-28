@@ -166,3 +166,5 @@ Tickets are written for Stage 1 only.
 - The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.
 - Tab Strip drag reordering moves onto the shared drag-and-drop model (Drag Session, Drop Target, Reorderable) in Stage 3 of `docs/specs/collections-and-boards/spec.md`.
 - The region called Inspector in earlier drafts is the Details Pane; the name Inspector belongs to the developer tool (`docs/specs/review-and-inspection/spec.md`).
+- Live Status Bar items can use the Status Indicator, Animated Number and Live Value of `docs/specs/monitoring-and-live-status/spec.md`.
+- The Mini Player of `docs/specs/media-and-audio/spec.md` sits in an App Shell Slot by default, and its Recording Indicator appears in the Status Bar while the recorder is out of view.

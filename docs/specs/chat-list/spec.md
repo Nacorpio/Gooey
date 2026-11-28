@@ -181,3 +181,4 @@ Tickets are written for Stage 1 only.
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - The memory probe records the per-message cost and the 1,000,000-message budget in this spec.
 - System One's smart Chat Lists (classification and urgency) feed the grouping and sorting Strategies later; they need nothing more from this spec.
+- Voice messages reach the Chat List through the attachment Slot from the `Gooey.Chat.Media` bridge package of `docs/specs/media-and-audio/spec.md`, so `Gooey.Chat` still does not depend on `Gooey.Media`.

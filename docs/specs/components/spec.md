@@ -269,11 +269,11 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   18. Collections and boards: Item Grid, Sortable List, Kanban Board, and the in-app drag-and-drop model (Drag Session, Drop Target, Reorderable, Move Handler) that they share (`docs/specs/collections-and-boards/spec.md`).
   19. Text display helpers: Highlighted Text, Truncated Text, Expandable Text, the Text Matcher, and the core Truncation Strategy with `text-overflow` and `line-clamp` (`docs/specs/text-display-helpers/spec.md`).
   20. Onboarding and help: Guided Tour, Teaching Tip, Key Glyph.
-  21. Collaboration: Comment Thread, Live Cursors.
+  21. Collaboration: Comment Thread, Comment Anchors, Comment Margin, Live Cursors, Remote Selections, Collaborator Bar, and the Yjs adapter (`docs/specs/collaboration/spec.md`).
   22. Planning and scheduling: Scheduler, Gantt Chart.
-  23. Media and audio: Audio Player, Voice Message. Extends the media spec (`docs/specs/media/spec.md`).
+  23. Media and audio: Playback Session, Voice Message, Mini Player, Voice Recorder, Audio Level Meter and Recording Indicator, extending the Audio Player of the media spec (`docs/specs/media/spec.md`), with the `Gooey.Chat.Media` bridge (`docs/specs/media-and-audio/spec.md`).
   24. Creative and pro-tool controls: Layers Panel, Curve Editor, Keyframe Timeline.
-  25. Monitoring and live status: Status Indicator, Animated Number. The Status Indicator uses an open state registry, like Presence.
+  25. Monitoring and live status: Status Indicator, Animated Number, Live Value, Status History Bar, Status Board, and the open Status registry, like Presence (`docs/specs/monitoring-and-live-status/spec.md`).
   26. Touch, kiosk and hardware panels: Numeric Keypad and PIN Pad, On-screen Keyboard.
   27. Review and inspection: Image Surface, Image Diff View, Before/After Slider, Synced Compare Viewport, Pixel Loupe, Annotation Pin Layer, Performance HUD, and the tool Components of `Gooey.Inspection` that the Element Reviewer and the Inspector are built from (`docs/specs/review-and-inspection/spec.md`).
 - When Wave 1 tickets are written, the "not yet written" blocker lines in density 05, developer-tools 01 and 03, markdown 08 and system-one 07 are rewritten to name the wave or ticket that gates them.
