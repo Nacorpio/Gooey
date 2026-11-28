@@ -1,10 +1,18 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <AssemblyName>$(ProductName).Platform.Windows</AssemblyName>
     <RootNamespace>$(ProductName).Platform.Windows</RootNamespace>
     <Description>The Windows platform of $(ProductName): windows, input and the message loop.</Description>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TerraFX.Interop.Windows" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Gooey\Gooey.csproj" />

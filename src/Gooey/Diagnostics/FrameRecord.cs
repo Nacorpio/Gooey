@@ -1,0 +1,14 @@
+namespace Gooey.Diagnostics;
+
+/// <summary>What one presented frame cost on each of its window's threads.</summary>
+/// <param name="FrameNumber">The number of the frame, counting from <c>1</c> for the window's first frame.</param>
+/// <param name="UiTime">The time the UI thread spent building the frame packet.</param>
+/// <param name="UiAllocatedBytes">The bytes the UI thread allocated while building the frame packet.</param>
+/// <param name="RenderTime">The time the render thread spent recording and presenting the frame, without waiting for the display.</param>
+/// <param name="RenderAllocatedBytes">The bytes the render thread allocated while recording and presenting the frame.</param>
+public readonly record struct FrameRecord(
+    long FrameNumber,
+    TimeSpan UiTime,
+    long UiAllocatedBytes,
+    TimeSpan RenderTime,
+    long RenderAllocatedBytes);
