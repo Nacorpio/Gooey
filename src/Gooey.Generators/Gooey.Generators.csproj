@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Generators</AssemblyName>
+    <RootNamespace>$(ProductName).Generators</RootNamespace>
+    <Description>The source generators of $(ProductName).</Description>
+    <!-- The compiler loads source generators, so they target netstandard2.0 and are never part of an AOT app. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+  </PropertyGroup>
+
+</Project>

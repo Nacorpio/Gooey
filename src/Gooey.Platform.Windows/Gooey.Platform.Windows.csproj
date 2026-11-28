@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Platform.Windows</AssemblyName>
+    <RootNamespace>$(ProductName).Platform.Windows</RootNamespace>
+    <Description>The Windows platform of $(ProductName): windows, input and the message loop.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gooey\Gooey.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Testing</AssemblyName>
+    <RootNamespace>$(ProductName).Testing</RootNamespace>
+    <Description>Headless windows of $(ProductName) for tests and Scenarios.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gooey\Gooey.csproj" />
+  </ItemGroup>
+
+</Project>

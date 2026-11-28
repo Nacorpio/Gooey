@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Gooey/Gooey.csproj" />
+    <Project Path="src/Gooey.Generators/Gooey.Generators.csproj" />
+    <Project Path="src/Gooey.Platform.Windows/Gooey.Platform.Windows.csproj" />
+    <Project Path="src/Gooey.Rendering.D3D12/Gooey.Rendering.D3D12.csproj" />
+    <Project Path="src/Gooey.Testing/Gooey.Testing.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Gooey.Tests/Gooey.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Gooey.Smoke/Gooey.Smoke.csproj" />
+  </Folder>
+</Solution>
