@@ -234,7 +234,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 
 ## Out of Scope
 
-- Chat List (`docs/specs/chat-list/spec.md`), Data Grid, Date Picker and Color Picker: their own specs, built on this one.
+- Chat List (`docs/specs/chat-list/spec.md`), Data Grid (`docs/specs/data-views/spec.md`), Date Picker and Color Picker: their own specs, built on this one.
 - The Property Grid (developer-tools) and the Density picker (density): built on these Components in their own specs.
 - Rich text editing: a different Component, not planned here.
 - Spell-check in the Text Box: a later ticket, because it needs an operating system service.
@@ -248,7 +248,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 - Waves 2 and 3 are ticketed when they become next; Wave 1 is ticketed first.
 - Larger Components are grouped into category specs, agreed with the author on 2026-11-28, in this order:
   1. Identity and reactions: Avatar, Avatar Group, Presence, Persona Card, Emoji Picker, Reaction Chips (`docs/specs/identity-and-reactions/spec.md`).
-  2. Data views: Data Grid, Table, Tree Grid.
+  2. Data views: Data Grid, Table, Tree Grid (`docs/specs/data-views/spec.md`).
   3. Forms and flows: Form, Field, Form layout, Inline Validation, Wizard, Stepper. The Element Reviewer's wizard builds on the Wizard.
   4. Commands and menus: Context Menu, Command Palette, Menu, Menu Bar, Toolbar, Command Bar, Shortcut Overlay. Wave 3 keeps these Components for timing; their behavior is specified there.
   5. App shell and navigation: Status Bar, Navigation View, Breadcrumb, Pager, Tab Strip.

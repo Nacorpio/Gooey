@@ -236,6 +236,28 @@ _Avoid_: Reaction button, reaction pill
 An emoji supplied by the app, usually an image from a chat service, shown next to Unicode emoji.
 _Avoid_: Sticker, server emoji, emote
 
+### Data views
+
+**Data Grid**:
+A Component that shows the app's records as rows and typed columns, virtualized in both directions, with sorting, selection, editing, filtering and grouping.
+_Avoid_: Data table, spreadsheet, list view
+
+**Table**:
+A read-only preset of the Data Grid for small and medium data, with a denser look and no column moving.
+_Avoid_: Simple grid, static table
+
+**Tree Grid**:
+A Data Grid whose rows form a hierarchy that the user expands and collapses.
+_Avoid_: Tree list, tree table
+
+**Data Grid Source**:
+Where a Data Grid gets its rows from, and where they are sorted, filtered and paged: in memory or on the app's server.
+_Avoid_: Data provider, grid adapter, backing store
+
+**Aggregator**:
+A rule that summarizes a column over a group or the whole grid, such as a sum or an average.
+_Avoid_: Summary function, total, rollup
+
 ### Windows
 
 **Window Chrome**:
