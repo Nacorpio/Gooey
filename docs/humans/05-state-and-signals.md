@@ -79,6 +79,7 @@ frames.Drain(); // At the frame boundary: applies the queued writes and notifies
 - Queued Signals are applied in the order of their first write since the last drain.
 - Queueing and draining allocate nothing once the queue has grown to fit one frame's writes.
 - A Signal created on a thread without a Frame Queue writes directly on every thread. Tests can create a Frame Queue and call `Drain` without opening a window.
+- A `Window` drains the Frame Queue of its UI thread at the start of every frame, and creates one when the thread has none (`window.FrameQueue`). Create Signals after the window, or create the Frame Queue first yourself. A queued write does not yet request a frame on its own: something must invalidate the window.
 
 A background thread keeps its own copy of the state it builds, as `text` does above, and writes the result. Reading `Value` there, as in `reply.Value += token`, returns the value of the last drain, so tokens written since then would be lost. Reads belong on the UI thread.
 

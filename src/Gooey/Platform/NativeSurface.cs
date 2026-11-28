@@ -8,7 +8,7 @@ public readonly record struct NativeSurface(NativeSurfaceKind Kind, nint Handle)
 /// <summary>The kinds of native objects a <see cref="NativeSurface"/> can hold.</summary>
 public enum NativeSurfaceKind
 {
-    /// <summary>No native object, as for a window that only exists in tests.</summary>
+    /// <summary>No native object, as for a headless window; a GPU backend renders such a surface offscreen.</summary>
     None,
 
     /// <summary>A Win32 window handle (<c>HWND</c>).</summary>

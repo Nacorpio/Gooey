@@ -75,8 +75,9 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <summary>Creates the device, the queue and a swap chain of the given size for a window.</summary>
     /// <param name="hwnd">The window to present into.</param>
     /// <param name="size">The initial size of the swap chain, in physical pixels.</param>
+    /// <param name="useWarp">Whether to use the WARP software adapter even when a hardware adapter exists.</param>
     /// <exception cref="COMException">Direct3D 12 or DXGI failed.</exception>
-    public Direct3D12Surface(nint hwnd, PixelSize size)
+    public Direct3D12Surface(nint hwnd, PixelSize size, bool useWarp)
     {
         _size = size;
 
@@ -84,8 +85,8 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         ThrowIfFailed(CreateDXGIFactory2(0, __uuidof<IDXGIFactory4>(), (void**)&factory));
         try
         {
-                _device = CreateDevice(factory);
-    
+            _device = CreateDevice(factory, useWarp);
+
             var queueDesc = new D3D12_COMMAND_QUEUE_DESC { Type = D3D12_COMMAND_LIST_TYPE_DIRECT };
             ID3D12CommandQueue* queue;
             ThrowIfFailed(_device->CreateCommandQueue(&queueDesc, __uuidof<ID3D12CommandQueue>(), (void**)&queue));
@@ -106,7 +107,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
             };
             IDXGISwapChain1* swapChain1;
             ThrowIfFailed(factory->CreateSwapChainForHwnd((IUnknown*)queue, (HWND)hwnd, &swapChainDesc, null, null, &swapChain1));
-                ThrowIfFailed(factory->MakeWindowAssociation((HWND)hwnd, DXGI.DXGI_MWA_NO_ALT_ENTER));
+            ThrowIfFailed(factory->MakeWindowAssociation((HWND)hwnd, DXGI.DXGI_MWA_NO_ALT_ENTER));
             IDXGISwapChain3* swapChain;
             ThrowIfFailed(swapChain1->QueryInterface(__uuidof<IDXGISwapChain3>(), (void**)&swapChain));
             swapChain1->Release();
@@ -200,14 +201,15 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         CloseHandle(_frameLatencyWaitable);
     }
 
-    /// <summary>Creates a device on the first hardware adapter that supports Direct3D 12, or on WARP when there is none.</summary>
+    /// <summary>Creates a device on the first hardware adapter that supports Direct3D 12, or on WARP when there is none or when asked to.</summary>
     /// <param name="factory">The DXGI factory that lists the adapters.</param>
+    /// <param name="useWarp">Whether to use the WARP software adapter even when a hardware adapter exists.</param>
     /// <returns>The new device.</returns>
-    private static ID3D12Device* CreateDevice(IDXGIFactory4* factory)
+    internal static ID3D12Device* CreateDevice(IDXGIFactory4* factory, bool useWarp)
     {
         ID3D12Device* device = null;
         IDXGIAdapter1* adapter;
-        for (uint i = 0; factory->EnumAdapters1(i, &adapter).SUCCEEDED; i++)
+        for (uint i = 0; !useWarp && factory->EnumAdapters1(i, &adapter).SUCCEEDED; i++)
         {
             DXGI_ADAPTER_DESC1 desc;
             adapter->GetDesc1(&desc);
@@ -309,7 +311,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <param name="result">The result of the call.</param>
     /// <param name="call">The call, filled in by the compiler.</param>
     /// <exception cref="COMException"><paramref name="result"/> is a failure.</exception>
-    private static void ThrowIfFailed(HRESULT result, [CallerArgumentExpression(nameof(result))] string call = "")
+    internal static void ThrowIfFailed(HRESULT result, [CallerArgumentExpression(nameof(result))] string call = "")
     {
         if (result.FAILED)
             throw new COMException(call, result.Value);

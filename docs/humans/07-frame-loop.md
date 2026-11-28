@@ -67,6 +67,39 @@ platform.Run();
 - The render thread creates, uses and releases the GPU surface. The UI thread never touches GPU objects.
 - When the UI thread waits for the render thread (`window.Flush()`, closing the window), it waits through `IPlatform.Wait`, which keeps handling the messages a swap chain sends to its window, so the two threads cannot deadlock.
 - `window.Timeline` counts presented frames and keeps, per frame, the time and bytes allocated on each thread.
+- Each frame starts by draining `window.FrameQueue`, so Signal writes from other threads land before the frame is built, never in the middle of it.
+
+## Testing a window headlessly
+
+`Gooey.Testing` opens a window with no operating system window behind it. Its frames run only when the test calls `RenderFrames`, which runs the requested frame and waits for the render thread to present it. The same `Window` runs as in an app; only the platform and, if the test wants, the GPU backend differ.
+
+```mermaid
+flowchart LR
+    Test["Test"] -- "change the window,<br/>RenderFrames()" --> Window["Window<br/>(HeadlessPlatform)"]
+    Window -- "FramePacket" --> Choice{"GPU backend"}
+    Choice -- "RecordingGpuBackend" --> Draw["Recorded draw lists:<br/>exact asserts, no pixels"]
+    Choice -- "Direct3D 12 on WARP" --> Pixels["Offscreen texture:<br/>Capture() pixels, golden images"]
+    Window -- "FrameRecord per frame" --> Timeline["Frame Timeline:<br/>frames, times, allocations"]
+```
+
+```csharp
+// Exact asserts on what was drawn, without a GPU.
+var gpu = new RecordingGpuBackend();
+using var recorded = new HeadlessWindow(gpu, new PixelSize(320, 200));
+recorded.Window.Background = Color.Black;
+recorded.RenderFrames();
+Debug.Assert(gpu.LastFrame.ClearColor == Color.Black);
+
+// Real pixels through Direct3D 12 on the WARP software adapter, the same on every machine and on CI.
+using var headless = HeadlessWindow.OpenOnWarp(new PixelSize(64, 48));
+headless.RenderFrames();
+Debug.Assert(headless.Timeline.FramesPresented == 1);
+GoldenImage.AssertMatches(headless.Capture(), Path.Combine(AppContext.BaseDirectory, "Golden", "cleared-window.png"));
+```
+
+- `Direct3D12Backend { UseWarp = true }` skips hardware adapters. A window without a native surface renders into an offscreen texture, which `Capture()` reads back.
+- A golden image is an 8-bit RGBA PNG stored with the tests. On a mismatch, `GoldenImage.AssertMatches` throws with the number of differing pixels and the largest difference, and writes `<name>.actual.png` and `<name>.diff.png` (differing pixels in red) to `golden-failures` in the test output. To accept a new look, review the actual image and copy it over the reference.
+- CI runs these tests on every change: an idle headless window presents 0 frames, steady frames allocate 0 bytes on both threads, and the cleared window matches its golden image.
 
 ## The zero-allocation rule
 

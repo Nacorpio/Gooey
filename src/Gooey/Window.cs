@@ -50,6 +50,9 @@ public sealed class Window : IDisposable
     /// <summary>The render thread.</summary>
     private readonly Thread _renderThread;
 
+    /// <summary>Whether the window created <see cref="FrameQueue"/>, and removes it from the UI thread when disposed.</summary>
+    private readonly bool _ownsFrameQueue;
+
     /// <summary>Guards the hand-over between the threads; the render thread waits on it for packets.</summary>
     private readonly object _gate = new();
 
@@ -102,6 +105,8 @@ public sealed class Window : IDisposable
         _platform = platform;
         _gpu = gpu;
         _uiThreadId = Environment.CurrentManagedThreadId;
+        _ownsFrameQueue = FrameQueue.Current is null;
+        FrameQueue = FrameQueue.Current ?? new FrameQueue();
         _platformWindow = platform.CreateWindow(options, new Events(this));
         _size = _platformWindow.ClientSize;
         _nativeSurface = _platformWindow.Surface;
@@ -135,6 +140,15 @@ public sealed class Window : IDisposable
 
     /// <summary>Gets whether the window has closed.</summary>
     public bool IsClosed { get; private set; }
+
+    /// <summary>Gets the Frame Queue the window drains at the start of each frame.</summary>
+    /// <remarks>
+    /// <para>
+    /// The window uses the Frame Queue its UI thread already has, or creates one when there is none. Signals created on
+    /// the UI thread after the window opened queue their writes from other threads here.
+    /// </para>
+    /// </remarks>
+    public FrameQueue FrameQueue { get; }
 
     /// <summary>Gets the record of the frames this window presented.</summary>
     public FrameTimeline Timeline { get; } = new();
@@ -197,12 +211,19 @@ public sealed class Window : IDisposable
 
         _platformWindow.Dispose();
         _frameDone.Dispose();
+
+        if (_ownsFrameQueue)
+            FrameQueue.Dispose();
     }
 
-    /// <summary>Builds the frame packet on the UI thread and hands it to the render thread.</summary>
+    /// <summary>Applies the Signal writes queued since the last frame, then builds the frame packet on the UI thread and hands it to the render thread.</summary>
     private void RunFrame()
     {
-        if (!_invalid || IsClosed)
+        if (IsClosed)
+            return;
+
+        FrameQueue.Drain();
+        if (!_invalid)
             return;
 
         var startTime = Stopwatch.GetTimestamp();

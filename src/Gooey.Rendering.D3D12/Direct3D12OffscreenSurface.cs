@@ -1,0 +1,310 @@
+using System.Runtime.InteropServices;
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.DirectX.D3D12_COMMAND_LIST_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_DESCRIPTOR_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_FENCE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_HEAP_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_DIMENSION;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_STATES;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_COPY_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_LAYOUT;
+using static TerraFX.Interop.DirectX.DirectX;
+using static TerraFX.Interop.DirectX.DXGI_FORMAT;
+using static TerraFX.Interop.Windows.Windows;
+
+namespace Gooey.Rendering.D3D12;
+
+/// <summary>A Direct3D 12 device and queue that render into a texture instead of a window, and read each frame back for tests.</summary>
+/// <remarks>
+/// <para>
+/// Every frame is copied into a readback buffer and waited for before <see cref="Render"/> returns, so
+/// <see cref="Capture"/> can copy the last frame from any thread. This trades GPU overlap for simplicity, which suits
+/// tests on the WARP software adapter.
+/// </para>
+/// </remarks>
+internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
+{
+    /// <summary>The render target format, gamma-encoded sRGB values written as they are, as on the swap chain.</summary>
+    private const DXGI_FORMAT Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+
+    /// <summary>Guards the readback buffer between the render thread and <see cref="Capture"/>.</summary>
+    private readonly Lock _gate = new();
+
+    /// <summary>The device.</summary>
+    private readonly ID3D12Device* _device;
+
+    /// <summary>The direct queue that executes the frames.</summary>
+    private readonly ID3D12CommandQueue* _queue;
+
+    /// <summary>The command allocator, reset each frame once the previous frame has finished.</summary>
+    private readonly ID3D12CommandAllocator* _allocator;
+
+    /// <summary>The command list every frame is recorded into.</summary>
+    private readonly ID3D12GraphicsCommandList* _commandList;
+
+    /// <summary>The heap that holds the render target view.</summary>
+    private readonly ID3D12DescriptorHeap* _rtvHeap;
+
+    /// <summary>The fence the queue signals after each frame.</summary>
+    private readonly ID3D12Fence* _fence;
+
+    /// <summary>The event that waits for <see cref="_fence"/>.</summary>
+    private readonly HANDLE _fenceEvent;
+
+    /// <summary>The texture each frame is drawn into, kept in the copy source state between frames.</summary>
+    private ID3D12Resource* _target;
+
+    /// <summary>The CPU-readable buffer each frame is copied into.</summary>
+    private ID3D12Resource* _readback;
+
+    /// <summary>The layout of the texture's rows in <see cref="_readback"/>.</summary>
+    private D3D12_PLACED_SUBRESOURCE_FOOTPRINT _footprint;
+
+    /// <summary>The size of <see cref="_readback"/>, in bytes.</summary>
+    private ulong _readbackBytes;
+
+    /// <summary>The next value to signal on <see cref="_fence"/>.</summary>
+    private ulong _nextFenceValue = 1;
+
+    /// <summary>The size of the render target.</summary>
+    private PixelSize _size;
+
+    /// <summary>Whether a frame has been rendered into <see cref="_readback"/>. Guarded by <see cref="_gate"/>.</summary>
+    private bool _hasFrame;
+
+    /// <summary>Whether the surface has released its GPU objects. Guarded by <see cref="_gate"/>.</summary>
+    private bool _isDisposed;
+
+    /// <summary>Creates the device, the queue and a render target of the given size.</summary>
+    /// <param name="size">The initial size of the render target, in physical pixels.</param>
+    /// <param name="useWarp">Whether to use the WARP software adapter even when a hardware adapter exists.</param>
+    /// <exception cref="COMException">Direct3D 12 or DXGI failed.</exception>
+    public Direct3D12OffscreenSurface(PixelSize size, bool useWarp)
+    {
+        IDXGIFactory4* factory;
+        Direct3D12Surface.ThrowIfFailed(CreateDXGIFactory2(0, __uuidof<IDXGIFactory4>(), (void**)&factory));
+        try
+        {
+            _device = Direct3D12Surface.CreateDevice(factory, useWarp);
+        }
+        finally
+        {
+            factory->Release();
+        }
+
+        var queueDesc = new D3D12_COMMAND_QUEUE_DESC { Type = D3D12_COMMAND_LIST_TYPE_DIRECT };
+        ID3D12CommandQueue* queue;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateCommandQueue(&queueDesc, __uuidof<ID3D12CommandQueue>(), (void**)&queue));
+        _queue = queue;
+
+        ID3D12CommandAllocator* allocator;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof<ID3D12CommandAllocator>(), (void**)&allocator));
+        _allocator = allocator;
+
+        ID3D12GraphicsCommandList* commandList;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, null,
+            __uuidof<ID3D12GraphicsCommandList>(), (void**)&commandList));
+        Direct3D12Surface.ThrowIfFailed(commandList->Close());
+        _commandList = commandList;
+
+        var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC { Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV, NumDescriptors = 1 };
+        ID3D12DescriptorHeap* rtvHeap;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateDescriptorHeap(&heapDesc, __uuidof<ID3D12DescriptorHeap>(), (void**)&rtvHeap));
+        _rtvHeap = rtvHeap;
+
+        ID3D12Fence* fence;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof<ID3D12Fence>(), (void**)&fence));
+        _fence = fence;
+        _fenceEvent = CreateEventW(null, false, false, null);
+
+        CreateTargets(size.IsEmpty ? new PixelSize(1, 1) : size);
+    }
+
+    /// <inheritdoc/>
+    public void WaitUntilReady()
+    {
+    }
+
+    /// <inheritdoc/>
+    public void Render(in FramePacket packet)
+    {
+        lock (_gate)
+        {
+            if (packet.Size != _size && !packet.Size.IsEmpty)
+            {
+                ReleaseTargets();
+                CreateTargets(packet.Size);
+            }
+
+            Direct3D12Surface.ThrowIfFailed(_allocator->Reset());
+            Direct3D12Surface.ThrowIfFailed(_commandList->Reset(_allocator, null));
+
+            Transition(D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
+            _commandList->ClearRenderTargetView(_rtvHeap->GetCPUDescriptorHandleForHeapStart(), color, 0, null);
+            Transition(D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+
+            var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = _target, Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
+            source.SubresourceIndex = 0;
+            var destination = new D3D12_TEXTURE_COPY_LOCATION { pResource = _readback, Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
+            destination.PlacedFootprint = _footprint;
+            _commandList->CopyTextureRegion(&destination, 0, 0, 0, &source, null);
+            Direct3D12Surface.ThrowIfFailed(_commandList->Close());
+
+            var lists = (ID3D12CommandList*)_commandList;
+            _queue->ExecuteCommandLists(1, &lists);
+            WaitForIdle();
+
+            _hasFrame = true;
+        }
+    }
+
+    /// <summary>Copies the pixels of the last rendered frame.</summary>
+    /// <returns>The frame's pixels, converted to red, green, blue and alpha order.</returns>
+    /// <exception cref="InvalidOperationException">No frame has been rendered yet, or the surface was disposed with its window.</exception>
+    public FrameImage Capture()
+    {
+        lock (_gate)
+        {
+            if (_isDisposed)
+                throw new InvalidOperationException("The surface was disposed when its window closed.");
+
+            if (!_hasFrame)
+                throw new InvalidOperationException("The surface has not rendered a frame yet.");
+
+            var width = _size.Width;
+            var height = _size.Height;
+            var pixels = new byte[width * height * 4];
+            var rowPitch = (int)_footprint.Footprint.RowPitch;
+            var readRange = new D3D12_RANGE { Begin = 0, End = (nuint)_readbackBytes };
+
+            byte* mapped;
+            Direct3D12Surface.ThrowIfFailed(_readback->Map(0, &readRange, (void**)&mapped));
+            try
+            {
+                for (var y = 0; y < height; y++)
+                {
+                    var row = mapped + (y * rowPitch);
+                    var offset = y * width * 4;
+                    for (var x = 0; x < width; x++)
+                    {
+                        pixels[offset++] = row[(x * 4) + 2];
+                        pixels[offset++] = row[(x * 4) + 1];
+                        pixels[offset++] = row[x * 4];
+                        pixels[offset++] = row[(x * 4) + 3];
+                    }
+                }
+            }
+            finally
+            {
+                var nothingWritten = new D3D12_RANGE();
+                _readback->Unmap(0, &nothingWritten);
+            }
+
+            return new FrameImage(_size, pixels);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _isDisposed = true;
+            WaitForIdle();
+
+            ReleaseTargets();
+            _commandList->Release();
+            _allocator->Release();
+            _rtvHeap->Release();
+            _fence->Release();
+            _queue->Release();
+            _device->Release();
+            CloseHandle(_fenceEvent);
+        }
+    }
+
+    /// <summary>Creates the render target, its view and the readback buffer for a size.</summary>
+    /// <param name="size">The size, in physical pixels.</param>
+    private void CreateTargets(PixelSize size)
+    {
+        var textureDesc = new D3D12_RESOURCE_DESC
+        {
+            Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width = (ulong)size.Width,
+            Height = (uint)size.Height,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            Format = Format,
+            SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+            Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
+            Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+        };
+        var defaultHeap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_DEFAULT };
+        ID3D12Resource* target;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &textureDesc,
+            D3D12_RESOURCE_STATE_COPY_SOURCE, null, __uuidof<ID3D12Resource>(), (void**)&target));
+        _target = target;
+        _device->CreateRenderTargetView(target, null, _rtvHeap->GetCPUDescriptorHandleForHeapStart());
+
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint;
+        ulong totalBytes;
+        _device->GetCopyableFootprints(&textureDesc, 0, 1, 0, &footprint, null, null, &totalBytes);
+        _footprint = footprint;
+        _readbackBytes = totalBytes;
+
+        var bufferDesc = new D3D12_RESOURCE_DESC
+        {
+            Dimension = D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width = totalBytes,
+            Height = 1,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            Format = DXGI_FORMAT_UNKNOWN,
+            SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+            Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+        };
+        var readbackHeap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_READBACK };
+        ID3D12Resource* readback;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&readbackHeap, D3D12_HEAP_FLAG_NONE, &bufferDesc,
+            D3D12_RESOURCE_STATE_COPY_DEST, null, __uuidof<ID3D12Resource>(), (void**)&readback));
+        _readback = readback;
+
+        _size = size;
+    }
+
+    /// <summary>Releases the render target and the readback buffer once the GPU has finished with them.</summary>
+    private void ReleaseTargets()
+    {
+        WaitForIdle();
+
+        _target->Release();
+        _target = null;
+        _readback->Release();
+        _readback = null;
+    }
+
+    /// <summary>Records a state transition of the render target.</summary>
+    /// <param name="before">The state it is in.</param>
+    /// <param name="after">The state it moves to.</param>
+    private void Transition(D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
+    {
+        var barrier = D3D12_RESOURCE_BARRIER.InitTransition(_target, before, after);
+        _commandList->ResourceBarrier(1, &barrier);
+    }
+
+    /// <summary>Waits until the GPU has finished all submitted work.</summary>
+    private void WaitForIdle()
+    {
+        var value = _nextFenceValue++;
+        Direct3D12Surface.ThrowIfFailed(_queue->Signal(_fence, value));
+        if (_fence->GetCompletedValue() >= value)
+            return;
+
+        Direct3D12Surface.ThrowIfFailed(_fence->SetEventOnCompletion(value, _fenceEvent));
+        WaitForSingleObject(_fenceEvent, INFINITE);
+    }
+}

@@ -1,0 +1,84 @@
+using System.Runtime.Versioning;
+using Gooey.Diagnostics;
+using Gooey.Rendering;
+using Gooey.Rendering.D3D12;
+
+namespace Gooey.Testing;
+
+/// <summary>A Gooey window with no visible operating system window, whose frames run only when a test asks for them.</summary>
+/// <remarks>
+/// <para>
+/// A headless window is the main seam for testing Gooey: a test changes the window, calls <see cref="RenderFrames"/>,
+/// then asserts on the <see cref="Timeline"/>, on what a <see cref="RecordingGpuBackend"/> recorded, or on the pixels
+/// of <see cref="Capture"/>.
+/// </para>
+/// <para>
+/// <see cref="OpenOnWarp"/> renders through the real Direct3D 12 backend on the WARP software adapter, so tests get
+/// the same pixels on every machine, including CI runners without a GPU. No window is shown: the backend renders into
+/// an offscreen texture.
+/// </para>
+/// <para>
+/// The thread that creates a headless window is its UI thread; change it and call <see cref="RenderFrames"/> there.
+/// </para>
+/// </remarks>
+/// <example>
+/// <code language="csharp">
+/// using var headless = new HeadlessWindow(new RecordingGpuBackend(), new PixelSize(320, 200));
+/// headless.Window.Background = Color.Black;
+/// headless.RenderFrames();
+/// Debug.Assert(headless.Timeline.FramesPresented == 1);
+/// </code>
+/// </example>
+public sealed class HeadlessWindow : IDisposable
+{
+    /// <summary>Creates a headless window that renders with a GPU backend, and requests its first frame.</summary>
+    /// <param name="gpu">The GPU backend, such as a <see cref="RecordingGpuBackend"/> or the Direct3D 12 backend on WARP.</param>
+    /// <param name="size">The client size, in physical pixels.</param>
+    public HeadlessWindow(IGpuBackend gpu, PixelSize size)
+    {
+        ArgumentNullException.ThrowIfNull(gpu);
+
+        Gpu = gpu;
+        Window = new Window(Platform, gpu, new WindowOptions("Gooey headless window", size));
+    }
+
+    /// <summary>Opens a headless window that renders through Direct3D 12 on the WARP software adapter, as CI runners without a GPU do.</summary>
+    /// <param name="size">The client size, in physical pixels.</param>
+    /// <returns>The new window, with its first frame requested.</returns>
+    [SupportedOSPlatform("windows10.0.19045")]
+    public static HeadlessWindow OpenOnWarp(PixelSize size) => new(new Direct3D12Backend { UseWarp = true }, size);
+
+    /// <summary>Gets the platform that runs the window's frames.</summary>
+    public HeadlessPlatform Platform { get; } = new();
+
+    /// <summary>Gets the GPU backend the window renders with.</summary>
+    public IGpuBackend Gpu { get; }
+
+    /// <summary>Gets the Gooey window.</summary>
+    public Window Window { get; }
+
+    /// <summary>Gets the record of the frames the window presented.</summary>
+    public FrameTimeline Timeline => Window.Timeline;
+
+    /// <summary>Runs the frame the window requested, if any, and waits until the render thread has presented it.</summary>
+    /// <exception cref="Exception">The render thread failed; the exception is the one it threw.</exception>
+    public void RenderFrames()
+    {
+        Platform.RunPendingFrames();
+        Window.Flush();
+    }
+
+    /// <summary>Copies the pixels of the last frame the window presented.</summary>
+    /// <returns>A copy of the frame's pixels.</returns>
+    /// <exception cref="InvalidOperationException">The GPU backend cannot read back pixels, such as a <see cref="RecordingGpuBackend"/>, or no frame was presented yet.</exception>
+    public FrameImage Capture()
+    {
+        if (Gpu is not IFrameCapture capture)
+            throw new InvalidOperationException($"The GPU backend {Gpu.GetType().Name} cannot read back pixels; use the Direct3D 12 backend on WARP.");
+
+        return capture.CaptureLastFrame();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => Window.Dispose();
+}

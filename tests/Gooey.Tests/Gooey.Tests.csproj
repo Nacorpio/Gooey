@@ -12,12 +12,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Golden images are compared from the test output, so a run never depends on the working directory. -->
+    <None Include="Golden\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="TUnit" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Gooey\Gooey.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Testing\Gooey.Testing.csproj" />
     <!-- Referenced as an assembly for the generator tests and run as a generator on the Commands the tests declare. -->
     <ProjectReference Include="..\..\src\Gooey.Generators\Gooey.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>

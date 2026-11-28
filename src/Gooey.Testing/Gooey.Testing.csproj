@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Gooey\Gooey.csproj" />
+    <ProjectReference Include="..\Gooey.Rendering.D3D12\Gooey.Rendering.D3D12.csproj" />
   </ItemGroup>
 
 </Project>

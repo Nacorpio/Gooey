@@ -30,6 +30,15 @@ jobs:
       - name: Test
         run: dotnet test --solution Gooey.slnx --configuration Release --no-build
 
+      # The headless-window tests render on WARP; a golden image that does not match leaves the actual image and a diff here.
+      - name: Upload golden-image failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: tests/Gooey.Tests/bin/Release/net11.0/golden-failures/
+          if-no-files-found: ignore
+
       - name: Check that the build enforces the code style
         shell: pwsh
         run: ./eng/Test-StyleEnforcement.ps1
