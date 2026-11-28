@@ -15,7 +15,7 @@ A public **Command Item** Behavior turns any Command into a menu row, a palette 
 - **Menu** and **Menu Bar** with native keyboard, access keys, check and radio items, and submenus with a safe triangle.
 - **Context Menu**, opened the way Windows opens them, filled by a chain of providers from the Element, its ancestors and Extensions.
 - **Command Palette** with modes from a registry and step-by-step entry of Command arguments.
-- **Toolbar** and **Command Bar** with overflow by priority.
+- **Toolbar** and **Command Bar** with overflow by priority, through the Overflow Behavior (`docs/specs/layout-and-docking/spec.md`).
 - **Shortcut Overlay**, which shows the Key Bindings of what is on screen.
 
 ## Stages

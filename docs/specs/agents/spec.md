@@ -184,3 +184,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 to 4 are ticketed when they become next.
 - The Run Tree waits on the Tree Grid in data-views Stage 3; the other Stage 1 views do not.
+- Every view in this spec works as a tool pane of a Dock Layout (`docs/specs/layout-and-docking/spec.md`).

@@ -352,6 +352,48 @@ _Avoid_: Path bar, address bar, trail
 A Component that moves through pages of results.
 _Avoid_: Pagination, page navigator, paginator
 
+### Layout
+
+**Dock Layout**:
+A user-arrangeable workspace of a Document Area and Tool Panes, split, tabbed, auto-hidden, floated or torn off, and saved as Named Layouts.
+_Avoid_: Docking manager, window manager, workspace
+
+**Document Area**:
+The middle of a Dock Layout, holding the Tab Groups of open documents.
+_Avoid_: Editor area, document well
+
+**Tool Pane**:
+A pane of a Dock Layout that serves the documents, such as an explorer or an output view, and can auto-hide.
+_Avoid_: Tool window, panel, side bar
+
+**Tab Group**:
+A set of panes in one place of a Dock Layout, shown as a Tab Strip.
+_Avoid_: Tab well, pane group, notebook
+
+**Compass Guide**:
+The targets shown while dragging a pane, which say where it will dock.
+_Avoid_: Dock indicator, drop target, docking diamond
+
+**Named Layout**:
+A saved Dock Layout arrangement, such as "Edit" or "Debug", that the user switches to with a Command.
+_Avoid_: Perspective, workspace preset, profile
+
+**Dashboard Grid**:
+A grid of tiles that users drag and resize, with other tiles moving out of the way.
+_Avoid_: Widget board, tile layout
+
+**Drawer**:
+A panel that slides in from an edge of a window or container, modal or inline.
+_Avoid_: Sheet, side panel, flyout
+
+**Size Class**:
+The compact, medium or expanded class of a container's width, read from the Environment.
+_Avoid_: Breakpoint, screen size, media query
+
+**Overflow**:
+The Behavior that moves items that do not fit into a "more" Menu, by priority.
+_Avoid_: Collapse, chevron menu, hidden items
+
 ### Feedback
 
 **Info Bar**:

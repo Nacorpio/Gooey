@@ -102,7 +102,7 @@ Tickets are written for Stage 1 only.
 ### Status Bar
 
 - Leading, Center and Trailing Slots. Items are text, Icon Buttons, progress or Badges, and can run Commands.
-- Items fold into an overflow by priority. Until commands-and-menus Stage 1 exists, overflowed items are hidden and kept in the Automation Tree; afterwards they appear in an overflow menu.
+- Items fold into an overflow by priority, through the Overflow Behavior of the layout-and-docking spec (`docs/specs/layout-and-docking/spec.md`). Until commands-and-menus Stage 1 exists, overflowed items are hidden and kept in the Automation Tree; afterwards they appear in an overflow menu.
 - Items marked as live regions are announced politely; other changes are not.
 - Follows Density; its height is a Token; its alignment uses the same Style properties as the Title Bar.
 
@@ -162,3 +162,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - The Wave 2 Tabs remain the Component for a few fixed panels; the Tab Strip is for open documents.
+- Apps that let users arrange panes host a Dock Layout (`docs/specs/layout-and-docking/spec.md`) in the App Shell's content region; its tab groups use the Tab Strip.
