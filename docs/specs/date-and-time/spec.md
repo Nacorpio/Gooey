@@ -159,7 +159,7 @@ Tickets are written for Stage 1 only.
 
 ## Out of Scope
 
-- A scheduler with day, week and month event views: a later spec.
+- A Scheduler with day, week and month event views: the Planning and scheduling category (category 22 in the components spec's Further Notes).
 - A built-in natural-language date parser: apps plug one in through the Date Parser Strategy.
 - Time zone databases beyond `TimeZoneInfo`.
 - Recurrence rules (RRULE) and their editors.

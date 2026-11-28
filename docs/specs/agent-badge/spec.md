@@ -148,5 +148,6 @@ While an Agent controls the UI, Gooey shows an **Agent Badge** at the top end of
 
 ## Further Notes
 
+- The Agents spec (`docs/specs/agents/spec.md`) treats an Agent Session as one kind of Agent Run: the badge reads its run model (agents 10), and an approval answered here or in the Approval Inbox is the same item. The badge's behavior does not change.
 - The first draft's open questions are answered: Pause and Stop are offered (as Commands), plans may change (shown struck through and new), several Agents share one badge, and external Agents describe themselves through MCP tools or fall back to the audit trail.
 - `docs/humans/08-automation-and-agents.md` is updated with Pause, Stop, confirmation and the presenter guarantee in the same change as the first badge code.

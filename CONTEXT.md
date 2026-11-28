@@ -497,8 +497,8 @@ A program, usually driven by an LLM, that reads the Automation Tree and invokes 
 _Avoid_: Bot, assistant, automation client
 
 **Agent Session**:
-The period during which one Agent acts on the UI, from its start to its end, with a mission and a plan of Agent Steps.
-_Avoid_: Agent run, agent job, conversation
+The period during which one Agent acts on the UI, from its start to its end, with a mission and a plan of Agent Steps. It is one kind of Agent Run.
+_Avoid_: Agent job, conversation
 
 **Agent Step**:
 One planned action of an Agent Session, with a state from to come to done.
@@ -507,6 +507,40 @@ _Avoid_: Task, action item, tool call
 **Agent Badge**:
 The expandable indicator in the top-right corner of a window, shown while an Agent controls the UI, that displays the Agent's mission and each step it plans to take.
 _Avoid_: Agent indicator, activity badge, agent overlay
+
+### Agents
+
+**Agent Run**:
+One Agent's execution of a piece of work, with a state, a parent Run, and tokens and cost that roll up to its ancestors.
+_Avoid_: Job, task, execution, session
+
+**Span**:
+One unit of work inside an Agent Run, such as a model call, a tool call, a handoff or a wait, of a kind from an open registry.
+_Avoid_: Step, event, trace entry
+
+**Run Source**:
+The Strategy (`IAgentRunSource`) through which an app's orchestration engine reports Agent Runs and Spans to Gooey.
+_Avoid_: Run provider, orchestrator adapter, backend
+
+**Tool Call Card**:
+A collapsible card that shows one tool call's name, arguments, state and result.
+_Avoid_: Function call bubble, tool message
+
+**Approval Prompt**:
+A request for the user to approve or deny one risky Agent action, showing its Command Risk and arguments. Only the user answers it.
+_Avoid_: Permission dialog, consent prompt
+
+**Approval Inbox**:
+One queue of every pending Approval Prompt from every Agent Run.
+_Avoid_: Approval queue, pending list
+
+**Run Tree**:
+A tree of Agent Runs and their sub-runs with live state and rolled-up totals.
+_Avoid_: Agent tree, job tree
+
+**Run Timeline**:
+A zoomable trace of Spans with one lane per Agent.
+_Avoid_: Waterfall, trace view, Gantt
 
 ### Generated UI
 

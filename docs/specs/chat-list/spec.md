@@ -109,7 +109,7 @@ Tickets are written for Stage 1 only.
 
 ### Default template
 
-- Avatar, name and time on the first message of a group; a Markdown body (`docs/specs/markdown/spec.md`); an attachment Slot for images, Animated Images and Videos; a reply preview; a reactions row; a delivery or edited state. The time is a Relative Time (`docs/specs/date-and-time/spec.md`). Dense by default, following Density and the built-in Gooey Theme. Every part is a Token or a Slot.
+- Avatar, name and time on the first message of a group; a Markdown body (`docs/specs/markdown/spec.md`); an attachment Slot for images, Animated Images and Videos; a reply preview; a reactions row; a delivery or edited state. The time is a Relative Time (`docs/specs/date-and-time/spec.md`). Tool calls in a message render as Tool Call Cards (`docs/specs/agents/spec.md`). Dense by default, following Density and the built-in Gooey Theme. Every part is a Token or a Slot.
 
 ### Streaming
 

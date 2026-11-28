@@ -256,10 +256,24 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   6. Advanced inputs: Search Box, Autocomplete, Tag Box, Password Box, Inline Edit, Masked Box, Verification Code, Phone Box, Money Box, Range Slider, Rating, Segmented Control, Chip Group, Tree Select, Transfer List, Query Box, Shortcut Recorder, File Drop Zone, File Path Box, Knob (`docs/specs/advanced-inputs/spec.md`).
   7. Alerts and feedback: Message Box, Info Bar, Skeleton, Empty State, Notification Center (`docs/specs/alerts-and-feedback/spec.md`).
   8. Date and time: Calendar, Date Picker, Time Picker, Date Time Picker, Date Range Picker, Duration Box, Relative Time (`docs/specs/date-and-time/spec.md`).
-  9. Color: Color Picker, Swatches, Eyedropper.
-  10. Charts: Sparkline, Line, Bar, Area, Heatmap.
-  11. Code and text views: Code Editor, Diff Viewer, Log Viewer.
-  12. Rich text editing: Rich Text Box.
-  13. Viewers and canvas: Image Viewer, Infinite Canvas, Diagram surface.
+  9. Color: Color Picker, Swatches, Eyedropper, Gradient Editor, Contrast Checker.
+  10. Charts: Sparkline, Line, Bar, Area, Heatmap, Pie and Donut, Scatter, Histogram, Gauge, KPI Tile, Strip Chart.
+  11. Code and text views: Code Editor, Diff Viewer, Log Viewer, Hex Viewer, JSON and Tree Viewer.
+  12. Rich text editing: Rich Text Box, Find and Replace bar (shared with the Code Editor).
+  13. Viewers and canvas: Image Viewer, Infinite Canvas, Diagram surface, PDF Viewer, Pan and Zoom container, Node Graph Editor.
+- Categories 14 to 26 were added on the same day from a second round of suggestions, keeping only the ones the author starred:
+  14. Layout and docking: Dock Layout, Dashboard Grid, Drawer, Adaptive Layout, Overflow Bar.
+  15. Settings and preferences: Settings Page, Settings Row.
+  16. Files and documents: File Browser, Path Bar, Transfer List.
+  17. Agents (renamed from AI and Agent UI): Tool Call Card, Approval Prompt, Proposed Changes Card, Run Tree, Run Timeline, Run Controls, Approval Inbox, and later Agent Roster, Task Board, Usage Meters, Tool Permission Matrix, Agent Editor, Message Flow, Artifacts Panel, Run Replay and Compare, Checkpoint Tree, Workflow Graph. The Approval Prompt shares its rule with the Message Box's Command Risk confirmations: only the user answers (`docs/specs/agents/spec.md`).
+  18. Collections and boards: Item Grid, Sortable List, Kanban Board.
+  19. Text display helpers: Highlighted Text, Truncated Text.
+  20. Onboarding and help: Guided Tour, Teaching Tip, Key Glyph.
+  21. Collaboration: Comment Thread, Live Cursors.
+  22. Planning and scheduling: Scheduler, Gantt Chart.
+  23. Media and audio: Audio Player, Voice Message. Extends the media spec (`docs/specs/media/spec.md`).
+  24. Creative and pro-tool controls: Layers Panel, Curve Editor, Keyframe Timeline.
+  25. Monitoring and live status: Status Indicator, Animated Number. The Status Indicator uses an open state registry, like Presence.
+  26. Touch, kiosk and hardware panels: Numeric Keypad and PIN Pad, On-screen Keyboard.
 - When Wave 1 tickets are written, the "not yet written" blocker lines in density 05, developer-tools 01 and 03, markdown 08 and system-one 07 are rewritten to name the wave or ticket that gates them.
 - `docs/humans/06-styling-and-themes.md` is updated for the `StyleVariant` struct, and a guide section on built-in Components and public Behaviors is added in the same change as the first Wave 1 code.

@@ -1,6 +1,6 @@
 # AI providers: one base interface, many model services
 
-Requested by the author on 2026-11-28: "Add a base interface for AI providers, and then start researching the shape for OpenRouter." First providers: System One (`docs/specs/system-one/spec.md`) and OpenRouter (`docs/research/openrouter-api.md`).
+Requested by the author on 2026-11-28: "Add a base interface for AI providers, and then start researching the shape for OpenRouter." First providers: System One (`docs/specs/system-one/spec.md`) and OpenRouter (`docs/research/openrouter-api.md`). Venice.ai was added the same day (`docs/research/venice-api.md`, ticket 17).
 
 ## Why a provider layer
 
@@ -11,6 +11,7 @@ Gooey is built for chat and agentic apps (CONTEXT.md, ADR-0008, ADR-0010), so ta
 - `Gooey.Ai`: the interfaces, the shared types, the provider registry and the middleware below. No network code for any specific service.
 - `Gooey.Ai.OpenRouter`: OpenRouter, and through its base URL any OpenAI-compatible endpoint (local servers included).
 - `Gooey.Ai.SystemOne`: TypeSafe System One.
+- `Gooey.Ai.Venice`: Venice.ai, reusing the Chat Completions client and adding `VeniceOptions` (`venice_parameters`), its cost and rate-limit headers, and its error codes.
 
 ## The base interface
 
@@ -72,6 +73,7 @@ A provider implements every capability interface it supports; callers ask the re
 - **Commands are tools.** The Command registry (ADR-0010) turns registered Commands into `ChatRequest` tools directly, with their generated JSON schemas, and tool calls run through Command Risk and the Agent Badge confirmation (`docs/specs/agent-badge/spec.md`).
 - **UI Documents are structured output.** The UI Document schema (ADR-0013) is passed as the response format, so a model can only return a valid UI Document.
 - **Streams feed Signals.** A `StreamAsync` loop writes text deltas into a Signal from any thread (ADR-0017), and the Markdown View renders it incrementally (`docs/specs/markdown/spec.md`).
+- **Runs are visible.** The optional `Gooey.Agents.Ai` adapter reports provider calls, usage and cost as Spans of Agent Runs, shown in the Run Tree and Run Timeline (`docs/specs/agents/spec.md`).
 - **Cost and progress are visible.** Usage and cost flow into the Agent Badge and the Frame Timeline's diagnostics, never into telemetry with message text (ADR-0011).
 
 ## Middleware (decorators around any provider)
@@ -101,9 +103,11 @@ An `ICredentialSource` supplies keys: Windows Credential Manager, an environment
 1. Write the OpenRouter client against Chat Completions (see the consequences in `docs/research/openrouter-api.md`), with a streaming parser tested against recorded streams, including keep-alive comments, the final usage chunk and mid-stream errors.
 2. Write the System One client and its source generator for question records.
 3. Probe both under NativeAOT, as was done for HarfBuzz.
+4. Add Venice.ai on the same Chat Completions client (ticket 17), after the Ollama ticket proves that the client serves other endpoints.
 
 ## Open questions
 
 - Should audio (speech to text, text to speech) and image generation be capability interfaces in version 1, or later?
 - Does Gooey ship a reference proxy server for apps that cannot ship keys?
+- Should the Chat Completions wire layer move out of `Gooey.Ai.OpenRouter` into its own package, now that Venice and local endpoints reuse it?
 - Which local runtime should be tested as the second OpenAI-compatible endpoint: Ollama, LM Studio, or both?
