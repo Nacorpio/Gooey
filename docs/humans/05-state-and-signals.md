@@ -95,6 +95,7 @@ foreach (var cause in log.ToArray())
     Console.WriteLine($"#{cause.Sequence}: Signal {cause.SignalId} ({cause.Reason})");
 ```
 
+- A log records the writes applied on the thread that started it. Start it on the UI thread: a write queued from another thread is applied there when the Frame Queue is drained, so the log records it at that moment, and writes that other threads apply to their own state stay out of it.
 - The log is a ring buffer allocated when it starts: when it is full, each new cause replaces the oldest one.
 - While no log is open, a write pays one branch for this, and recording allocates nothing either way.
 - A cause names the Signal by its `Id` and says why it changed, but never holds the written value, so message text and field values stay out of diagnostics (ADR-0011).
@@ -136,6 +137,7 @@ using (messages.BeginBatch())
 - Replacing an item with an equal one, or moving an item to its own index, reports nothing.
 - Subscriptions hold their target weakly, like a Signal's, and reporting a change allocates nothing once subscribers are in place.
 - Each edit is an Invalidation Cause carrying the collection's `Id`.
+- Edits from other threads follow the Signal rule: a collection created on the UI thread queues them in the Frame Queue, and the drain applies them in order and reports them together, like a batch. The queue holds the edit, not a change, so each index is checked against the collection as it is at the drain; an edit whose index is out of range by then is discarded. `Add` from another thread appends to the collection as it is at the drain, so it is the safe way to stream items in.
 
 ## The Environment
 

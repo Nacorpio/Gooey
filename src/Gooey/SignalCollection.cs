@@ -8,8 +8,9 @@ namespace Gooey;
 /// <para>Every edit reports one <see cref="CollectionChange{T}"/> with the index it affected, so a subscriber such as a virtualized Chat List updates only the items that changed instead of scanning the whole list.</para>
 /// <para>A Signal Collection holds each subscribed target weakly, so subscribing does not keep the target alive. Once the target is collected, its subscription ends on its own. Pass a <see langword="static"/> lambda as the callback so it does not capture the target.</para>
 /// <para>Edits made inside a batch, begun with <see cref="BeginBatch"/>, are reported together in the order they were made when the batch ends. An edit a subscriber makes while changes are being reported is reported after them.</para>
-/// <para>Each edit that changes the collection is recorded as an Invalidation Cause, with the collection's <see cref="Id"/>, in every open <see cref="InvalidationCauseLog"/>.</para>
-/// <para>Reporting a change allocates nothing once subscribed. Reads and writes happen on the UI thread.</para>
+/// <para>Each edit that changes the collection is recorded as an Invalidation Cause, with the collection's <see cref="Id"/>, in every <see cref="InvalidationCauseLog"/> open on the thread that applies the edit.</para>
+/// <para>Reads happen on the UI thread. An edit from another thread is queued in the <see cref="FrameQueue"/> of the thread that created the collection, and is applied and reported when that queue is drained at the next frame boundary. Queued edits are applied in the order they were made and reported together, like a batch. Each index is checked against the collection as it is when the edit is applied: an edit whose index is then out of range is discarded. <see cref="Add"/> from another thread adds the item at the end of the collection as it is then.</para>
+/// <para>Reporting a change, and queueing and applying edits from other threads, allocate nothing once subscribed and warmed up.</para>
 /// </remarks>
 /// <example>
 /// <code language="csharp">
@@ -19,8 +20,11 @@ namespace Gooey;
 /// messages.Add(new Message("Hello"));
 /// </code>
 /// </example>
-public sealed class SignalCollection<T> : IReadOnlyList<T>
+public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
 {
+    /// <summary>The index of a queued insert that adds the item at the end of the collection as it is when the edit is applied.</summary>
+    private const int AtEnd = -1;
+
     /// <summary>The items, in order.</summary>
     private readonly List<T> _items;
 
@@ -35,6 +39,18 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
 
     /// <summary>Whether changes are being reported to subscribers right now.</summary>
     private bool _reporting;
+
+    /// <summary>The Frame Queue that holds edits from other threads, or <see langword="null"/> to edit directly on every thread.</summary>
+    private readonly FrameQueue? _frameQueue = FrameQueue.Current;
+
+    /// <summary>The edits made from other threads since the last drain, in order.</summary>
+    private List<QueuedEdit> _queuedEdits = [];
+
+    /// <summary>The edits the current or last drain applied, reused as <see cref="_queuedEdits"/> by the next drain.</summary>
+    private List<QueuedEdit> _applyingEdits = [];
+
+    /// <summary>Whether the collection waits in the Frame Queue.</summary>
+    private bool _isQueued;
 
     /// <summary>Creates an empty Signal Collection with no subscribers.</summary>
     public SignalCollection() => _items = [];
@@ -57,13 +73,21 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
     /// <summary>Gets or sets the item at an index. Setting a different item reports a <see cref="CollectionChangeKind.Replace"/> change.</summary>
     /// <param name="index">The index of the item, from 0 to <see cref="Count"/> minus 1.</param>
     /// <returns>The item at <paramref name="index"/>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is less than 0, or not less than <see cref="Count"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is less than 0, or not less than <see cref="Count"/>. From another thread, only a negative index throws.</exception>
     /// <remarks>Setting an item equal to the current one, by <see cref="EqualityComparer{T}.Default"/>, reports nothing.</remarks>
     public T this[int index]
     {
         get => _items[index];
         set
         {
+            if (_frameQueue is { IsOnUiThread: false })
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(index);
+
+                Queue(new(CollectionChangeKind.Replace, index, index, value));
+                return;
+            }
+
             var old = _items[index];
             if (EqualityComparer<T>.Default.Equals(old, value))
                 return;
@@ -75,23 +99,48 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
 
     /// <summary>Adds an item at the end and reports an <see cref="CollectionChangeKind.Insert"/> change.</summary>
     /// <param name="item">The item to add.</param>
-    public void Add(T item) => Insert(_items.Count, item);
+    public void Add(T item)
+    {
+        if (_frameQueue is { IsOnUiThread: false })
+        {
+            Queue(new(CollectionChangeKind.Insert, AtEnd, AtEnd, item));
+            return;
+        }
+
+        Insert(_items.Count, item);
+    }
 
     /// <summary>Inserts an item and reports an <see cref="CollectionChangeKind.Insert"/> change.</summary>
     /// <param name="index">The index the item takes, from 0 to <see cref="Count"/>.</param>
     /// <param name="item">The item to insert.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is less than 0 or greater than <see cref="Count"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is less than 0 or greater than <see cref="Count"/>. From another thread, only a negative index throws.</exception>
     public void Insert(int index, T item)
     {
+        if (_frameQueue is { IsOnUiThread: false })
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+
+            Queue(new(CollectionChangeKind.Insert, index, index, item));
+            return;
+        }
+
         _items.Insert(index, item);
         Report(new(CollectionChangeKind.Insert, index, index, item, default));
     }
 
     /// <summary>Removes the item at an index and reports a <see cref="CollectionChangeKind.Remove"/> change.</summary>
     /// <param name="index">The index of the item to remove, from 0 to <see cref="Count"/> minus 1.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is less than 0, or not less than <see cref="Count"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is less than 0, or not less than <see cref="Count"/>. From another thread, only a negative index throws.</exception>
     public void RemoveAt(int index)
     {
+        if (_frameQueue is { IsOnUiThread: false })
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+
+            Queue(new(CollectionChangeKind.Remove, index, index, default!));
+            return;
+        }
+
         var item = _items[index];
         _items.RemoveAt(index);
         Report(new(CollectionChangeKind.Remove, index, index, item, default));
@@ -100,13 +149,20 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
     /// <summary>Moves an item to another index and reports a <see cref="CollectionChangeKind.Move"/> change.</summary>
     /// <param name="oldIndex">The index of the item to move.</param>
     /// <param name="newIndex">The index the item has after the move, from 0 to <see cref="Count"/> minus 1.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="oldIndex"/> or <paramref name="newIndex"/> is less than 0, or not less than <see cref="Count"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="oldIndex"/> or <paramref name="newIndex"/> is less than 0, or not less than <see cref="Count"/>. From another thread, only a negative index throws.</exception>
     /// <remarks>Moving an item to its own index reports nothing.</remarks>
     public void Move(int oldIndex, int newIndex)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(oldIndex);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(oldIndex, _items.Count);
         ArgumentOutOfRangeException.ThrowIfNegative(newIndex);
+
+        if (_frameQueue is { IsOnUiThread: false })
+        {
+            Queue(new(CollectionChangeKind.Move, newIndex, oldIndex, default!));
+            return;
+        }
+
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(oldIndex, _items.Count);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(newIndex, _items.Count);
 
         if (oldIndex == newIndex)
@@ -120,9 +176,12 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
 
     /// <summary>Begins a batch: changes made until it ends are reported together, in order, when it ends.</summary>
     /// <returns>The batch, which ends when disposed.</returns>
-    /// <remarks>Batches can nest. The changes are reported when the outermost batch ends.</remarks>
+    /// <remarks>Batches can nest. The changes are reported when the outermost batch ends. On another thread, the batch does nothing, because the edits queued there are reported together when the Frame Queue is drained.</remarks>
     public Batch BeginBatch()
     {
+        if (_frameQueue is { IsOnUiThread: false })
+            return default;
+
         _batchDepth++;
         return new(this);
     }
@@ -152,6 +211,72 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
 
     /// <inheritdoc/>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <inheritdoc/>
+    void IQueuedWrite.Apply()
+    {
+        List<QueuedEdit> edits;
+        lock (_frameQueue!.Gate)
+        {
+            (_queuedEdits, _applyingEdits) = (_applyingEdits, _queuedEdits);
+            edits = _applyingEdits;
+            _isQueued = false;
+        }
+
+        try
+        {
+            using (BeginBatch())
+            {
+                foreach (var edit in edits)
+                    Apply(edit);
+            }
+        }
+        finally
+        {
+            edits.Clear();
+        }
+    }
+
+    /// <summary>Applies an edit queued from another thread, unless an index is out of range for the collection as it is now.</summary>
+    /// <param name="edit">The edit to apply.</param>
+    private void Apply(in QueuedEdit edit)
+    {
+        var count = _items.Count;
+        switch (edit.Kind)
+        {
+            case CollectionChangeKind.Insert when edit.Index == AtEnd:
+                Insert(count, edit.Item);
+                break;
+            case CollectionChangeKind.Insert when edit.Index <= count:
+                Insert(edit.Index, edit.Item);
+                break;
+            case CollectionChangeKind.Remove when edit.Index < count:
+                RemoveAt(edit.Index);
+                break;
+            case CollectionChangeKind.Move when edit.Index < count && edit.OldIndex < count:
+                Move(edit.OldIndex, edit.Index);
+                break;
+            case CollectionChangeKind.Replace when edit.Index < count:
+                this[edit.Index] = edit.Item;
+                break;
+        }
+    }
+
+    /// <summary>Queues an edit from another thread, to be applied at the next drain of the Frame Queue.</summary>
+    /// <param name="edit">The edit.</param>
+    private void Queue(in QueuedEdit edit)
+    {
+        var queue = _frameQueue!;
+        lock (queue.Gate)
+        {
+            _queuedEdits.Add(edit);
+            if (_isQueued)
+                return;
+
+            _isQueued = true;
+            queue.Add(this);
+        }
+    }
 
     /// <summary>Reports a change, or keeps it for later while a batch is open or other changes are being reported.</summary>
     /// <param name="change">The change to report.</param>
@@ -227,6 +352,13 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>
         /// <exception cref="InvalidOperationException">The collection has no open batch, because this one was already disposed.</exception>
         public void Dispose() => collection?.EndBatch();
     }
+
+    /// <summary>An edit made from another thread, waiting for the next drain of the Frame Queue.</summary>
+    /// <param name="Kind">The kind of edit.</param>
+    /// <param name="Index">The index to insert at, remove, replace or move to, or <see cref="AtEnd"/> to add at the end.</param>
+    /// <param name="OldIndex">The index a moved item comes from. For the other kinds, the same as <paramref name="Index"/>.</param>
+    /// <param name="Item">The item to insert or the new item of a replacement. For the other kinds, <see langword="default"/>.</param>
+    private readonly record struct QueuedEdit(CollectionChangeKind Kind, int Index, int OldIndex, T Item);
 
     /// <summary>A subscription to the changes of a Signal Collection.</summary>
     /// <param name="collection">The collection subscribed to.</param>

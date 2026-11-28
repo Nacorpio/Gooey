@@ -195,6 +195,112 @@ public sealed class SignalCollectionTests
         await Assert.That(recorded).IsEqualTo(3);
     }
 
+    /// <summary>Checks that edits from another thread wait in the Frame Queue and are applied and reported, in order, when it is drained.</summary>
+    [Test]
+    public async Task Edits_from_another_thread_are_reported_when_the_frame_queue_is_drained()
+    {
+        using var frames = new FrameQueue();
+        var messages = new SignalCollection<string>(["a"]);
+        var log = Subscribe(messages);
+
+        RunOnThread(() =>
+        {
+            messages.Add("b");
+            messages.Insert(0, "z");
+            messages.Move(0, 2);
+            messages[0] = "A";
+            messages.RemoveAt(1);
+        });
+        var beforeDrain = $"{messages.Count} [{log}]";
+        frames.Drain();
+
+        await Assert.That(beforeDrain).IsEqualTo("1 []");
+        await Assert.That(log.ToString()).IsEqualTo("Insert 1 b | Insert 0 z | Move 0->2 z | Replace 0 a->A | Remove 1 b");
+        await Assert.That(string.Join(",", messages)).IsEqualTo("A,z");
+    }
+
+    /// <summary>Checks that a queued edit whose index is out of range when the queue is drained is discarded, and the other edits still apply.</summary>
+    [Test]
+    public async Task A_queued_edit_whose_index_is_no_longer_valid_is_discarded_when_drained()
+    {
+        using var frames = new FrameQueue();
+        var messages = new SignalCollection<string>(["a", "b"]);
+        var log = Subscribe(messages);
+
+        RunOnThread(() =>
+        {
+            messages.RemoveAt(1);
+            messages.Add("c");
+        });
+        messages.RemoveAt(1);
+        frames.Drain();
+
+        await Assert.That(log.ToString()).IsEqualTo("Remove 1 b | Insert 1 c");
+        await Assert.That(string.Join(",", messages)).IsEqualTo("a,c");
+    }
+
+    /// <summary>Checks that a queued edit with a negative index throws on the thread that makes it.</summary>
+    [Test]
+    public async Task A_queued_edit_with_a_negative_index_throws_on_the_calling_thread()
+    {
+        using var frames = new FrameQueue();
+        var messages = new SignalCollection<string>(["a"]);
+        Exception? thrown = null;
+
+        RunOnThread(() =>
+        {
+            try
+            {
+                messages.RemoveAt(-1);
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                thrown = exception;
+            }
+        });
+
+        await Assert.That(thrown).IsNotNull();
+    }
+
+    /// <summary>Checks that queueing edits from another thread and draining them allocate nothing once warmed up.</summary>
+    [Test]
+    public async Task Steady_state_queued_edits_and_drains_allocate_nothing()
+    {
+        using var frames = new FrameQueue();
+        var numbers = new SignalCollection<int>([1, 2, 3, 4]);
+        var counter = new Counter();
+        using var subscription = numbers.Subscribe(counter, static (counter, change) => counter.Total += change.Index + 1);
+        using var start = new SemaphoreSlim(0);
+        using var finished = new SemaphoreSlim(0);
+        const int Rounds = 4;
+        var queued = new long[Rounds];
+        var drained = new long[Rounds];
+        var writer = new Thread(() =>
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                start.Wait();
+                queued[round] = MeasureQueuedEdits(numbers, 100);
+                finished.Release();
+            }
+        });
+        writer.Start();
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            start.Release();
+            finished.Wait();
+            drained[round] = MeasureDrain(frames);
+        }
+
+        writer.Join();
+
+        await Assert.That(queued[Rounds - 1]).IsEqualTo(0L);
+        await Assert.That(drained[Rounds - 1]).IsEqualTo(0L);
+        await Assert.That(string.Join(",", numbers)).IsEqualTo("1,2,3,4");
+        await Assert.That(counter.Total).IsGreaterThan(0L);
+    }
+
     /// <summary>Checks that editing a subscribed Signal Collection, alone and in batches, allocates nothing once warmed up.</summary>
     [Test]
     public async Task Steady_state_edits_and_batches_allocate_nothing()
@@ -220,6 +326,49 @@ public sealed class SignalCollectionTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         Edit(numbers, count);
         return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    /// <summary>Measures the bytes allocated on this thread while making every kind of edit to <c>[1, 2, 3, 4]</c>, each round leaving it as it was once applied.</summary>
+    /// <param name="numbers">The collection to edit.</param>
+    /// <param name="count">The number of rounds of edits.</param>
+    /// <returns>The allocated bytes.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long MeasureQueuedEdits(SignalCollection<int> numbers, int count)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < count; i++)
+        {
+            numbers.Insert(0, 9);
+            numbers.RemoveAt(0);
+            numbers.Move(0, 3);
+            numbers.Move(3, 0);
+            numbers[0] = 7;
+            numbers[0] = 1;
+            numbers.Add(5);
+            numbers.RemoveAt(4);
+        }
+
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    /// <summary>Measures the bytes allocated on this thread while draining a Frame Queue.</summary>
+    /// <param name="frames">The Frame Queue to drain.</param>
+    /// <returns>The allocated bytes.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long MeasureDrain(FrameQueue frames)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        frames.Drain();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    /// <summary>Runs an action on a new thread and waits for it to finish.</summary>
+    /// <param name="action">The action to run.</param>
+    private static void RunOnThread(Action action)
+    {
+        var thread = new Thread(() => action());
+        thread.Start();
+        thread.Join();
     }
 
     /// <summary>Makes every kind of edit to a Signal Collection, alone and in a batch, and leaves it as it was.</summary>

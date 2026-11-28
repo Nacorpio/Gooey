@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using Gooey;
 
 /// <summary>Tests recording Signal writes as Invalidation Causes.</summary>
-/// <remarks>Other tests write Signals in parallel, and an open log records their writes too, so these tests look only at the causes of their own Signals.</remarks>
+/// <remarks>A log records only the writes applied on the thread that started it, but another test can run on that thread while this one awaits, so these tests look only at the causes of their own Signals.</remarks>
 public sealed class InvalidationCauseLogTests
 {
     /// <summary>Checks that a write that changes a Signal is recorded with the Signal and the reason.</summary>
@@ -34,6 +34,38 @@ public sealed class InvalidationCauseLogTests
 
         var ids = string.Join(",", CausesOf(log, first.Id, second.Id).Select(static cause => cause.SignalId));
         await Assert.That(ids).IsEqualTo($"{first.Id},{second.Id},{first.Id}");
+    }
+
+    /// <summary>Checks that a log does not record a write applied on a thread other than the one that started it.</summary>
+    [Test]
+    public async Task A_write_applied_on_another_thread_is_not_recorded()
+    {
+        var signal = new Signal<int>(0);
+        using var log = InvalidationCauseLog.Start(16);
+
+        RunOnThread(() =>
+        {
+            for (var i = 1; i <= 100; i++)
+                signal.Value = i;
+        });
+
+        await Assert.That(log.TotalRecorded).IsEqualTo(0L);
+    }
+
+    /// <summary>Checks that a write queued from another thread is recorded when the UI thread applies it at a drain.</summary>
+    [Test]
+    public async Task A_write_queued_from_another_thread_is_recorded_when_drained()
+    {
+        using var frames = new FrameQueue();
+        var signal = new Signal<int>(0);
+        using var log = InvalidationCauseLog.Start(16);
+
+        RunOnThread(() => signal.Value = 1);
+        var beforeDrain = log.TotalRecorded;
+        frames.Drain();
+
+        await Assert.That(beforeDrain).IsEqualTo(0L);
+        await Assert.That(CausesOf(log, signal.Id).Length).IsEqualTo(1);
     }
 
     /// <summary>Checks that a write of an equal value records nothing.</summary>
@@ -112,6 +144,15 @@ public sealed class InvalidationCauseLogTests
     /// <returns>The causes, oldest first.</returns>
     private static InvalidationCause[] CausesOf(InvalidationCauseLog log, params long[] signalIds) =>
         [.. log.ToArray().Where(cause => signalIds.Contains(cause.SignalId))];
+
+    /// <summary>Runs an action on a new thread and waits for it to finish.</summary>
+    /// <param name="action">The action to run.</param>
+    private static void RunOnThread(Action action)
+    {
+        var thread = new Thread(() => action());
+        thread.Start();
+        thread.Join();
+    }
 
     /// <summary>Measures the bytes allocated on this thread while writing a Signal.</summary>
     /// <param name="signal">The Signal to write.</param>
