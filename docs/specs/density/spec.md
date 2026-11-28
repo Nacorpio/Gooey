@@ -4,7 +4,7 @@ Requested by the author on 2026-11-28: "The user should be able to configure spa
 
 ## What
 
-**Density** is a setting, chosen by the end user, that makes the whole app or one subtree more compact or more spacious: compact, normal (the default) or roomy. It changes spacing and the sizes derived from it (padding, gaps, row heights, control heights) and leaves text size alone, which is a separate accessibility setting.
+**Density** is a setting, chosen by the end user, that makes the whole app or one subtree more compact or more spacious: compact, normal (the default) or roomy. It changes spacing and the sizes derived from it (padding, gaps, row heights, control heights) and leaves text size alone, which is a separate accessibility setting. Scaling everything, text included, is UI Scale (`docs/specs/ui-scale/spec.md`).
 
 It serves the density principle in `AGENTS.md` directly: power users who want more information on screen choose compact, and nothing else in the app has to change.
 

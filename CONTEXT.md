@@ -68,7 +68,11 @@ _Avoid_: Default skin, base style
 
 **Density**:
 How much space the UI uses between and inside Elements, chosen by the user for the whole app or one subtree without changing text size: compact, normal, roomy, or a Density that an app, Extension or Theme registers.
-_Avoid_: Spacing mode, size mode, zoom
+_Avoid_: Spacing mode, size mode, zoom (zoom is **UI Scale**)
+
+**UI Scale**:
+A multiplier, chosen by the user, on top of the monitor's DPI scale that makes everything in the app larger or smaller together, including text, and combines with Density and the system text size.
+_Avoid_: Zoom level, magnification, DPI override
 
 **Theme Variant**:
 One version of a Theme for a display condition, such as light, dark or high contrast.
