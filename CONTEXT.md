@@ -184,6 +184,28 @@ _Avoid_: Stream, URL, media file
 The still image a Video shows while it is not playing.
 _Avoid_: Thumbnail, preview image, placeholder
 
+### Chat
+
+**Chat List**:
+A Component that shows a conversation as a virtualized list of messages, sticking to the newest message and loading history as the user scrolls.
+_Avoid_: Message list, chat view, timeline
+
+**Chat Composer**:
+A Component where the user writes and sends a message, built on the multi-line Text Box.
+_Avoid_: Chat input, message box, compose box
+
+**Message Source**:
+Where a Chat List loads pages of messages from, supplied by the app.
+_Avoid_: Message provider, history loader, feed
+
+**Message Template**:
+The rule that picks the Visual for each kind of message in a Chat List.
+_Avoid_: Message renderer, item template, cell
+
+**Scroll Anchor**:
+The visible message, and its offset in the viewport, that a Chat List keeps in place when content above or around it changes.
+_Avoid_: Scroll lock, scroll position, pin
+
 ### Windows
 
 **Window Chrome**:

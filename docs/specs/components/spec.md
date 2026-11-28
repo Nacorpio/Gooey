@@ -192,7 +192,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 
 - Plain text only, single-line and multi-line, built on the core Text editing milestone (IME, caret, selection, clipboard).
 - Placeholder, password mode (masked, copy disabled), maximum length, read-only, undo and redo, and scrolling.
-- The multi-line Text Box is the base for the chat input in the Chat List spec.
+- The multi-line Text Box is the base for the Chat Composer in the Chat List spec (`docs/specs/chat-list/spec.md`).
 
 ### Collections
 
@@ -234,7 +234,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 
 ## Out of Scope
 
-- Chat List, Data Grid, Date Picker and Color Picker: their own specs, built on this one.
+- Chat List (`docs/specs/chat-list/spec.md`), Data Grid, Date Picker and Color Picker: their own specs, built on this one.
 - The Property Grid (developer-tools) and the Density picker (density): built on these Components in their own specs.
 - Rich text editing: a different Component, not planned here.
 - Spell-check in the Text Box: a later ticket, because it needs an operating system service.
