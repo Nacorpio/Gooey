@@ -111,7 +111,7 @@ Tickets are written for Stage 1 only.
 - Unicode's `emoji-test.txt` (groups and skin tones) and CLDR annotations (names and search keywords in many languages) are compiled at build time into one binary asset, pinned to one Emoji version.
 - Emoji draw through the core color emoji path, with Segoe UI Emoji on Windows by default. The emoji font is a Token.
 - Custom emoji, such as a chat service's own images, come from a public Custom Emoji Source Strategy and appear in search and categories next to Unicode emoji.
-- The data also carries shortcodes for the Autocomplete in the Advanced inputs category spec.
+- The data also carries shortcodes for the `:` trigger of the Autocomplete in the Advanced inputs spec (`docs/specs/advanced-inputs/spec.md`).
 
 ### Emoji Picker
 
@@ -129,7 +129,8 @@ Tickets are written for Stage 1 only.
 
 ### Deferred
 
-- `:shortcode:` autocomplete while typing belongs to the Advanced inputs category spec; this spec only supplies the shortcode data.
+- `:shortcode:` autocomplete while typing belongs to the Advanced inputs spec (its trigger autocomplete); this spec only supplies the shortcode data.
+- Reaction Chips use the shared Chip of the Advanced inputs spec.
 
 ### Glossary
 
@@ -150,7 +151,7 @@ Tickets are written for Stage 1 only.
 
 ## Out of Scope
 
-- `:shortcode:` autocomplete: the Advanced inputs category spec.
+- `:shortcode:` autocomplete: the Advanced inputs spec.
 - Uploading or cropping avatar pictures.
 - Presence sources (networking, idle detection): the app's, bound through a Signal.
 - Stickers and GIF search: a later spec, building on Animated Image.

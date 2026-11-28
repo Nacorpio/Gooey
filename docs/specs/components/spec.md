@@ -253,7 +253,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   3. Forms and flows: Form, Field, Form layout, Inline Validation, Wizard, Stepper. The Element Reviewer's wizard builds on the Wizard (`docs/specs/forms-and-flows/spec.md`).
   4. Commands and menus: Context Menu, Command Palette, Menu, Menu Bar, Toolbar, Command Bar, Shortcut Overlay. Wave 3 keeps these Components for timing; their behavior is specified there (`docs/specs/commands-and-menus/spec.md`).
   5. App shell and navigation: App Shell, Navigator, Status Bar, Navigation View, Breadcrumb, Pager, Tab Strip (`docs/specs/app-shell-and-navigation/spec.md`).
-  6. Advanced inputs: Search Box, Autocomplete, Tag Box, Masked Box, Rating, File Drop Zone.
+  6. Advanced inputs: Search Box, Autocomplete, Tag Box, Password Box, Inline Edit, Masked Box, Verification Code, Phone Box, Money Box, Range Slider, Rating, Segmented Control, Chip Group, Tree Select, Transfer List, Query Box, Shortcut Recorder, File Drop Zone, File Path Box, Knob (`docs/specs/advanced-inputs/spec.md`).
   7. Alerts and feedback: Message Box, Info Bar, Skeleton, Empty State, Notification Center (`docs/specs/alerts-and-feedback/spec.md`).
   8. Date and time: Calendar, Date Picker, Time Picker, Date Range Picker.
   9. Color: Color Picker, Swatches, Eyedropper.

@@ -374,6 +374,32 @@ _Avoid_: Alert, confirm dialog, popup
 A panel of past notifications with unread counts, marking read and do not disturb.
 _Avoid_: Inbox, activity feed, notification list
 
+### Inputs
+
+**Suggestion Source**:
+Where an input's suggestions come from, local or remote, supplied by the app.
+_Avoid_: Data provider, completion provider, lookup
+
+**Trigger**:
+A character, such as `@`, `#` or `:`, that starts suggestions at the caret in a text input.
+_Avoid_: Prefix, activator, hotkey
+
+**Chip**:
+A small removable or toggleable item, such as a tag, a filter or a recipient.
+_Avoid_: Pill, token, lozenge
+
+**Tag Box**:
+A text input that turns entries into Chips, with suggestions.
+_Avoid_: Token field, multi-select input, recipient box
+
+**Segmented Input**:
+Input split into fixed parts, such as a one-time code or a masked value, that the caret, paste and Backspace move across.
+_Avoid_: Split input, mask field
+
+**Query Box**:
+A search input that understands structured `key:value` tokens and produces a filter.
+_Avoid_: Advanced search, filter bar, search syntax box
+
 ### Windows
 
 **Window Chrome**:
