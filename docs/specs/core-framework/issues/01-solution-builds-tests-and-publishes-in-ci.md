@@ -1,6 +1,6 @@
 # 01: Empty solution builds, tests and publishes in CI
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: None (can start immediately)
 
