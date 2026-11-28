@@ -14,6 +14,8 @@ Note (2026-11-28): the `ui-documents` spec adds `Gooey.Documents`, which parses,
 
 Note (2026-11-28): the `element-reviewer` spec adds `Gooey.Reviewer` (the state matrix, the Review Record, the wizard and its Strategies) and `Gooey.Tool`, the `dotnet gooey` tool whose `review` command starts it and which later tools can extend. Neither is referenced by apps at runtime.
 
+Note (2026-11-28): the `vector` spec adds `Gooey.Vector` (the SVG and Lottie parsers and the Vector Image Component). The `Path` type and path rendering stay in `Gooey` and the renderer, because CSS clip paths and custom drawing need them without SVG.
+
 ## Working name
 
 "Gooey" is a working name. It is free on NuGet (checked on 2026-11-28: no package `Gooey` and none starting with `Gooey.`), but it may change before the first public package. To keep a rename cheap, the name lives in one place: a single root namespace, and one `Directory.Build.props` property from which package IDs are built. The `Gooey.` ID prefix should be reserved on NuGet before the first public package: `docs/specs/architecture-spikes/issues/03-reserve-nuget-prefix.md`.

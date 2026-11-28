@@ -106,6 +106,14 @@ _Avoid_: Quick open, command bar, launcher
 A Component that renders Markdown as native Elements and keeps rendering correctly while the text is still streaming in.
 _Avoid_: Markdown control, Markdown viewer, rich text box
 
+**Vector Image**:
+A Component that shows an SVG image or a Lottie animation as vector paths, so it stays sharp at any size and DPI.
+_Avoid_: SVG control, Lottie player, vector view
+
+**Path**:
+A shape made of lines and curves that the renderer can fill, stroke or clip by, the building block of SVG, Lottie, charts and clip paths.
+_Avoid_: Geometry, shape, outline
+
 ### Terminal
 
 **Terminal Surface**:

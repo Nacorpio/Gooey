@@ -239,7 +239,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 - Rich text editing: a different Component, not planned here.
 - Spell-check in the Text Box: a later ticket, because it needs an operating system service.
 - Operating-system-like Themes: later, as Theme data.
-- Vector icons: wait for `Gooey.Vector`.
+- Vector icons: wait for vector Stage 2 (Vector Image in the Icon Slot) and Stage 5 (SVG icon sets as a Token), `docs/specs/vector/spec.md`.
 - Operating system notifications: desktop-integration.
 - UI Documents (ADR-0013) describing these Components: `docs/specs/ui-documents/spec.md`.
 

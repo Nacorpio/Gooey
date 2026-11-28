@@ -32,7 +32,7 @@ A **Markdown View** Component that renders Markdown as native Gooey Elements (no
 
 Ticketed under `issues/`, as package `Gooey.Markdown`: the incremental parser (blocks, inlines, GFM extensions), a research ticket that answers the highlighter question, the Markdown View with streaming, tables, code blocks, links, extensions, Theme Parts, images, selection and find, Automation Tree roles, and the 100,000-message Scenario.
 
-Ticketed when they become next: the math Extension and the Mermaid Extension (each its own package), and SVG in Markdown (after `Gooey.Vector` has a spec). Markdown editing is not ticketed until the open question below is answered.
+Ticketed when they become next: the math Extension and the Mermaid Extension (each its own package), and SVG in Markdown (after vector Stage 2, `docs/specs/vector/spec.md`). Markdown editing is not ticketed until the open question below is answered.
 
 ## Open questions
 
