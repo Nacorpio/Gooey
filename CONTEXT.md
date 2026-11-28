@@ -62,6 +62,10 @@ _Avoid_: Resource, variable, constant
 A complete set of Token values, applied to the whole app or to one subtree, which can inherit from a base Theme and override only some of its Tokens.
 _Avoid_: Skin, palette
 
+**Gooey Theme**:
+The built-in base Theme that every built-in Component is styled by and that other Themes inherit from.
+_Avoid_: Default skin, base style
+
 **Density**:
 How much space the UI uses between and inside Elements, chosen by the user for the whole app or one subtree without changing text size: compact, normal, roomy, or a Density that an app, Extension or Theme registers.
 _Avoid_: Spacing mode, size mode, zoom
@@ -91,6 +95,10 @@ _Avoid_: Danger level, permission level, severity
 **Key Binding**:
 A mapping from a key combination to a Command, which users and Extensions can change.
 _Avoid_: Shortcut, hotkey
+
+**Command Palette**:
+The searchable list of every Command an app offers, opened by a Key Binding.
+_Avoid_: Quick open, command bar, launcher
 
 ### Rich content
 
@@ -159,6 +167,10 @@ _Avoid_: Hit-test region, drag region, non-client role
 **Overlay**:
 A layer drawn above a window's content, inside the same window, that holds popups such as menus, dropdowns and tooltips.
 _Avoid_: Adorner, popup layer, portal
+
+**Toast**:
+A short message shown in an Overlay of the app's window that disappears on its own.
+_Avoid_: Snackbar, notification, alert
 
 **Gadget**:
 A small, always-available piece of UI that lives on the desktop in its own borderless window instead of in an app window, such as a clock or an unread counter.

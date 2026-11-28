@@ -2,7 +2,7 @@
 
 Status: needs-triage
 Type: task
-Blocked by: 01, and a fundamental set of built-in Components from the `components` spec (not yet written)
+Blocked by: 01, and components Wave 3
 
 After a new Component is implemented, the Element Reviewer opens it in a gallery of Scenarios (every interaction state, Style Variant and Theme Variant, several sizes, long and empty content, right-to-left), shows a Property Grid beside it, and runs a paged wizard that asks the reviewer's opinion of the Component's visual representation, one topic per page. Answers, comments and screenshots are stored next to the Component.
 

@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 01, 06, core-framework 06 and 07 (Command registry and schemas), and the command palette from the `components` spec (not yet written)
+Blocked by: 01, 06, core-framework 06 and 07 (Command registry and schemas), and the Command Palette from components Wave 3 (not yet ticketed)
 
 **What to build:** a user types what they want in the command palette in their own words, and Gooey runs or suggests the matching Command. This is the first Gooey feature built on System One; message classification in Chat Lists, Agent safety gates, Element Reviewer visual checks and Gadget safety follow on the same foundation later.
 

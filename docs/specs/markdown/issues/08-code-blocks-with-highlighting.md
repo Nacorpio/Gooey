@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 04, 05, and the first built-in Components from the `components` spec (not yet written) for the copy button
+Blocked by: 04, 05, and components 04 (Icon Button, for the copy button)
 
 **What to build:** code blocks show syntax highlighting, a language label and a copy button, without slowing the frame loop.
 
