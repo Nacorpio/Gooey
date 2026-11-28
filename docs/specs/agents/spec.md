@@ -147,7 +147,7 @@ Tickets are written for Stage 1 only.
 ### Later stages
 
 - **Agent Roster**: Agent cards (state, current task, model, cost) as a grid or a board grouped by state.
-- **Task Board**: queued, running, blocked and done tasks with priority, assignment, retry and cancel, built on the Kanban Board of category 18.
+- **Task Board**: queued, running, blocked and done tasks with priority, assignment, retry and cancel, built on the Kanban Board of category 18 (`docs/specs/collections-and-boards/spec.md`, Stage 2).
 - **Usage Meters**: tokens, cost and rate limits per Agent, Run and provider, with caps and warnings.
 - **Tool Permission Matrix**: Agents against tools, with allow, ask or deny, defaulting from Command Risk.
 - **Agent Editor**: model, tools chosen from Commands (ADR-0010), instructions and permissions.

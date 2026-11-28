@@ -394,6 +394,40 @@ _Avoid_: Breakpoint, screen size, media query
 The Behavior that moves items that do not fit into a "more" Menu, by priority.
 _Avoid_: Collapse, chevron menu, hidden items
 
+### Collections
+
+**Drag Session**:
+One drag from the moment a Draggable passes the drag threshold until the drop or Esc, carrying a Drag Payload and the allowed Effects.
+_Avoid_: Drag operation, drag state
+
+**Drag Payload**:
+The data a Drag Session carries, in one or more typed formats, kept in-process inside one window.
+_Avoid_: Drag data, data object
+
+**Drop Target**:
+The Behavior that accepts some Drag Payload formats and picks the Effect (move, copy or link) for a drop.
+_Avoid_: Drop zone, drop area
+
+**Reorderable**:
+The Behavior that lets users reorder a collection's items and move them between collections, by drag or keyboard.
+_Avoid_: Sortable behavior, drag-reorder
+
+**Move Handler**:
+The app's callback that accepts or refuses a move after it is shown; a refused move animates back.
+_Avoid_: Drop handler, move callback
+
+**Item Grid**:
+A Component that shows a collection as a virtualized grid of tiles, with groups, zoom and marquee selection.
+_Avoid_: Tile view, icon view, gallery
+
+**Sortable List**:
+A List Box preset with drag handles and Reorderable on.
+_Avoid_: Reorder list, drag list
+
+**Kanban Board**:
+A Component that shows cards in columns and lets users move cards between columns.
+_Avoid_: Task board (that is the Agents view built on it), board view
+
 ### Settings
 
 **Setting**:

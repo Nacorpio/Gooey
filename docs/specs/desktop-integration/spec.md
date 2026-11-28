@@ -80,7 +80,7 @@ These are ticketed when they become next, each with its blockers:
 - Jump List of recent, pinned and task items bound to Commands (after single-instance activation).
 - Tray icon with a menu built from Components (after the Overlay layer and the `components` spec).
 - Global hotkeys as Key Bindings (after Key Bindings as data).
-- Shell drag and drop, and a rich clipboard with image data (after core input and text editing).
+- Shell drag and drop, and a rich clipboard with image data (after core input and text editing). Shell drags bridge to the in-app Drag Payload formats of `docs/specs/collections-and-boards/spec.md` in its Stage 3.
 - Share sheet, and start with Windows (after taskbar progress).
 - Power and session events, lowering Continuous-mode frame rates on battery (after core Animation).
 - Pen and touch through pointer messages, with pressure (after core input).

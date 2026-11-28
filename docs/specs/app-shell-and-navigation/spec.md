@@ -164,3 +164,4 @@ Tickets are written for Stage 1 only.
 - The Wave 2 Tabs remain the Component for a few fixed panels; the Tab Strip is for open documents.
 - Apps that let users arrange panes host a Dock Layout (`docs/specs/layout-and-docking/spec.md`) in the App Shell's content region; its tab groups use the Tab Strip.
 - The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.
+- Tab Strip drag reordering moves onto the shared drag-and-drop model (Drag Session, Drop Target, Reorderable) in Stage 3 of `docs/specs/collections-and-boards/spec.md`.
