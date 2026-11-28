@@ -62,6 +62,10 @@ _Avoid_: Resource, variable, constant
 A complete set of Token values, applied to the whole app or to one subtree, which can inherit from a base Theme and override only some of its Tokens.
 _Avoid_: Skin, palette
 
+**Density**:
+How much space the UI uses between and inside Elements, chosen by the user for the whole app or one subtree without changing text size: compact, normal, roomy, or a Density that an app, Extension or Theme registers.
+_Avoid_: Spacing mode, size mode, zoom
+
 **Theme Variant**:
 One version of a Theme for a display condition, such as light, dark or high contrast.
 _Avoid_: Mode, color scheme, flavor
@@ -88,7 +92,31 @@ _Avoid_: Danger level, permission level, severity
 A mapping from a key combination to a Command, which users and Extensions can change.
 _Avoid_: Shortcut, hotkey
 
+### Rich content
+
+**Markdown View**:
+A Component that renders Markdown as native Elements and keeps rendering correctly while the text is still streaming in.
+_Avoid_: Markdown control, Markdown viewer, rich text box
+
+### Terminal
+
+**Terminal Surface**:
+A Component that draws a grid of text cells with colors, emoji, symbols and images, and a scrollback, but knows nothing about commands or processes.
+_Avoid_: Console control, terminal widget, text console
+
+**Console**:
+A Component on a Terminal Surface that takes typed commands, runs them as Commands, and shows their output.
+_Avoid_: REPL, command line, prompt
+
+**Shell Host**:
+A Component on a Terminal Surface that runs a real shell process through a pseudo-terminal and shows its output.
+_Avoid_: Terminal emulator, PTY view
+
 ### Animation
+
+**Animated Image**:
+A Component that plays a frame-based image such as a GIF, advancing its frames as an Animation on the window's Animation Clock.
+_Avoid_: GIF player, animated picture, sprite
 
 **Animation**:
 A change of an Element's value over time or over progress, from a start value to a target, which a newer Animation on the same value can take over.
@@ -132,6 +160,18 @@ _Avoid_: Hit-test region, drag region, non-client role
 A layer drawn above a window's content, inside the same window, that holds popups such as menus, dropdowns and tooltips.
 _Avoid_: Adorner, popup layer, portal
 
+**Gadget**:
+A small, always-available piece of UI that lives on the desktop in its own borderless window instead of in an app window, such as a clock or an unread counter.
+_Avoid_: Widget, desklet, applet
+
+**Data Source Risk**:
+How sensitive a data source that a Gadget can bind to is, from Public (such as the clock) through System and Personal to Outbound (such as network access), which decides whether the user is asked before a Gadget may use it.
+_Avoid_: Permission level, sensitivity, scope
+
+**Desktop Integration**:
+The operating system features an app uses beyond its own windows, such as taskbar progress and badges, Jump Lists, notifications and the tray, each exposed as a platform-neutral service.
+_Avoid_: Shell integration, OS hooks, native features
+
 **Title Bar**:
 The strip at the top of a window that shows its title and caption buttons and by which it can be dragged.
 _Avoid_: Caption bar, header, top bar
@@ -155,6 +195,10 @@ _Avoid_: Screenshot, dump, UI state
 **Agent**:
 A program, usually driven by an LLM, that reads the Automation Tree and invokes Commands on behalf of a user.
 _Avoid_: Bot, assistant, automation client
+
+**Agent Badge**:
+The expandable indicator in the top-right corner of a window, shown while an Agent controls the UI, that displays the Agent's mission and each step it plans to take.
+_Avoid_: Agent indicator, activity badge, agent overlay
 
 ### Generated UI
 
@@ -183,6 +227,14 @@ _Avoid_: Dirty reason, repaint trigger
 **Inspector**:
 The separate tool that shows a running app's Element tree, Automation Tree, Styles, input routes and Frame Timeline.
 _Avoid_: Debugger, dev tools, visualizer
+
+**Property Grid**:
+A Component that lists an object's or an Element's properties with an editor for each, used by the Inspector to change a running app's Elements live.
+_Avoid_: Property editor, property sheet, properties panel
+
+**Element Reviewer**:
+The tool that shows a newly implemented Component in a set of Scenarios beside a Property Grid, and records a reviewer's opinion of its look through a paged wizard.
+_Avoid_: Component gallery, storybook, visual review
 
 ### Performance
 
