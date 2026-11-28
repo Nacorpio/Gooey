@@ -53,6 +53,13 @@ registry.Register<SendMessage>(command => composer.Send(command.Text));
 registry.Invoke("message.send", new(new Dictionary<string, object?> { ["Text"] = "Hello" }));
 ```
 
+Each registry entry also carries what an Agent needs to call the Command as a tool: a description, taken from the record's XML summary, and a JSON schema of its parameters, with their types, defaults and the documentation of each `<param>`. Both are generated at build time, so reading them costs nothing at run time. The build also fails when a Command has no XML summary, because that summary is the tool description an Agent reads.
+
+```csharp
+foreach (var command in registry.Descriptors)
+    tools.Add(new(command.Name, command.Description, command.ParameterSchema, command.Risk));
+```
+
 ## Allocation rules
 
 Input Events are structs, routes are built into a reused buffer, and Behaviors run only when an event arrives. Moving the mouse over a long Chat List allocates nothing (ADR-0005). Input Events use a `[Union]` struct rather than the C# 15 `union` keyword with struct cases, because the keyword boxes each value (see `docs/research/csharp-15.md`).

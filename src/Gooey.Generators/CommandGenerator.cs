@@ -11,7 +11,8 @@ namespace Gooey.Generators;
 /// <summary>Turns each record marked with <c>[Command]</c> into a Command registry entry and a factory that builds it from its arguments without reflection.</summary>
 /// <remarks>
 /// <para>The generated part implements <c>Gooey.Commands.ICommand&lt;TSelf&gt;</c>, so <c>CommandRegistry.Register</c> can bind a handler to the Command through static abstract members, which works under NativeAOT.</para>
-/// <para>It reports an error for a Command without a Command Risk, for two Commands with the same name, and for a Command that is not a top-level, non-generic partial record.</para>
+/// <para>The registry entry carries the record's XML summary as the Command's description and a JSON schema of its parameters, which Agents read to call the Command as a tool (ADR-0010).</para>
+/// <para>It reports an error for a Command without a Command Risk, for two Commands with the same name, for a Command that is not a top-level, non-generic partial record, and for a Command without an XML summary.</para>
 /// </remarks>
 [Generator(LanguageNames.CSharp)]
 public sealed class CommandGenerator : IIncrementalGenerator
@@ -45,6 +46,15 @@ public sealed class CommandGenerator : IIncrementalGenerator
         "GOOEY0003",
         "Command is not a top-level partial record",
         "The Command '{0}' must be a top-level, non-generic partial record",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    /// <summary>Reported for a Command without an XML summary, which is the tool description an Agent reads.</summary>
+    public static readonly DiagnosticDescriptor MissingSummary = new(
+        "GOOEY0004",
+        "Command has no XML summary",
+        "The Command '{0}' has no XML summary; document what it does, since the summary is the tool description an Agent reads",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -83,6 +93,12 @@ public sealed class CommandGenerator : IIncrementalGenerator
                 valid = false;
             }
 
+            if (model.Description is null)
+            {
+                output.ReportDiagnostic(Diagnostic.Create(MissingSummary, model.Location.ToLocation(), model.TypeName));
+                valid = false;
+            }
+
             if (firstByName.TryGetValue(model.Name, out var first))
             {
                 output.ReportDiagnostic(Diagnostic.Create(DuplicateName, model.Location.ToLocation(), model.TypeName, model.Name, first.TypeName));
@@ -116,7 +132,9 @@ public sealed class CommandGenerator : IIncrementalGenerator
             .Append("    /// <summary>Gets the Command registry entry of this Command.</summary>\n")
             .Append("    public static global::Gooey.Commands.CommandDescriptor Descriptor { get; } = new(")
             .Append(SymbolDisplay.FormatLiteral(model.Name, quote: true))
-            .Append(", global::Gooey.Commands.CommandRisk.").Append(model.Risk).Append(");\n\n")
+            .Append(", global::Gooey.Commands.CommandRisk.").Append(model.Risk)
+            .Append(",\n        ").Append(SymbolDisplay.FormatLiteral(model.Description!, quote: true))
+            .Append(",\n        ").Append(SymbolDisplay.FormatLiteral(model.ParameterSchema, quote: true)).Append(");\n\n")
             .Append("    /// <summary>Creates this Command from its arguments.</summary>\n")
             .Append("    /// <param name=\"arguments\">The arguments, keyed by parameter name.</param>\n")
             .Append("    /// <returns>The Command.</returns>\n")
@@ -137,6 +155,8 @@ public sealed class CommandGenerator : IIncrementalGenerator
     /// <param name="Risk">The name of the Command Risk member, or <see langword="null"/> when none is declared.</param>
     /// <param name="IsPartialRecord"><see langword="true"/> when the record is a top-level, non-generic partial record.</param>
     /// <param name="Arguments">The C# argument list that reads each constructor parameter from <c>arguments</c>.</param>
+    /// <param name="Description">The record's XML summary as plain text, or <see langword="null"/> when it has none.</param>
+    /// <param name="ParameterSchema">The JSON schema of the constructor parameters.</param>
     /// <param name="Location">Where the record is declared.</param>
     private sealed record CommandModel(
         string Namespace,
@@ -147,6 +167,8 @@ public sealed class CommandGenerator : IIncrementalGenerator
         string? Risk,
         bool IsPartialRecord,
         string Arguments,
+        string? Description,
+        string ParameterSchema,
         LocationInfo Location)
     {
         /// <summary>Reads a Command record from the attribute that marks it.</summary>
@@ -175,6 +197,9 @@ public sealed class CommandGenerator : IIncrementalGenerator
 
             var ns = type.ContainingNamespace.IsGlobalNamespace ? "" : type.ContainingNamespace.ToDisplayString();
 
+            var parameters = PrimaryConstructor(type, syntax)?.Parameters ?? [];
+            var documentation = CommandDocumentation.From(type);
+
             return new(
                 ns,
                 type.Name,
@@ -183,27 +208,21 @@ public sealed class CommandGenerator : IIncrementalGenerator
                 name,
                 risk,
                 isPartialRecord,
-                RenderArguments(type, syntax),
+                string.Join(", ", parameters.Select(RenderArgument)),
+                documentation.Summary,
+                CommandSchema.Write(parameters, documentation.Parameters),
                 LocationInfo.From(syntax.Identifier.GetLocation()));
         }
 
-        /// <summary>Renders the argument list that reads each primary constructor parameter of the record.</summary>
+        /// <summary>Finds the primary constructor of the record.</summary>
         /// <param name="type">The record.</param>
         /// <param name="syntax">The declaration with the primary constructor.</param>
-        /// <returns>The C# argument list, empty when the record has no parameters.</returns>
-        private static string RenderArguments(INamedTypeSymbol type, TypeDeclarationSyntax syntax)
-        {
-            if (syntax.ParameterList is null)
-                return "";
-
-            var constructor = type.InstanceConstructors.FirstOrDefault(candidate =>
-                candidate.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == syntax));
-
-            if (constructor is null)
-                return "";
-
-            return string.Join(", ", constructor.Parameters.Select(RenderArgument));
-        }
+        /// <returns>The constructor, or <see langword="null"/> when the record has no parameter list.</returns>
+        private static IMethodSymbol? PrimaryConstructor(INamedTypeSymbol type, TypeDeclarationSyntax syntax) =>
+            syntax.ParameterList is null
+                ? null
+                : type.InstanceConstructors.FirstOrDefault(candidate =>
+                    candidate.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == syntax));
 
         /// <summary>Renders the expression that reads one parameter from <c>arguments</c>.</summary>
         /// <param name="parameter">The constructor parameter.</param>
