@@ -22,15 +22,11 @@ namespace Gooey;
 /// </example>
 public sealed class InvalidationCauseLog : IDisposable
 {
-    /// <summary>Guards the lists of open logs of every thread, and <see cref="_openCount"/>.</summary>
+    /// <summary>Guards <see cref="_open"/> while a log starts or is disposed.</summary>
     private static readonly Lock _registryGate = new();
 
-    /// <summary>The open logs of the calling thread, or <see langword="null"/> if it has never started one.</summary>
-    [ThreadStatic]
-    private static OpenLogs? _threadLogs;
-
-    /// <summary>The number of open logs on all threads.</summary>
-    private static int _openCount;
+    /// <summary>The logs that are open on all threads, replaced as a whole when one starts or is disposed.</summary>
+    private static InvalidationCauseLog[] _open = [];
 
     /// <summary>The sequence number of the last recorded cause, shared by all logs.</summary>
     private static long _sequence;
@@ -41,20 +37,15 @@ public sealed class InvalidationCauseLog : IDisposable
     /// <summary>The ring buffer of causes.</summary>
     private readonly InvalidationCause[] _causes;
 
-    /// <summary>The open logs of the thread that started this log.</summary>
-    private readonly OpenLogs _owner;
+    /// <summary>The managed ID of the thread whose writes the log records.</summary>
+    private readonly int _threadId = Environment.CurrentManagedThreadId;
 
     /// <summary>The number of causes recorded since the log started.</summary>
     private long _recorded;
 
-    /// <summary>Creates a log with an empty buffer.</summary>
+    /// <summary>Creates a log with an empty buffer, for the calling thread.</summary>
     /// <param name="capacity">The number of causes the buffer holds.</param>
-    /// <param name="owner">The open logs of the thread that starts the log.</param>
-    private InvalidationCauseLog(int capacity, OpenLogs owner)
-    {
-        _causes = new InvalidationCause[capacity];
-        _owner = owner;
-    }
+    private InvalidationCauseLog(int capacity) => _causes = new InvalidationCause[capacity];
 
     /// <summary>Gets the number of causes the log holds before it replaces the oldest.</summary>
     public int Capacity => _causes.Length;
@@ -77,13 +68,9 @@ public sealed class InvalidationCauseLog : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
 
-        var owner = _threadLogs ??= new();
-        var log = new InvalidationCauseLog(capacity, owner);
+        var log = new InvalidationCauseLog(capacity);
         lock (_registryGate)
-        {
-            owner.Logs = [.. owner.Logs, log];
-            _openCount++;
-        }
+            _open = [.. _open, log];
 
         return log;
     }
@@ -109,13 +96,9 @@ public sealed class InvalidationCauseLog : IDisposable
     {
         lock (_registryGate)
         {
-            var logs = _owner.Logs;
-            var index = Array.IndexOf(logs, this);
-            if (index < 0)
-                return;
-
-            _owner.Logs = [.. logs.AsSpan(0, index), .. logs.AsSpan(index + 1)];
-            _openCount--;
+            var index = Array.IndexOf(_open, this);
+            if (index >= 0)
+                _open = [.. _open.AsSpan(0, index), .. _open.AsSpan(index + 1)];
         }
     }
 
@@ -124,7 +107,7 @@ public sealed class InvalidationCauseLog : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void RecordSignalWrite(long signalId)
     {
-        if (_openCount != 0)
+        if (_open.Length != 0)
             Record(signalId, InvalidationReason.SignalWrite);
     }
 
@@ -134,25 +117,20 @@ public sealed class InvalidationCauseLog : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Record(long signalId, InvalidationReason reason)
     {
-        var logs = _threadLogs?.Logs;
-        if (logs is null || logs.Length == 0)
-            return;
-
-        var cause = new InvalidationCause(Interlocked.Increment(ref _sequence), Stopwatch.GetTimestamp(), signalId, reason);
-        foreach (var log in logs)
+        // A thread-static list of logs would allocate the first time each writing thread touches it, so the open logs are filtered by thread instead.
+        var threadId = Environment.CurrentManagedThreadId;
+        InvalidationCause? cause = null;
+        foreach (var log in _open)
         {
+            if (log._threadId != threadId)
+                continue;
+
+            cause ??= new(Interlocked.Increment(ref _sequence), Stopwatch.GetTimestamp(), signalId, reason);
             lock (log._gate)
             {
-                log._causes[log._recorded % log._causes.Length] = cause;
+                log._causes[log._recorded % log._causes.Length] = cause.Value;
                 log._recorded++;
             }
         }
-    }
-
-    /// <summary>The logs one thread has open, replaced as a whole when one starts or is disposed.</summary>
-    private sealed class OpenLogs
-    {
-        /// <summary>Gets or sets the open logs, in the order they started. The default is empty.</summary>
-        public InvalidationCauseLog[] Logs { get; set; } = [];
     }
 }
