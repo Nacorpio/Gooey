@@ -12,6 +12,8 @@ Note (2026-11-28): the `media` spec adds `Gooey.Media` (the platform-neutral vid
 
 Note (2026-11-28): the `ui-documents` spec adds `Gooey.Documents`, which parses, validates, renders, patches and reads back UI Documents. It depends on `Gooey.Components`, so an app without generated UI ships no parser. Its schema generator lives in `Gooey.Generators`.
 
+Note (2026-11-28): the `code-and-text-views` spec adds `Gooey.Code` (Text View, Code Editor, Diff, Log, Hex and JSON viewers) and, later, `Gooey.Code.Lsp` (the Language Server Protocol client).
+
 Note (2026-11-28): the `viewers-and-canvas` spec adds `Gooey.Canvas` (Infinite Canvas, Diagram Surface, Node Graph Editor) and the opt-in `Gooey.Pdf` (PDF Viewer with PDFium; ADR-0026 to follow).
 
 Note (2026-11-28): the `review-and-inspection` spec adds `Gooey.Inspection`, the tool Components shared by `Gooey.Reviewer` and the Inspector.

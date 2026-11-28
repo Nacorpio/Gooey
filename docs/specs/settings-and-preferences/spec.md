@@ -26,7 +26,7 @@ Every app has settings, and nearly every app builds its settings screen by hand:
 | 1. Model and store | core M2 (Signals), components Waves 1 and 2 | The schema generator, settings as Signals, `ISettingsStore` and the JSON file store, scopes, policy locks, migration, the Settings Row, Density and UI Scale on the model |
 | 2. Settings Page | Stage 1, app-shell-and-navigation Stage 1, forms-and-flows Stage 1, alerts-and-feedback Stage 1, components Wave 3 (Toast), agents Stage 1 (Approval Prompt) | Generation, search, deep links, instant apply with Undo, the restart Info Bar, modified dots and reset, Agent writes gated by risk |
 | 3. Editors and dialogs | Stage 2, data-views Stage 2, advanced-inputs Stage 4 (Shortcut Recorder) | Key Binding Editor, Theme Gallery, About dialog, export and import |
-| 4. Raw JSON view | Stage 3, the Code Editor (category 11) | Editing the settings file as JSON with schema completion |
+| 4. Raw JSON view | Stage 3, code-and-text-views Stage 1 (Code Editor) | Editing the settings file as JSON with schema completion |
 
 Tickets are written for Stage 1 only.
 

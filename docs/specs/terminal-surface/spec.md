@@ -74,6 +74,8 @@ Version 1 is ticketed under `issues/`: the Terminal Surface (tickets 01 to 10), 
 
 The Shell Host is ticketed when it becomes next: a ConPTY backend on Windows, then the Kitty graphics protocol, then Sixel. The open questions below belong with it.
 
+The Log Viewer (`docs/specs/code-and-text-views/spec.md`) draws ANSI colors the same way as the Terminal Surface.
+
 ## Open questions
 
 - Which shells and tools must the Shell Host be tested against (PowerShell, cmd, bash in WSL, vim, tmux)?

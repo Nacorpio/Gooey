@@ -696,6 +696,52 @@ _Avoid_: Wizard step, question, check
 The Property Grid edits a reviewer kept during a review, saved in the Review Record as a ready-made change for the Component's next iteration.
 _Avoid_: Suggestion, patch, fix
 
+### Code and text
+
+**Text Buffer**:
+The piece tree that holds a document's text with a line index and produces Snapshots.
+_Avoid_: Document model, text model, rope
+
+**Snapshot**:
+An immutable version of a Text Buffer that worker threads read while editing goes on.
+_Avoid_: Copy, frozen buffer
+
+**Text View**:
+The engine that draws a Text Buffer as virtualized, cached lines with a gutter, decorations, folding and wrap.
+_Avoid_: Text area, editor surface
+
+**Code Editor**:
+The editable Text View preset with multiple cursors, brackets, folding, sticky scroll and a minimap.
+_Avoid_: Code box, source editor
+
+**Syntax Highlighter**:
+The Strategy (`ISyntaxHighlighter`) that turns a Snapshot into token spans mapped to syntax color Tokens.
+_Avoid_: Lexer, colorizer
+
+**Find and Replace Bar**:
+The shared bar that finds and replaces text in the Code Editor, the Markdown View and the Rich Text Box.
+_Avoid_: Search box, find dialog
+
+**Diff Viewer**:
+A Component that compares two texts side by side or inline, down to changed characters.
+_Avoid_: Compare view, diff tool
+
+**Log Viewer**:
+A Component that follows an append-only stream of log lines with levels, filters and follow-tail.
+_Avoid_: Console, log window
+
+**Hex Viewer**:
+A Component that shows bytes as offset, hex and text columns with a data inspector.
+_Avoid_: Binary viewer, hex editor
+
+**JSON Viewer**:
+A Component that shows JSON as a searchable tree with a raw mode.
+_Avoid_: JSON tree, JSON inspector
+
+**Language Service**:
+The Strategy (`ILanguageService`) that provides completion, hover, diagnostics and Code Actions for a language.
+_Avoid_: Language server (that is one implementation), intellisense
+
 ### Color
 
 **Color**:

@@ -8,6 +8,6 @@ Blocked by: 05, core-framework M4 (input), and the core text editing milestone (
 
 - [ ] Selection spans blocks by drag and by keyboard, with word and paragraph selection.
 - [ ] Copy places plain text and the Markdown source on the clipboard.
-- [ ] Find highlights matches across the Markdown View and moves between them.
+- [ ] Find highlights matches across the Markdown View and moves between them, through the shared Find and Replace Bar (`docs/specs/code-and-text-views/spec.md`).
 - [ ] Selection, copy and find are Commands.
 - [ ] Tests cover selection across block kinds, both copy formats and find.

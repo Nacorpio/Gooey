@@ -37,5 +37,5 @@ Ticketed when they become next: the math Extension and the Mermaid Extension (ea
 ## Open questions
 
 - Is Markdown editing (a Markdown-aware text editor with live preview) also wanted, or only rendering?
-- Which syntax highlighter: our own grammar-based one, or reuse TextMate grammars?
+- Which syntax highlighter: our own grammar-based one, TextMate grammars, or tree-sitter? Ticket 04 answers it for this spec and for the Code Editor, behind the shared `ISyntaxHighlighter` of `docs/specs/code-and-text-views/spec.md`.
 - Package: part of the core package, or `Gooey.Markdown` with math and Mermaid as further packages?
