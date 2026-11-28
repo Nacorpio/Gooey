@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Animations are data that the framework advances

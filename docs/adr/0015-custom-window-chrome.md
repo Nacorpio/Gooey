@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Custom Window Chrome keeps the operating system's window behaviors

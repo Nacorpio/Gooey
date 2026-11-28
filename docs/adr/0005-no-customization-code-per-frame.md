@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Customization never runs per frame, and frames allocate nothing

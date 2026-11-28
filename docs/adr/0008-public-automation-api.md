@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Public automation API built on Behavior semantics

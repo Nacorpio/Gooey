@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Custom Themes are data that can be loaded at runtime

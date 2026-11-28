@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # How Extensions are loaded
@@ -14,4 +14,4 @@ NativeAOT (ADR-0001) cannot load managed assemblies at runtime, so every C# Exte
 
 ## Decision
 
-TODO(human)
+Compile-time only for code: Extensions are NuGet packages registered through source generators. What users want to add after an app ships is mostly appearance and generated UI, and those already load at runtime as data: Themes (ADR-0014) and UI Documents (ADR-0013). A WASM sandbox for runtime code is deferred, not rejected; revisit it when a real use case appears, such as user-written bots running inside a chat app.

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Behaviors are separate from Visuals

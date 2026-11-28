@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Observability on standard .NET primitives, free when unused

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Frame loop: On Demand by default, Continuous on request

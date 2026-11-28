@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Commands are agent tools

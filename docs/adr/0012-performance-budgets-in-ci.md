@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Performance is measured against budgets in CI

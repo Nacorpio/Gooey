@@ -1,0 +1,11 @@
+---
+status: accepted
+---
+
+# Packages are split by layer and platform, under a working name
+
+Gooey ships as separate packages, split by layer and platform: `Gooey` (the core: Elements, Signals, layout, styling and Commands), `Gooey.Platform.Windows`, `Gooey.Rendering.D3D12`, `Gooey.Generators` (source generators), `Gooey.Automation.Mcp` (the opt-in MCP server of ADR-0010), `Gooey.Testing` (headless windows for tests and the Scenarios of ADR-0012), and later `Gooey.UnitsNet`. The core has no platform or GPU code, which keeps the platform interface of ADR-0016 honest, and an app on one operating system ships only that platform's code. The split stays coarse: no package exists for only one or two types. One assembly with everything was rejected because it would force every app to carry every platform's code.
+
+## Working name
+
+"Gooey" is a working name. It is free on NuGet (checked on 2026-11-28: no package `Gooey` and none starting with `Gooey.`), but it may change before the first public package. To keep a rename cheap, the name lives in one place: a single root namespace, and one `Directory.Build.props` property from which package IDs are built. The `Gooey.` ID prefix should be reserved on NuGet before the first public package: `.scratch/architecture-spikes/issues/03-reserve-nuget-prefix.md`.

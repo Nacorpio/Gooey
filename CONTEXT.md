@@ -22,6 +22,20 @@ _Avoid_: Handler, controller, logic
 How an Element looks for a given interaction state; it never responds to input.
 _Avoid_: Skin, template, renderer
 
+### State
+
+**Signal**:
+A piece of app state that Elements read; when it changes, only the Elements that read it update. A change made from any thread takes effect at the next frame.
+_Avoid_: Observable, property, state variable, binding
+
+**Signal Collection**:
+A list of values held in Signals that reports each insert, removal and move on its own, so long lists such as a Chat List update only the items that changed.
+_Avoid_: Observable collection, reactive list
+
+**Environment**:
+The values a subtree can read without passing them through every Component, such as the Theme, services and the Command registry.
+_Avoid_: Context, ambient values, scope, dependency injection
+
 ### Customization
 
 **Part**:
@@ -35,6 +49,10 @@ _Avoid_: Content presenter, placeholder
 **Style**:
 The appearance settings for one Part in one interaction state.
 _Avoid_: Look, appearance rule
+
+**Style Variant**:
+A named look of a Component that is chosen by name, such as a Button's primary, secondary or danger; the Component's author defines which Style Variants exist, and each Theme defines how they look.
+_Avoid_: Flavor, kind, appearance, class
 
 **Token**:
 A named theme value, such as an accent color, a spacing step, a corner radius or a font.
@@ -110,6 +128,10 @@ _Avoid_: Window style, frame mode, decoration mode
 A label on an Element that tells the operating system what that part of the window is, such as a Caption to drag by, a Close Button, a Resize Border, or Client content.
 _Avoid_: Hit-test region, drag region, non-client role
 
+**Overlay**:
+A layer drawn above a window's content, inside the same window, that holds popups such as menus, dropdowns and tooltips.
+_Avoid_: Adorner, popup layer, portal
+
 **Title Bar**:
 The strip at the top of a window that shows its title and caption buttons and by which it can be dragged.
 _Avoid_: Caption bar, header, top bar
@@ -137,7 +159,7 @@ _Avoid_: Bot, assistant, automation client
 ### Generated UI
 
 **UI Document**:
-A data description of a tree of Components, with their properties, Slots, Style variants and Command bindings, that an LLM can write and read.
+A data description of a tree of Components, with their properties, Slots, Style Variants and Command bindings, that an LLM can write and read.
 _Avoid_: View definition, markup, template, layout file
 
 **UI Patch**:
