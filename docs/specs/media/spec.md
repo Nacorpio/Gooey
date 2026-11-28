@@ -128,7 +128,7 @@ Tickets are written for the next stage only, as in the core and components specs
 - **Audio Player**: play and pause, a waveform with seeking, elapsed and total time, and speed (1×, 1.5×, 2×). The waveform uses peaks from the app when given, otherwise peaks computed off the UI thread and cached per Media Source.
 - **Video Player**: a Video with play and pause, a seek bar, volume and mute, speed, captions and fullscreen, built from components Wave 1 to 3 (Button, Slider, Tooltip, Menu). Controls hide during playback and appear on pointer movement or focus.
 - **Captions**: WebVTT, styled by Tokens, drawn over the video with a readable background, and exposed to screen readers.
-- **Fullscreen**: a public fullscreen API on the platform interface, added by this spec. The Video Player's `video.fullscreen` Command makes its window fullscreen and shows the player alone; Esc leaves.
+- **Fullscreen**: a public fullscreen API on the platform interface, delivered by Stage 2 of the window-chrome spec (`docs/specs/window-chrome/spec.md`), where Fullscreen is a window state any Chrome Mode can enter. The Video Player's `video.fullscreen` Command makes its window fullscreen and shows the player alone; Esc leaves.
 - Every control is a Command: play, pause, seek, volume, mute, speed, captions and fullscreen (ADR-0010). Components meet the components spec's done-checklist.
 - Reduced motion keeps clips on their Poster Frame until the user plays them.
 - The Automation Tree exposes each Video and player with its role, name, playback state and position (ADR-0008).

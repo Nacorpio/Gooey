@@ -25,7 +25,7 @@ Gooey apps should feel native on Windows by using the features of the Windows sh
 
 - **Mica, Acrylic and dark title bar** through `DwmSetWindowAttribute` on Windows 11, falling back gracefully on Windows 10 (ADR-0016).
 - **Follow the system**: light and dark mode, accent color, high contrast and text scaling feed the Theme Variant and Tokens (ADR-0014).
-- **Snap Layouts and Window Chrome** as already decided in ADR-0015.
+- **Snap Layouts and Window Chrome** as already decided in ADR-0015, specified in `docs/specs/window-chrome/spec.md`.
 - **Per-monitor DPI** (Per-Monitor V2) and correct handling of monitors with different refresh rates. The Chat List spike found that a 144 Hz plus 60 Hz setup disturbs frame pacing, so this needs its own Scenario.
 
 ### Input and text
@@ -85,4 +85,4 @@ These are ticketed when they become next, each with its blockers:
 - Power and session events, lowering Continuous-mode frame rates on battery (after core Animation).
 - Pen and touch through pointer messages, with pressure (after core input).
 
-Owned by other specs: Text Services Framework and IME belong to the core text editing milestone, the UI Automation provider to core milestone M7, and Snap Layouts and Window Chrome to ADR-0015.
+Owned by other specs: Text Services Framework and IME belong to the core text editing milestone, the UI Automation provider to core milestone M7, and Snap Layouts and Window Chrome to ADR-0015 and the window-chrome spec.

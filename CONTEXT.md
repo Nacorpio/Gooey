@@ -213,7 +213,7 @@ Everything around a window's content that belongs to the window itself: the Titl
 _Avoid_: Decorations, frame, non-client area
 
 **Chrome Mode**:
-Who draws a window's Window Chrome: the operating system (Native), the app around the operating system's caption buttons (Extended), or the app alone (Custom).
+Who draws a window's Window Chrome: the operating system (Native), the app around the operating system's caption buttons (Extended), the app alone (Custom), or nobody, because the window has no Title Bar or borders (Borderless).
 _Avoid_: Window style, frame mode, decoration mode
 
 **Chrome Role**:
