@@ -1,6 +1,6 @@
 # Measure the Chat List spike for ADR-0002 and ADR-0003
 
-Status: needs-triage
+Status: claimed
 Type: prototype
 
 ADR-0002 (own GPU renderer) and ADR-0003 (data-oriented Element storage) are the two largest bets in Gooey's design, and they stay `proposed` until a measurement supports them. This spike measures both on the Scenario that matters most: a long Chat List.
