@@ -1,0 +1,89 @@
+# 09 Extending Gooey
+
+Every module in Gooey has a seam where its behavior can be replaced or extended. The rule behind this: built-in Components and modules use only public APIs, so anything Gooey does, an app or an Extension can do differently (ADR-0004).
+
+## Where you can override what
+
+```mermaid
+mindmap
+  root((Gooey))
+    Appearance
+      Tokens and Themes
+      Styles per Part
+      Style Variants
+      Custom Visual
+    Content
+      Slots
+      Overlays for popups
+    Interaction
+      Behaviors, added or replaced
+      Interceptors
+      Key Bindings
+      Commands
+    Layout
+      Measure and arrange protocol
+      Virtualizing layouts
+    Platform
+      Platform interface per OS
+      GPU backend interface
+    Text
+      Font fallback chains
+      Shaping cache policy
+    Data
+      Custom animatable types
+      Custom schema types for UI Documents
+```
+
+## The patterns behind the seams
+
+Gooey uses a few well-known design patterns where they make code faster or clearer. Each one is chosen because it keeps the per-frame path free of allocations and virtual calls.
+
+| Pattern | Where | Why it fits |
+| --- | --- | --- |
+| Strategy | Behaviors, layouts, GPU backends, platform layer | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
+| Chain of responsibility | Interceptors, then Behaviors | Each link can handle an Input Event or pass it on, in a fixed and inspectable order |
+| Command | Commands and the Command registry | One intent, many triggers: keys, buttons, palette, Agents |
+| Observer | Signals | Only readers of a changed value update |
+| Flyweight | Style tables, glyph atlas, shaped text cache | Many Elements share one resolved Style row or one glyph |
+| Data-oriented structure of arrays | Element store, Animations | Hot loops walk contiguous memory with no pointer chasing |
+| Builder | Style builders, Theme builders | Readable configuration that runs once and produces flat data |
+| Registry with source generation | Components, Commands, Tokens | Discovery at compile time instead of reflection, which works under NativeAOT |
+| Object pool and ring buffer | GPU upload buffers, Frame Timeline, text run cache | Reuse instead of allocate |
+
+Patterns that would put a virtual call or an allocation on every Element in every frame, such as deep inheritance hierarchies or a visitor over objects, are avoided in hot paths.
+
+## Example: replacing a Behavior
+
+```csharp
+// Planned API: a Button that asks for confirmation before it invokes.
+public sealed class ConfirmBeforeInvoke(string question) : IBehavior<PressInput>
+{
+    public void Handle(in PressInput input, ref BehaviorContext context)
+    {
+        if (!context.Overlay.Confirm(question))
+            context.Handle();
+    }
+}
+
+Button.Create(new()
+{
+    Label = "Delete chat",
+    Variant = "danger",
+    Behaviors = [Behaviors.Press, new ConfirmBeforeInvoke("Delete this chat?")],
+});
+```
+
+## Example: a custom layout
+
+```csharp
+// Planned API: the same measure-and-arrange protocol that built-in layouts use.
+public sealed class MasonryLayout(int columns) : ILayout
+{
+    public Size Measure(LayoutChildren children, Constraints constraints) { /* ... */ }
+    public void Arrange(LayoutChildren children, Rect bounds) { /* ... */ }
+}
+```
+
+## Extensions
+
+An **Extension** is a NuGet package that adds Components, Behaviors, Commands, Styles or Themes. Under NativeAOT, code Extensions are compiled into the app and registered by source generators. Themes and UI Documents are data and can be added after the app ships (ADR-0006).

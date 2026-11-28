@@ -1,0 +1,62 @@
+# 05 State and Signals
+
+A **Signal** holds one piece of app state. Elements that read a Signal update when it changes, and nothing else does. There is no virtual DOM, no re-render of a Component and no tree diff (ADR-0017).
+
+## How a change reaches the screen
+
+```mermaid
+sequenceDiagram
+    participant Worker as Model stream (any thread)
+    participant Queue as Frame queue
+    participant Signal as Signal<string>
+    participant Text as Text Element
+    participant Frame as Next frame
+
+    Worker->>Queue: reply.Value = reply.Value + token
+    Note over Queue: writes from other threads wait<br/>for the next frame boundary
+    Queue->>Signal: apply at frame start
+    Signal->>Text: notify readers (one Element)
+    Text->>Text: reshape only the changed paragraph
+    Text->>Frame: invalidate its own bounds
+    Frame->>Frame: layout and draw that region only
+```
+
+Compare this with the React model, where a state change re-runs the Component's render function and diffs the old and new trees. That allocates a new tree on every update, which breaks the zero-allocation rule (ADR-0005).
+
+## Example: streaming an Agent response
+
+```csharp
+// Planned API.
+var reply = new Signal<string>("");
+
+// On the UI thread, once:
+var bubble = MessageBubble.Create(new(reply, Outgoing: false));
+
+// On any thread, many times per second:
+await foreach (var token in model.StreamAsync(prompt))
+    reply.Value += token;
+```
+
+One streamed token updates one text Element. The Chat List around it does not lay out again.
+
+## Signal Collections
+
+A Chat List of 100,000 messages is backed by a **Signal Collection**, which reports each insert, removal and move on its own:
+
+```mermaid
+flowchart LR
+    Add["messages.Add(m)"] --> Event["Inserted at index 100,000"]
+    Event --> List["Chat List<br/>updates its height prefix sum"]
+    List --> Visible{"Is the new item<br/>on screen?"}
+    Visible -- yes --> Realize["Lay out and draw one item"]
+    Visible -- no --> Nothing["Nothing else happens"]
+```
+
+## The Environment
+
+Values that many Components need, such as the Theme, services and the Command registry, are read from the **Environment** instead of being passed through every Component. A subtree can provide its own values, for example its own Theme.
+
+```csharp
+// Planned API.
+var connection = context.Environment.Get<Connection>();
+```

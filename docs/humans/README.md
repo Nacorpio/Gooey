@@ -1,0 +1,28 @@
+# Gooey for humans
+
+These guides explain how Gooey works, with diagrams and code examples. They are written for people who want to understand the framework before they read its code. The precise decisions and their reasons are in the ADRs in `docs/adr/`, and the vocabulary is in `CONTEXT.md`. When a guide and an ADR disagree, the ADR wins.
+
+> **Status.** Gooey's framework code does not exist yet. These guides describe the design that the ADRs decide. The code examples show the planned API and will change as it is built. Each guide says which parts are already measured or prototyped.
+
+Diagrams use [Mermaid](https://mermaid.js.org/), which GitHub, Visual Studio Code and most Markdown viewers render.
+
+## Reading order
+
+| Guide | What it explains |
+| --- | --- |
+| [01 Architecture overview](01-architecture-overview.md) | The layers and packages, and what happens in one frame |
+| [02 Elements and Components](02-elements-and-components.md) | The Element tree, Components, Behaviors and Visuals, and how Elements are stored |
+| [03 Rendering](03-rendering.md) | How a frame turns into GPU work: instanced quads, the glyph atlas, damage |
+| [04 Input](04-input.md) | How an Input Event travels through Interceptors and Behaviors to a Command |
+| [05 State and Signals](05-state-and-signals.md) | How app state reaches the screen without re-rendering trees |
+| [06 Styling and Themes](06-styling-and-themes.md) | Tokens, Styles, Parts, Style Variants and Themes |
+| [07 The frame loop](07-frame-loop.md) | On Demand and Continuous Render Modes, threads, and the zero-allocation rule |
+| [08 Automation and Agents](08-automation-and-agents.md) | The Automation Tree, Commands as agent tools, and UI Documents |
+| [09 Extending Gooey](09-extending-gooey.md) | Every place where you can replace or override Gooey's behavior |
+| [10 Developer tools](10-developer-tools.md) | The Inspector, its Property Grid, and the Element Reviewer |
+
+## Three ideas to keep in mind
+
+1. **Frames allocate nothing.** Every customization is resolved before a frame starts, so a steady frame allocates 0 bytes and the garbage collector stays idle (ADR-0005).
+2. **Look and behavior are separate.** A Behavior handles input and never draws; a Visual draws and never handles input. You can replace either one without touching the other (ADR-0004).
+3. **Everything a user can do, an Agent can do.** Commands, the Automation Tree and UI Documents make the app operable by programs through the same paths as by people (ADR-0008, ADR-0010, ADR-0013).

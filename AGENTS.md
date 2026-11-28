@@ -53,6 +53,18 @@ Follow the XML documentation style of Silo.
 - Test methods are sentences with underscores that state the behavior, for example `Pressing_enter_without_shift_invokes_the_send_command`.
 - Arrange, act and assert are separated by blank lines.
 
+## Design principles
+
+- **Performance exists to show more information at once.** Headroom in the frame budget is spent on density: more Elements on screen, more live data, larger lists and trees, without dropping frames. Scenarios and budgets should therefore test dense screens, not only typical ones.
+- **Beat the competitors on every measurable aspect.** Frame time, allocations, startup, memory and input latency are compared with Avalonia, WPF, MAUI and Electron (ADR-0012). A design that is slower than theirs on any of these needs a written reason.
+- **Quality is not traded for speed.** Built-in Components must look clean and polished, feel responsive and be richly interactive: crisp text, smooth Animations, immediate feedback on input, complete states (hover, pressed, focus, disabled), and the interactions users expect (keyboard navigation, drag, selection, context menus, touch and pen where they apply). Performance work that degrades how a Component looks or feels is not a win.
+- **Every module can be overridden.** Give each module a public seam (a Strategy interface, a registry, a Behavior, an Interceptor, a Token) so apps and Extensions can replace its behavior. Built-in code uses only public APIs (ADR-0004).
+- **Use design patterns where they improve performance or readability**, not for their own sake. `docs/humans/09-extending-gooey.md` lists the patterns Gooey uses and where. Keep virtual calls and allocations out of per-frame loops.
+
+## Documentation for humans
+
+`docs/humans/` explains Gooey's concepts to people, with Mermaid diagrams in Markdown and code examples of the API. Do not use HTML documents there unless a concept cannot be shown any other way. When a change alters a system that a guide describes (for example the input or rendering flow), update the guide in the same change.
+
 ## Agent skills
 
 ### Issue tracker
