@@ -43,6 +43,16 @@ composer.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) 
 });
 ```
 
+The Command declaration and the registry exist today. The source generator gives each Command record a registry entry (its name and Command Risk) and a factory that builds the record from named arguments, so a handler is bound without reflection and works under NativeAOT. The build fails when a Command has no Command Risk or when two Commands share a name.
+
+```csharp
+var registry = new CommandRegistry();
+registry.Register<SendMessage>(command => composer.Send(command.Text));
+
+// How a Key Binding, the command palette or an Agent reaches the same handler.
+registry.Invoke("message.send", new(new Dictionary<string, object?> { ["Text"] = "Hello" }));
+```
+
 ## Allocation rules
 
 Input Events are structs, routes are built into a reused buffer, and Behaviors run only when an event arrives. Moving the mouse over a long Chat List allocates nothing (ADR-0005). Input Events use a `[Union]` struct rather than the C# 15 `union` keyword with struct cases, because the keyword boxes each value (see `docs/research/csharp-15.md`).
