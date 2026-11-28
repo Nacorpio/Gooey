@@ -246,5 +246,19 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 ## Further Notes
 
 - Waves 2 and 3 are ticketed when they become next; Wave 1 is ticketed first.
+- Larger Components are grouped into category specs, agreed with the author on 2026-11-28, in this order:
+  1. Identity and reactions: Avatar, Avatar Group, Presence, Persona Card, Emoji Picker, Reaction Chips (`docs/specs/identity-and-reactions/spec.md`).
+  2. Data views: Data Grid, Table, Tree Grid.
+  3. Forms and flows: Form, Field, Form layout, Inline Validation, Wizard, Stepper. The Element Reviewer's wizard builds on the Wizard.
+  4. Commands and menus: Context Menu, Command Palette, Menu, Menu Bar, Toolbar, Command Bar, Shortcut Overlay. Wave 3 keeps these Components for timing; their behavior is specified there.
+  5. App shell and navigation: Status Bar, Navigation View, Breadcrumb, Pager, Tab Strip.
+  6. Advanced inputs: Search Box, Autocomplete, Tag Box, Masked Box, Rating, File Drop Zone.
+  7. Alerts and feedback: Message Box, Info Bar, Skeleton, Empty State, Notification Center.
+  8. Date and time: Calendar, Date Picker, Time Picker, Date Range Picker.
+  9. Color: Color Picker, Swatches, Eyedropper.
+  10. Charts: Sparkline, Line, Bar, Area, Heatmap.
+  11. Code and text views: Code Editor, Diff Viewer, Log Viewer.
+  12. Rich text editing: Rich Text Box.
+  13. Viewers and canvas: Image Viewer, Infinite Canvas, Diagram surface.
 - When Wave 1 tickets are written, the "not yet written" blocker lines in density 05, developer-tools 01 and 03, markdown 08 and system-one 07 are rewritten to name the wave or ticket that gates them.
 - `docs/humans/06-styling-and-themes.md` is updated for the `StyleVariant` struct, and a guide section on built-in Components and public Behaviors is added in the same change as the first Wave 1 code.

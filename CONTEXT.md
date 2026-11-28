@@ -206,6 +206,36 @@ _Avoid_: Message renderer, item template, cell
 The visible message, and its offset in the viewport, that a Chat List keeps in place when content above or around it changes.
 _Avoid_: Scroll lock, scroll position, pin
 
+### Identity
+
+**Avatar**:
+A Component that shows a person as their picture, or their initials on a stable color, or an icon.
+_Avoid_: Profile picture, user image, portrait
+
+**Avatar Group**:
+Several Avatars shown overlapping, with a chip counting the people not shown.
+_Avoid_: Avatar stack, facepile
+
+**Presence**:
+Whether a person is available, such as online, away or busy, shown on their Avatar with both a color and a shape; apps, Extensions and Themes can register their own statuses.
+_Avoid_: Status dot, online indicator, availability
+
+**Persona Card**:
+A card with a person's details and actions, shown when the user hovers or opens their Avatar.
+_Avoid_: Profile card, hover card, contact card
+
+**Emoji Picker**:
+A Component for searching and choosing an emoji, including the app's Custom Emoji.
+_Avoid_: Emoji panel, emoji keyboard
+
+**Reaction Chip**:
+An emoji with a count under a message, which the user toggles to add or remove their reaction.
+_Avoid_: Reaction button, reaction pill
+
+**Custom Emoji**:
+An emoji supplied by the app, usually an image from a chat service, shown next to Unicode emoji.
+_Avoid_: Sticker, server emoji, emote
+
 ### Windows
 
 **Window Chrome**:

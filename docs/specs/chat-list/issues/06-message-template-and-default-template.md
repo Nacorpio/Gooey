@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 05, components Wave 1, and markdown 05 (Markdown View)
+Blocked by: 05, components Wave 1, markdown 05 (Markdown View), and identity-and-reactions 01 (Avatar)
 
 **What to build:** each kind of message gets its own Visual through a Message Template, and Gooey ships a dense, polished default template.
 

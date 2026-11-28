@@ -131,7 +131,7 @@ Tickets are written for Stage 1 only.
 ### Actions
 
 - A toolbar on hover or focus and a context menu offer the same actions, each a Command: `chat.reply`, `chat.react`, `chat.copy`, `chat.edit`, `chat.delete`. Apps add their own.
-- Reactions are a row of chips. The reaction picker is a Slot the app fills until an emoji picker spec exists.
+- Reactions are a row of Reaction Chips, and the reaction picker is a Slot filled by the Emoji Picker by default (`docs/specs/identity-and-reactions/spec.md`).
 
 ### Keyboard and focus
 
@@ -172,7 +172,7 @@ Tickets are written for Stage 1 only.
 - A full chat-app shell (sidebar, channel list, headers): apps assemble it.
 - Rich-text editing in the composer, mentions autocomplete and slash commands in the composer.
 - Threads as a separate view.
-- An emoji picker: its own spec; the reaction picker is a Slot until then.
+- The Emoji Picker, Reaction Chips and Avatars: the identity-and-reactions spec.
 - Networking, end-to-end encryption and message storage: the app's, behind the Message Source.
 - Voice and video calls.
 
