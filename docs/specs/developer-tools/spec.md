@@ -65,7 +65,7 @@ Suggested and triaged on 2026-11-28. The author accepted every item below except
 
 22. A clear trigger: a `dotnet gooey review <Component>` tool, and a CI check that fails a built-in Component without an approved review for its current version.
 23. Reviews stored as Markdown plus images next to the Component, readable in pull requests.
-24. Negative answers turned into issue files in `.scratch/` with the screenshot and Property Grid values attached.
+24. Negative answers turned into issue files in `docs/specs/` with the screenshot and Property Grid values attached.
 25. Export a Property Grid configuration as a C# snippet or a UI Document.
 26. Theme hot reload inside the reviewer.
 27. Agent-assisted pre-review from Automation Snapshots and screenshots, flagging likely problems before a human starts.

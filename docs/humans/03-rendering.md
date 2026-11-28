@@ -30,7 +30,7 @@ Each quad is a 48-byte instance: position, size, texture coordinates, color, kin
 
 ## What the Chat List spike measured
 
-The spike built the same 100,000-message Chat List twice: (A) Gooey's design with this renderer, and (B) one object per Element drawn by SkiaSharp on Direct3D 12 on the same swap chain. Full results are in `.scratch/architecture-spikes/issues/01-chat-list-spike.md`.
+The spike built the same 100,000-message Chat List twice: (A) Gooey's design with this renderer, and (B) one object per Element drawn by SkiaSharp on Direct3D 12 on the same swap chain. Full results are in `docs/specs/architecture-spikes/issues/01-chat-list-spike.md`.
 
 | Dense screen, 4 columns, about 9,400 quads | A: Gooey design | B: objects + Skia |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The spike built the same 100,000-message Chat List twice: (A) Gooey's design wit
 | Bytes allocated per frame | 0 | 70 to 1,223 on average, up to 36 KB |
 | Garbage collections in 30 s | 0 | up to 6 gen0 and 2 gen1 |
 
-The storage design (ADR-0003) was accepted. A second measurement with frames paced to a 144 Hz display and equal text quality (`.scratch/architecture-spikes/issues/04-paced-frame-renderer-measurement.md`) accepted the renderer (ADR-0002):
+The storage design (ADR-0003) was accepted. A second measurement with frames paced to a 144 Hz display and equal text quality (`docs/specs/architecture-spikes/issues/04-paced-frame-renderer-measurement.md`) accepted the renderer (ADR-0002):
 
 | Dense screen, paced at 144 Hz | A: Gooey design | B: objects + Skia |
 | --- | --- | --- |

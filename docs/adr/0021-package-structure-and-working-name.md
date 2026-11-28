@@ -8,4 +8,4 @@ Gooey ships as separate packages, split by layer and platform: `Gooey` (the core
 
 ## Working name
 
-"Gooey" is a working name. It is free on NuGet (checked on 2026-11-28: no package `Gooey` and none starting with `Gooey.`), but it may change before the first public package. To keep a rename cheap, the name lives in one place: a single root namespace, and one `Directory.Build.props` property from which package IDs are built. The `Gooey.` ID prefix should be reserved on NuGet before the first public package: `.scratch/architecture-spikes/issues/03-reserve-nuget-prefix.md`.
+"Gooey" is a working name. It is free on NuGet (checked on 2026-11-28: no package `Gooey` and none starting with `Gooey.`), but it may change before the first public package. To keep a rename cheap, the name lives in one place: a single root namespace, and one `Directory.Build.props` property from which package IDs are built. The `Gooey.` ID prefix should be reserved on NuGet before the first public package: `docs/specs/architecture-spikes/issues/03-reserve-nuget-prefix.md`.

@@ -1,6 +1,6 @@
 # System One integration: fast, typed model decisions inside Gooey
 
-Requested by the author on 2026-11-28: "I would also like to add an API for integrating with System One models according to the documentation at https://docs.typesafe.ai/introduction." System One is the first provider of the AI provider layer in `.scratch/ai-providers/spec.md`.
+Requested by the author on 2026-11-28: "I would also like to add an API for integrating with System One models according to the documentation at https://docs.typesafe.ai/introduction." System One is the first provider of the AI provider layer in `docs/specs/ai-providers/spec.md`.
 
 ## What the API is (from the TypeSafe documentation, read 2026-11-28)
 
@@ -46,9 +46,9 @@ if (triage.Topic.Confidence > 0.9)
 ## Where it fits Gooey
 
 1. **Natural-language Command routing.** The command palette (and the Console of the Terminal Surface) sends what the user typed as the state and a choice question whose options are the registered Commands with their XML descriptions (ADR-0010; up to 255 per question, so large registries are narrowed first). A high-confidence answer runs the Command, a medium one is offered as a suggestion, and Command Risk still asks before anything destructive.
-2. **Agent safety gates.** Before an Agent invokes a Command, a noul question ("Is this action what the user asked for?") gives a calibrated probability; low values move the step to "waiting for confirmation" in the Agent Badge (`.scratch/agent-badge/spec.md`).
+2. **Agent safety gates.** Before an Agent invokes a Command, a noul question ("Is this action what the user asked for?") gives a calibrated probability; low values move the step to "waiting for confirmation" in the Agent Badge (`docs/specs/agent-badge/spec.md`).
 3. **Smart Chat Lists.** Classify, score urgency and flag messages as they arrive, feeding sorting, filtering and notification decisions (Desktop Integration badges and toasts).
-4. **Visual checks in the Element Reviewer.** The Agent pre-review (feature 27 in `.scratch/developer-tools/spec.md`) can ask noul and score questions about screenshots ("Is any text clipped?"), and box questions can locate a Part in a screenshot.
+4. **Visual checks in the Element Reviewer.** The Agent pre-review (feature 27 in `docs/specs/developer-tools/spec.md`) can ask noul and score questions about screenshots ("Is any text clipped?"), and box questions can locate a Part in a screenshot.
 5. **Gadget and UI Document safety.** A choice question can classify user-installed Gadgets and generated UI Documents before they are shown.
 
 ## Rules
@@ -56,7 +56,7 @@ if (triage.Topic.Confidence > 0.9)
 - **Keys never ship in apps.** A distributed app calls System One through the app's own backend; a direct key (from Windows Credential Manager, or `TYPESAFE_API_KEY` in development) is for tools and development only.
 - **Privacy first.** Sending message text or screenshots to an external service is opt-in per app and visible to the user, and the observability rules of ADR-0011 (no message text in telemetry) apply to requests and logs.
 - **Graceful without a network.** Every feature built on System One has a fallback (no suggestion, a manual choice), so an offline app still works.
-- **Replaceable.** The client implements the provider interfaces of `.scratch/ai-providers/spec.md`, so tests use a fake and an app can route to another decision service.
+- **Replaceable.** The client implements the provider interfaces of `docs/specs/ai-providers/spec.md`, so tests use a fake and an app can route to another decision service.
 
 ## Open questions
 

@@ -4,7 +4,7 @@ Status: needs-triage
 Type: task
 Blocked by: the core framework and the first built-in Components (not yet tracked as issues)
 
-A public Component that lists the properties of an object or an Element, grouped by category, with an editor per property type (text, number, Boolean, enum, color, Token reference, Style Variant). Editors are looked up in a registry, so Extensions can add editors for their own types, for example the UnitsNet quantities of `.scratch/unitsnet-extension/`.
+A public Component that lists the properties of an object or an Element, grouped by category, with an editor per property type (text, number, Boolean, enum, color, Token reference, Style Variant). Editors are looked up in a registry, so Extensions can add editors for their own types, for example the UnitsNet quantities of `docs/specs/unitsnet-extension/`.
 
 ## Done when
 

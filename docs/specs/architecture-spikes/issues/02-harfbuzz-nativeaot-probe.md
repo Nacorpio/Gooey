@@ -3,7 +3,7 @@
 Status: resolved
 Type: research
 
-ADR-0020 makes HarfBuzz, through HarfBuzzSharp, Gooey's text shaper on every platform. HarfBuzzSharp loads a native library, so it must be confirmed to work in a NativeAOT app before Gooey depends on it, in the same way as the UnitsNet probe (`.scratch/unitsnet-extension/issues/01-unitsnet-nativeaot-probe.md`).
+ADR-0020 makes HarfBuzz, through HarfBuzzSharp, Gooey's text shaper on every platform. HarfBuzzSharp loads a native library, so it must be confirmed to work in a NativeAOT app before Gooey depends on it, in the same way as the UnitsNet probe (`docs/specs/unitsnet-extension/issues/01-unitsnet-nativeaot-probe.md`).
 
 ## Task
 

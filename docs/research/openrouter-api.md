@@ -1,6 +1,6 @@
 # OpenRouter API: research notes for a Gooey provider
 
-Researched on 2026-11-28 from OpenRouter's official documentation, as the second provider of the AI provider layer (`.scratch/ai-providers/spec.md`). The documentation changes often; check `https://openrouter.ai/openapi.json` before writing code against any detail below.
+Researched on 2026-11-28 from OpenRouter's official documentation, as the second provider of the AI provider layer (`docs/specs/ai-providers/spec.md`). The documentation changes often; check `https://openrouter.ai/openapi.json` before writing code against any detail below.
 
 ## Sources
 

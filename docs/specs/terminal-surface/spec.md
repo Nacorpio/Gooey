@@ -8,7 +8,7 @@ A separate package, working name `Gooey.Terminal` (ADR-0021 package split), that
 
 ## Why it fits Gooey well
 
-A terminal is a grid of cells, which is the best case for Gooey's renderer and storage design: each cell is a struct in an array (ADR-0003) and draws as one glyph quad from the glyph atlas (ADR-0002). The Chat List spike measured this kind of renderer at 0 bytes per frame with clearly less work per frame than SkiaSharp (`.scratch/architecture-spikes/issues/01-chat-list-spike.md`). It also serves the density principle in `AGENTS.md`: a terminal is the densest text UI there is.
+A terminal is a grid of cells, which is the best case for Gooey's renderer and storage design: each cell is a struct in an array (ADR-0003) and draws as one glyph quad from the glyph atlas (ADR-0002). The Chat List spike measured this kind of renderer at 0 bytes per frame with clearly less work per frame than SkiaSharp (`docs/specs/architecture-spikes/issues/01-chat-list-spike.md`). It also serves the density principle in `AGENTS.md`: a terminal is the densest text UI there is.
 
 ## Features
 

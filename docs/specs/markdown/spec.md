@@ -11,7 +11,7 @@ A **Markdown View** Component that renders Markdown as native Gooey Elements (no
 - **CommonMark** in full, plus the **GitHub Flavored Markdown** extensions LLMs actually produce: tables, task lists, strikethrough, autolinks, and footnotes.
 - **Code blocks with syntax highlighting**, a copy button and a language label; highlighting runs off the UI thread and is cached per block.
 - **Math** (`$...$` and `$$...$$`, LaTeX subset) and **Mermaid diagrams** as optional Extensions, because both are common in LLM answers and both are large.
-- **Images** through the Animated Image Component and SVG through `Gooey.Vector` (`.scratch/animated-images/spec.md`), so GIFs and SVG in Markdown work the same as elsewhere.
+- **Images** through the Animated Image Component and SVG through `Gooey.Vector` (`docs/specs/animated-images/spec.md`), so GIFs and SVG in Markdown work the same as elsewhere.
 - **Links** are Commands (`link.open`, ADR-0010) with the app deciding what opening means; raw HTML in Markdown is not rendered by default, for safety, and can be shown as text.
 - Selection and copy across blocks, find in page, and the Automation Tree exposes headings, lists, tables and links with their roles (ADR-0008).
 

@@ -1,6 +1,6 @@
 # AI providers: one base interface, many model services
 
-Requested by the author on 2026-11-28: "Add a base interface for AI providers, and then start researching the shape for OpenRouter." First providers: System One (`.scratch/system-one/spec.md`) and OpenRouter (`docs/research/openrouter-api.md`).
+Requested by the author on 2026-11-28: "Add a base interface for AI providers, and then start researching the shape for OpenRouter." First providers: System One (`docs/specs/system-one/spec.md`) and OpenRouter (`docs/research/openrouter-api.md`).
 
 ## Why a provider layer
 
@@ -69,9 +69,9 @@ A provider implements every capability interface it supports; callers ask the re
 
 ## How it connects to Gooey
 
-- **Commands are tools.** The Command registry (ADR-0010) turns registered Commands into `ChatRequest` tools directly, with their generated JSON schemas, and tool calls run through Command Risk and the Agent Badge confirmation (`.scratch/agent-badge/spec.md`).
+- **Commands are tools.** The Command registry (ADR-0010) turns registered Commands into `ChatRequest` tools directly, with their generated JSON schemas, and tool calls run through Command Risk and the Agent Badge confirmation (`docs/specs/agent-badge/spec.md`).
 - **UI Documents are structured output.** The UI Document schema (ADR-0013) is passed as the response format, so a model can only return a valid UI Document.
-- **Streams feed Signals.** A `StreamAsync` loop writes text deltas into a Signal from any thread (ADR-0017), and the Markdown View renders it incrementally (`.scratch/markdown/spec.md`).
+- **Streams feed Signals.** A `StreamAsync` loop writes text deltas into a Signal from any thread (ADR-0017), and the Markdown View renders it incrementally (`docs/specs/markdown/spec.md`).
 - **Cost and progress are visible.** Usage and cost flow into the Agent Badge and the Frame Timeline's diagnostics, never into telemetry with message text (ADR-0011).
 
 ## Middleware (decorators around any provider)

@@ -38,7 +38,7 @@ var snapshot = automation.Snapshot(chatList, maxTokens: 2000);
 
 ## The Agent Badge: the user always sees what an Agent is doing
 
-While an Agent controls the UI, an expandable **Agent Badge** sits in the top-right corner of the window, below the Title Bar. Collapsed, it shows the Agent's mission and its progress. Expanded, it lists every planned step and its state, and it is where the user confirms risky steps. The spec is in `.scratch/agent-badge/spec.md`.
+While an Agent controls the UI, an expandable **Agent Badge** sits in the top-right corner of the window, below the Title Bar. Collapsed, it shows the Agent's mission and its progress. Expanded, it lists every planned step and its state, and it is where the user confirms risky steps. The spec is in `docs/specs/agent-badge/spec.md`.
 
 ```text
                                         ┌──────────────────────────────────────┐

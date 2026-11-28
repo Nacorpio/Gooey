@@ -69,7 +69,7 @@ Follow the XML documentation style of Silo.
 
 ### Issue tracker
 
-Issues live as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues and specs live as markdown files under `docs/specs/<feature>/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
