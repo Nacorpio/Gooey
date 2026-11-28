@@ -6,7 +6,7 @@ namespace Gooey;
 /// <remarks>
 /// <para>A write that changes the value notifies every subscriber with the new value. A write of a value equal to the current one, by <see cref="EqualityComparer{T}.Default"/>, notifies no one.</para>
 /// <para>A Signal holds each subscribed target weakly, so subscribing does not keep the target alive. Once the target is collected, its subscription ends on its own. Pass a <see langword="static"/> lambda as the callback, and reach the target through its first parameter, so the callback does not capture the target and keep it alive.</para>
-/// <para>Reading and writing allocate nothing once subscribed. Reads and writes happen on the UI thread.</para>
+/// <para>Reading and writing allocate nothing once subscribed. Reads happen on the UI thread. A write from another thread is queued in the <see cref="FrameQueue"/> of the thread that created the Signal, and takes effect when that queue is drained at the next frame boundary.</para>
 /// </remarks>
 /// <example>
 /// <code language="csharp">
@@ -16,7 +16,7 @@ namespace Gooey;
 /// unread.Value = 3;
 /// </code>
 /// </example>
-public sealed class Signal<T>(T value)
+public sealed class Signal<T>(T value) : IQueuedWrite
 {
     /// <summary>The current value.</summary>
     private T _value = value;
@@ -30,6 +30,12 @@ public sealed class Signal<T>(T value)
         get => _value;
         set
         {
+            if (_frameQueue is { IsOnUiThread: false })
+            {
+                Queue(_frameQueue, value);
+                return;
+            }
+
             if (EqualityComparer<T>.Default.Equals(_value, value))
                 return;
 
@@ -41,6 +47,45 @@ public sealed class Signal<T>(T value)
                 if (!subscriber.Notify(value))
                     Remove(subscriber);
             }
+        }
+    }
+
+    /// <summary>The Frame Queue that holds writes from other threads, or <see langword="null"/> to write directly on every thread.</summary>
+    private readonly FrameQueue? _frameQueue = FrameQueue.Current;
+
+    /// <summary>The value of the last write from another thread, applied at the next drain.</summary>
+    private T _queuedValue = default!;
+
+    /// <summary>Whether a write from another thread waits in the Frame Queue.</summary>
+    private bool _isQueued;
+
+    /// <inheritdoc/>
+    void IQueuedWrite.Apply()
+    {
+        T queued;
+        lock (_frameQueue!.Gate)
+        {
+            queued = _queuedValue;
+            _queuedValue = default!;
+            _isQueued = false;
+        }
+
+        Value = queued;
+    }
+
+    /// <summary>Queues a write from another thread, replacing any value queued since the last drain.</summary>
+    /// <param name="queue">The Frame Queue of the UI thread.</param>
+    /// <param name="value">The new value.</param>
+    private void Queue(FrameQueue queue, T value)
+    {
+        lock (queue.Gate)
+        {
+            _queuedValue = value;
+            if (_isQueued)
+                return;
+
+            _isQueued = true;
+            queue.Add(this);
         }
     }
 
