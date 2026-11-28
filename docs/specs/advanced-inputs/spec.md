@@ -201,3 +201,4 @@ Tickets are written for Stage 1 only.
 - Stage 1 is ticketed under `issues/`; Stages 2 to 4 are ticketed when they become next.
 - Reaction Chips (identity-and-reactions Stage 2) adopt the shared Chip from ticket 04.
 - The settings store is `ISettingsStore` from the settings-and-preferences spec (`docs/specs/settings-and-preferences/spec.md`), with its scopes, policy locks and migration.
+- The suggestion list's highlighted matches use Highlighted Text and `ITextMatcher` (`docs/specs/text-display-helpers/spec.md`).

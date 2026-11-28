@@ -210,7 +210,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 
 - The commands-and-menus spec (`docs/specs/commands-and-menus/spec.md`, Stage 2) keeps the decisions below and adds palette modes, Command arguments and inline Command Risk; it also owns the behavior of Menu, Context Menu and Menu Bar.
 - Opened by a `palette.open` Command, bound to Ctrl+Shift+P by default.
-- Candidates and their ranks come from a public `ICommandPaletteProvider` Strategy. The built-in provider does fuzzy matching over each Command's name and XML summary and lists recent Commands first. System-one 07 adds a provider that wraps the built-in one.
+- Candidates and their ranks come from a public `ICommandPaletteProvider` Strategy. The built-in provider does fuzzy matching over each Command's name and XML summary and lists recent Commands first. It moves onto the shared `ITextMatcher` of `docs/specs/text-display-helpers/spec.md` in that spec's Stage 2. System-one 07 adds a provider that wraps the built-in one.
 - Each row shows the Command's Key Binding. Command Risk asks before a risky Command runs.
 
 ### Strings
@@ -267,7 +267,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
   16. Files and documents: File Browser, Path Bar, Transfer List.
   17. Agents (renamed from AI and Agent UI): Tool Call Card, Approval Prompt, Proposed Changes Card, Run Tree, Run Timeline, Run Controls, Approval Inbox, and later Agent Roster, Task Board, Usage Meters, Tool Permission Matrix, Agent Editor, Message Flow, Artifacts Panel, Run Replay and Compare, Checkpoint Tree, Workflow Graph. The Approval Prompt shares its rule with the Message Box's Command Risk confirmations: only the user answers (`docs/specs/agents/spec.md`).
   18. Collections and boards: Item Grid, Sortable List, Kanban Board, and the in-app drag-and-drop model (Drag Session, Drop Target, Reorderable, Move Handler) that they share (`docs/specs/collections-and-boards/spec.md`).
-  19. Text display helpers: Highlighted Text, Truncated Text.
+  19. Text display helpers: Highlighted Text, Truncated Text, Expandable Text, the Text Matcher, and the core Truncation Strategy with `text-overflow` and `line-clamp` (`docs/specs/text-display-helpers/spec.md`).
   20. Onboarding and help: Guided Tour, Teaching Tip, Key Glyph.
   21. Collaboration: Comment Thread, Live Cursors.
   22. Planning and scheduling: Scheduler, Gantt Chart.

@@ -200,3 +200,4 @@ Tickets are written for Stage 1 only.
 - ADR-0026 (PDFium) is written with Stage 5.
 - The agents spec's Workflow Graph builds on the Node Graph Editor, and its Message Flow can use the Diagram Surface.
 - Rich text Steps (`docs/specs/rich-text-editing/spec.md`) are grouped into Undo Stack Transactions; an Agent's Steps form one entry labeled with the Agent's name.
+- PDF Viewer search hits draw with Highlighted Text from precomputed ranges (`docs/specs/text-display-helpers/spec.md`).

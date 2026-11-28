@@ -172,3 +172,4 @@ Tickets are written for Stage 1 only.
 
 - Stage 1 is ticketed under `issues/`; Stages 2 and 3 are ticketed when they become next.
 - Components Wave 3 still lists Menu, Context Menu, Menu Bar and Command Palette for timing; this spec owns their behavior.
+- Matched characters in the Command Palette draw with Highlighted Text and match through `ITextMatcher`, with Keep Match Visible (`docs/specs/text-display-helpers/spec.md`).

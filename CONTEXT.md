@@ -792,6 +792,28 @@ _Avoid_: Word processor, page editor
 A Toolbar of rich text formatting Commands whose states follow the selection.
 _Avoid_: Format bar, ribbon
 
+### Text display
+
+**Truncation Strategy**:
+The Strategy (`ITruncationStrategy`) that decides where text that does not fit is cut and where the ellipsis goes, such as at the end, the middle or before the file name of a path.
+_Avoid_: Ellipsis mode, trimming
+
+**Text Matcher**:
+The Strategy (`ITextMatcher`) that matches a query against text and returns a score and the matched ranges.
+_Avoid_: Fuzzy finder, search algorithm, filter
+
+**Highlighted Text**:
+A Component that draws text with its matched ranges marked through a `Match` Part.
+_Avoid_: Match text, search highlight
+
+**Truncated Text**:
+A Component that shows text with a Truncation Strategy and reveals the full text in a Tooltip when it is cut.
+_Avoid_: Ellipsis label, trimmed text
+
+**Expandable Text**:
+A Component that clamps text to a number of lines and lets the user show the rest.
+_Avoid_: Read more, collapsible text
+
 ### Color
 
 **Color**:
