@@ -32,9 +32,6 @@ A Command is a named intent, such as `message.send`, independent of the input th
 [Command("message.send", Risk = CommandRisk.Destructive)]
 public sealed partial record SendMessage(string? Text = null);
 
-// A Key Binding, which users can change.
-keyBindings.Bind("Enter", Commands.Message.Send);
-
 // An Interceptor that blocks sending while offline.
 composer.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) =>
 {
@@ -42,6 +39,58 @@ composer.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) 
         context.Handle();
 });
 ```
+
+The Command declaration and the registry exist today. The source generator gives each Command record a registry entry (its name and Command Risk) and a factory that builds the record from named arguments, so a handler is bound without reflection and works under NativeAOT. The build fails when a Command has no Command Risk or when two Commands share a name.
+
+```csharp
+var registry = new CommandRegistry();
+registry.Register<SendMessage>(command => composer.Send(command.Text));
+
+// How a Key Binding, the command palette or an Agent reaches the same handler.
+registry.Invoke("message.send", new(new Dictionary<string, object?> { ["Text"] = "Hello" }));
+```
+
+Each registry entry also carries what an Agent needs to call the Command as a tool: a description, taken from the record's XML summary, and a JSON schema of its parameters, with their types, defaults and the documentation of each `<param>`. Both are generated at build time, so reading them costs nothing at run time. The build also fails when a Command has no XML summary, because that summary is the tool description an Agent reads.
+
+```csharp
+foreach (var command in registry.Descriptors)
+    tools.Add(new(command.Name, command.Description, command.ParameterSchema, command.Risk));
+```
+
+## Key Bindings are data
+
+A Key Binding maps a key chord to a Command name and optional arguments. Key Bindings are loaded from JSON, so an app ships defaults and users and Extensions change them without code. A chord can have several strokes pressed one after another, such as `Ctrl+K Ctrl+S`. A binding with a `scope` applies only there and wins over a binding that applies everywhere.
+
+```json
+[
+  { "key": "Enter", "command": "message.send", "scope": "composer" },
+  { "key": "Ctrl+K Ctrl+S", "command": "file.saveAll" },
+  { "key": "Ctrl+1", "command": "tab.select", "args": { "Index": 0 } }
+]
+```
+
+```mermaid
+flowchart LR
+    Data["JSON data"] --> Load["KeyBindingSet.Load<br/>checks against the Command registry"]
+    Load --> Problems["Problems<br/>malformed entry, unknown Command, conflict"]
+    Load --> Table["Resolution table<br/>(scope, chord) to binding"]
+    Keys["Key strokes so far"] --> Table
+    Table -- "start of a longer chord" --> Wait["Wait for the next stroke"]
+    Table -- "bound" --> Invoke["registry.Invoke(command, args)"]
+```
+
+Loading never throws on bad data: each problem is listed with a message that names the chord and the Command, and the rest of the set still works. Two bindings conflict when they share a scope and their chords are equal or one starts the other; the earlier one keeps the chord.
+
+```csharp
+var bindings = KeyBindingSet.Load(json, registry);
+
+if (bindings.TryResolve(KeyChord.Parse("Enter"), "composer", out var binding))
+    registry.Invoke(binding.Command, binding.Arguments);
+else if (bindings.IsPrefix(strokesSoFar, "composer"))
+    WaitForNextStroke();
+```
+
+Delivering key presses to Key Bindings is part of the input milestone; today the set covers the data and its resolution.
 
 ## Allocation rules
 
