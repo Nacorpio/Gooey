@@ -28,6 +28,12 @@ A **Markdown View** Component that renders Markdown as native Gooey Elements (no
 - Stream a 5,000-word Markdown answer with code blocks and a table at 100 tokens per second: p99 frame time within budget, 0 bytes allocated per frame between token arrivals, and no relayout of closed blocks.
 - Scroll a Chat List of 100,000 Markdown messages: the same budget as plain messages.
 
+## Tickets and what comes later (2026-11-28)
+
+Ticketed under `issues/`, as package `Gooey.Markdown`: the incremental parser (blocks, inlines, GFM extensions), a research ticket that answers the highlighter question, the Markdown View with streaming, tables, code blocks, links, extensions, Theme Parts, images, selection and find, Automation Tree roles, and the 100,000-message Scenario.
+
+Ticketed when they become next: the math Extension and the Mermaid Extension (each its own package), and SVG in Markdown (after `Gooey.Vector` has a spec). Markdown editing is not ticketed until the open question below is answered.
+
 ## Open questions
 
 - Is Markdown editing (a Markdown-aware text editor with live preview) also wanted, or only rendering?
