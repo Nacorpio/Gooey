@@ -14,8 +14,9 @@ namespace Gooey;
 ///
 /// _ = Task.Run(async () =&gt;
 /// {
+///     var text = new StringBuilder();
 ///     await foreach (var token in model.StreamAsync(prompt))
-///         reply.Value += token;
+///         reply.Value = text.Append(token).ToString();
 /// });
 ///
 /// // At each frame boundary, on the UI thread:
