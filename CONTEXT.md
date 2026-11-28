@@ -230,6 +230,14 @@ _Avoid_: Screenshot, dump, UI state
 A program, usually driven by an LLM, that reads the Automation Tree and invokes Commands on behalf of a user.
 _Avoid_: Bot, assistant, automation client
 
+**Agent Session**:
+The period during which one Agent acts on the UI, from its start to its end, with a mission and a plan of Agent Steps.
+_Avoid_: Agent run, agent job, conversation
+
+**Agent Step**:
+One planned action of an Agent Session, with a state from to come to done.
+_Avoid_: Task, action item, tool call
+
 **Agent Badge**:
 The expandable indicator in the top-right corner of a window, shown while an Agent controls the UI, that displays the Agent's mission and each step it plans to take.
 _Avoid_: Agent indicator, activity badge, agent overlay

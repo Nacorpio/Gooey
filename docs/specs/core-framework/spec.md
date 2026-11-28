@@ -28,8 +28,8 @@ The core covers the framework and its primitives only (Box, Text, Image, a virtu
 | Text editing | IME bridge, caret, selection model, clipboard | editing tests pass, including IME composition | the Text Box in the `components` spec, terminal-surface 10 |
 | M6. Animation | Transitions, Springs, Continuous Render Mode switching, render-thread Animations of transform, opacity and clip, reduced motion | 5,000 Elements animated with Springs within budget | none on its own |
 | Grid | Grid layout and container queries | layout micro-benchmarks have baselines | none on its own |
-| M7. Automation | Automation Tree, Automation Snapshots, act and observe, permission boundary, audit trail, UIA bridge, out-of-process diagnostics channel | automation tests pass through the same paths as user input | animated-images 08, and agent-badge 01 with M8 |
-| M8. Overlays | Overlay layer, with the move to a borderless operating system window when a popup does not fit | popup tests pass in both forms | agent-badge 01 with M7 |
+| M7. Automation | Automation Tree, Automation Snapshots, act and observe, permission boundary, audit trail, UIA bridge, out-of-process diagnostics channel | automation tests pass through the same paths as user input | animated-images 08, agent-badge 01 |
+| M8. Overlays | Overlay layer, with the move to a borderless operating system window when a popup does not fit | popup tests pass in both forms | agent-badge 02 (with components Wave 1) and 07 |
 
 Order rule: dependencies first; between milestones that are equally ready, the one that unblocks more feature tickets goes first. Tracks A and B do not need the renderer, so they start at once.
 
