@@ -5,6 +5,7 @@ namespace Gooey;
 /// <param name="value">The initial value.</param>
 /// <remarks>
 /// <para>A write that changes the value notifies every subscriber with the new value. A write of a value equal to the current one, by <see cref="EqualityComparer{T}.Default"/>, notifies no one.</para>
+/// <para>Each write that changes the value is recorded as an Invalidation Cause in every open <see cref="InvalidationCauseLog"/>.</para>
 /// <para>A Signal holds each subscribed target weakly, so subscribing does not keep the target alive. Once the target is collected, its subscription ends on its own. Pass a <see langword="static"/> lambda as the callback, and reach the target through its first parameter, so the callback does not capture the target and keep it alive.</para>
 /// <para>Reading and writing allocate nothing once subscribed. Reads happen on the UI thread. A write from another thread is queued in the <see cref="FrameQueue"/> of the thread that created the Signal, and takes effect when that queue is drained at the next frame boundary.</para>
 /// </remarks>
@@ -24,6 +25,9 @@ public sealed class Signal<T>(T value) : IQueuedWrite
     /// <summary>The subscribers, in the order they subscribed.</summary>
     private Subscriber[] _subscribers = [];
 
+    /// <summary>Gets the identifier of the Signal, unique in the process, which Invalidation Causes refer to.</summary>
+    public long Id { get; } = SignalIds.Next();
+
     /// <summary>Gets or sets the value.</summary>
     public T Value
     {
@@ -40,6 +44,7 @@ public sealed class Signal<T>(T value) : IQueuedWrite
                 return;
 
             _value = value;
+            InvalidationCauseLog.RecordSignalWrite(Id);
 
             // A subscriber may unsubscribe while being notified, which replaces the array, so iterate the array this write started with.
             foreach (var subscriber in _subscribers)

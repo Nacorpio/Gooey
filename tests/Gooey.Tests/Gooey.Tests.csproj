@@ -13,10 +13,13 @@
 
   <ItemGroup>
     <PackageReference Include="TUnit" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Gooey\Gooey.csproj" />
+    <!-- Referenced as an assembly for the generator tests and run as a generator on the Commands the tests declare. -->
+    <ProjectReference Include="..\..\src\Gooey.Generators\Gooey.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>
 
 </Project>
