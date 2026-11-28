@@ -344,4 +344,4 @@ All of these are GA since .NET 10, according to Learn [9] and the roslyn status 
 11. Stephen Toub, Performance Improvements in .NET 11, .NET Blog, 2026-09-15: https://devblogs.microsoft.com/dotnet/performance-improvements-in-net-11/
 12. What's new in .NET 11 libraries, Microsoft Learn (GA, ms.date 2026-11-10): https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/libraries
 
-Verification project (scratch, not part of the repo): `C:\Users\Black\AppData\Local\Temp\claude\061b933d04806dfd\5e90c69a-772b-4a79-83a6-ba69bdc50f54\scratchpad\csharp15` (main samples, `LangVersion=latest`) and its `preview` subfolder (memory safety, `LangVersion=preview`).
+The samples were verified in a throwaway console project outside the repo, which has since been deleted: one targeting net11.0 with `LangVersion=latest` for the released features, and one with `LangVersion=preview` for memory safety. To check a result again, recreate a project with the same settings and paste in the sample from the feature's section.
