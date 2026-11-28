@@ -23,7 +23,7 @@ Every policy (templates, grouping, loading) is a replaceable Strategy, every act
 | --- | --- | --- |
 | 1. List | core M3 (layout, virtualized list), M4 (input), M7 (Automation), components Wave 1 | Virtualization with the Scroll Anchor, sticking to the bottom, the Message Source, jump to message, grouping, the Message Template and default template, streaming, keyboard, Automation, the memory probe, Scenarios |
 | 2. Composer and selection | Stage 1, core Text editing, components Wave 2 (Text Box) | The Chat Composer, text selection across messages, copy |
-| 3. Actions | Stage 2, components Wave 3 (Menu, Context Menu, Tooltip) | The message toolbar, the context menu, reactions |
+| 3. Actions | Stage 2, components Wave 3 (Menu, Context Menu, Tooltip), commands-and-menus Stage 1 | The message toolbar, the context menu, reactions |
 
 Tickets are written for Stage 1 only.
 

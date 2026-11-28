@@ -288,6 +288,36 @@ _Avoid_: Wizard page, stage, screen
 A Component that shows progress through a series of steps, inside a Wizard or on its own.
 _Avoid_: Progress steps, breadcrumb, step indicator
 
+### Menus
+
+**Command Item**:
+A Behavior that presents a Command as a menu row, a palette row or a toolbar button, with its name, icon, Key Binding, enabled and checked state and Command Risk.
+_Avoid_: Menu item model, action item, command button
+
+**Context Menu**:
+A menu of Commands for the Element under the pointer or in focus, opened by a right-click, the Menu key, Shift+F10 or a long press.
+_Avoid_: Right-click menu, popup menu, shortcut menu
+
+**Context Menu Provider**:
+A rule that adds items to Context Menus, from an Element, one of its ancestors or an Extension.
+_Avoid_: Menu contributor, menu handler
+
+**Palette Mode**:
+A kind of search in the Command Palette, chosen by a prefix such as `>` for Commands.
+_Avoid_: Palette scope, search provider, prefix handler
+
+**Toolbar**:
+A row of Command Items that moves the ones that do not fit into a "More" menu.
+_Avoid_: Button bar, tool strip, action bar
+
+**Command Bar**:
+A Toolbar with primary Commands shown and secondary Commands kept in its "More" menu.
+_Avoid_: App bar, ribbon
+
+**Shortcut Overlay**:
+A layer that shows the Key Bindings of the Commands on screen, opened by holding Ctrl or pressing `?`.
+_Avoid_: Shortcut hints, keyboard cheat sheet, key tips
+
 ### Windows
 
 **Window Chrome**:
