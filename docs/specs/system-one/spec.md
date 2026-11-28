@@ -48,7 +48,7 @@ if (triage.Topic.Confidence > 0.9)
 1. **Natural-language Command routing.** The command palette (and the Console of the Terminal Surface) sends what the user typed as the state and a choice question whose options are the registered Commands with their XML descriptions (ADR-0010; up to 255 per question, so large registries are narrowed first). A high-confidence answer runs the Command, a medium one is offered as a suggestion, and Command Risk still asks before anything destructive.
 2. **Agent safety gates.** Before an Agent invokes a Command, a noul question ("Is this action what the user asked for?") gives a calibrated probability; low values move the step to "waiting for confirmation" in the Agent Badge (`docs/specs/agent-badge/spec.md`).
 3. **Smart Chat Lists.** Classify, score urgency and flag messages as they arrive, feeding sorting, filtering and notification decisions (Desktop Integration badges and toasts).
-4. **Visual checks in the Element Reviewer.** The Agent pre-review (feature 27 in `docs/specs/developer-tools/spec.md`) can ask noul and score questions about screenshots ("Is any text clipped?"), and box questions can locate a Part in a screenshot.
+4. **Visual checks in the Element Reviewer.** The Agent pre-review (feature 27 in `docs/specs/element-reviewer/spec.md`, Stage 6) can ask noul and score questions about screenshots ("Is any text clipped?"), and box questions can locate a Part in a screenshot.
 5. **Gadget and UI Document safety.** A choice question can classify user-installed Gadgets and generated UI Documents before they are shown.
 
 ## Rules

@@ -18,7 +18,7 @@ A `Gooey.Components` package of built-in Components, built in three waves that e
 | --- | --- | --- | --- |
 | 1. Basics | core M5 (Styling) | Button, Icon Button, Toggle Button, Checkbox, Radio Group, Switch, Label, Icon, Link, Separator, Stack, Scroll View, Card, Progress Bar, Progress Ring, Spinner, Badge | density 05 (Radio Group), markdown 08 (Icon Button for the copy button) |
 | 2. Input and collections | core Text editing | Text Box, Number Box, Slider, Tabs, Splitter, Expander, List Box, Tree View | none on its own |
-| 3. Overlays | core M8 (Overlays) | Tooltip, Menu, Context Menu, Menu Bar, Popover, Dialog, Select, Combo Box, Toast, Command Palette | system-one 07 (Command Palette), developer-tools 01 (Select for enum editors), developer-tools 03 |
+| 3. Overlays | core M8 (Overlays) | Tooltip, Menu, Context Menu, Menu Bar, Popover, Dialog, Select, Combo Box, Toast, Command Palette | system-one 07 (Command Palette), developer-tools 01 (Select for enum editors), element-reviewer Stage 3 |
 
 Wave 1 starts before core M6 (Animation) and M7 (Automation). Its Visuals declare their Transitions as data and its Behaviors declare their Automation role, name and state as data from the start; the Transitions take effect when M6 lands, and one ticket in M7 adds Automation tests for every Component built so far. Golden images do not change when Transitions start working.
 
@@ -154,7 +154,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 
 ### Element Reviewer
 
-- Wave 1 is gated by golden images and a manual look. When the Element Reviewer exists (developer-tools 03), it reviews every built-in Component, the first wave included. The Element Reviewer is built from these Components, so the first wave cannot wait for it.
+- Wave 1 is gated by golden images and a manual look. When the Element Reviewer exists (`docs/specs/element-reviewer/spec.md`), it reviews every built-in Component, the first wave included: with quick approvals from its Stage 1, and with the wizard from its Stage 2. The Element Reviewer is built from these Components, so the first wave cannot wait for it.
 
 ### Actions
 
@@ -241,7 +241,7 @@ Pen, touch and drag apply where they fit the Component, not to every Component.
 - Operating-system-like Themes: later, as Theme data.
 - Vector icons: wait for `Gooey.Vector`.
 - Operating system notifications: desktop-integration.
-- UI Documents (ADR-0013) describing these Components: the UI Documents spec.
+- UI Documents (ADR-0013) describing these Components: `docs/specs/ui-documents/spec.md`.
 
 ## Further Notes
 

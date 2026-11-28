@@ -10,6 +10,10 @@ Note (2026-11-28): the `components` spec adds `Gooey.Components`, the built-in C
 
 Note (2026-11-28): the `media` spec adds `Gooey.Media` (the platform-neutral video and audio API and Components) and `Gooey.Media.Windows` (Media Foundation and WASAPI), so an app that plays no media ships no codec glue.
 
+Note (2026-11-28): the `ui-documents` spec adds `Gooey.Documents`, which parses, validates, renders, patches and reads back UI Documents. It depends on `Gooey.Components`, so an app without generated UI ships no parser. Its schema generator lives in `Gooey.Generators`.
+
+Note (2026-11-28): the `element-reviewer` spec adds `Gooey.Reviewer` (the state matrix, the Review Record, the wizard and its Strategies) and `Gooey.Tool`, the `dotnet gooey` tool whose `review` command starts it and which later tools can extend. Neither is referenced by apps at runtime.
+
 ## Working name
 
 "Gooey" is a working name. It is free on NuGet (checked on 2026-11-28: no package `Gooey` and none starting with `Gooey.`), but it may change before the first public package. To keep a rename cheap, the name lives in one place: a single root namespace, and one `Directory.Build.props` property from which package IDs are built. The `Gooey.` ID prefix should be reserved on NuGet before the first public package: `docs/specs/architecture-spikes/issues/03-reserve-nuget-prefix.md`.

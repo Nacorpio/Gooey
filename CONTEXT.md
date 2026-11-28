@@ -198,8 +198,12 @@ _Avoid_: Snackbar, notification, alert
 A small, always-available piece of UI that lives on the desktop in its own borderless window instead of in an app window, such as a clock or an unread counter.
 _Avoid_: Widget, desklet, applet
 
+**Data Source**:
+A named, registered Signal that a Gadget or a UI Document can bind to, such as the clock or an unread count, read-only unless declared writable.
+_Avoid_: Data provider, feed, binding source
+
 **Data Source Risk**:
-How sensitive a data source that a Gadget can bind to is, from Public (such as the clock) through System and Personal to Outbound (such as network access), which decides whether the user is asked before a Gadget may use it.
+How sensitive a Data Source is, from Public (such as the clock) through System and Personal to Outbound (such as network access), which decides whether the user is asked before a Gadget or UI Document may use it.
 _Avoid_: Permission level, sensitivity, scope
 
 **Desktop Integration**:
@@ -252,6 +256,10 @@ _Avoid_: View definition, markup, template, layout file
 A small change to a UI Document that adds, replaces or removes one part of it.
 _Avoid_: Diff, delta, update
 
+**Vocabulary**:
+The named set of Components, Data Sources and Commands that the UI Documents of one host may use, from which that host's schema is built.
+_Avoid_: Registry, palette, allow-list, catalog
+
 ### Observability
 
 **Frame Timeline**:
@@ -277,6 +285,18 @@ _Avoid_: Property editor, property sheet, properties panel
 **Element Reviewer**:
 The tool that shows a newly implemented Component in a set of Scenarios beside a Property Grid, and records a reviewer's opinion of its look through a paged wizard.
 _Avoid_: Component gallery, storybook, visual review
+
+**Review Record**:
+The saved result of one Element Reviewer review of one version of a Component: what was shown, the answers, edits, measurements, issues and approval.
+_Avoid_: Review file, review log, report
+
+**Review Page**:
+One page of the Element Reviewer's wizard, asking about one topic of a Component, such as its states or its right-to-left layout.
+_Avoid_: Wizard step, question, check
+
+**Proposal**:
+The Property Grid edits a reviewer kept during a review, saved in the Review Record as a ready-made change for the Component's next iteration.
+_Avoid_: Suggestion, patch, fix
 
 ### Performance
 

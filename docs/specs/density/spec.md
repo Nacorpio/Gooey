@@ -16,7 +16,7 @@ It serves the density principle in `AGENTS.md` directly: power users who want mo
 - **Scoped like Themes.** Density can be set for the whole app or for a subtree, for example a compact message list inside a normal-density window.
 - **No per-frame cost.** Changing Density is a state change: Style tables are rebuilt once and layout runs once (ADR-0005). An Animation can smooth the change (ADR-0009).
 - **User-facing and persisted.** Apps get a ready-made setting (a Command, `view.density`, and a small picker Component) and the choice is stored per user; Agents can change it like any other Command (ADR-0010).
-- **Reviewed.** The Element Reviewer shows every Component at every Density (`docs/specs/developer-tools/spec.md`, item 1).
+- **Reviewed.** The Element Reviewer shows every Component at every Density (`docs/specs/element-reviewer/spec.md`, feature 3).
 
 ## New Densities can be added (decided 2026-11-28)
 
@@ -64,7 +64,7 @@ var theme = Theme.FromBase(Themes.Default) with
 
 Ticketed under `issues/`: built-in Densities for the app or a subtree, the open registry, Densities in Theme JSON, the `view.density` Command with per-user persistence, the picker Component, and animated changes.
 
-Ticketed when they become next: touch input raising the effective Density (after pen and touch input in Desktop Integration), and Densities in the UI Document schema (after ADR-0013 is built). The Element Reviewer's view of every Component at every Density belongs to `docs/specs/developer-tools/issues/03-element-reviewer.md`.
+Ticketed when they become next: touch input raising the effective Density (after pen and touch input in Desktop Integration), and Densities in the UI Document schema (after ui-documents Stage 1, `docs/specs/ui-documents/spec.md`). The Element Reviewer's view of every Component at every Density belongs to `docs/specs/element-reviewer/issues/03-one-at-a-time-dimensions.md`.
 
 ## Open questions
 

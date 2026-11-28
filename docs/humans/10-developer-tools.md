@@ -1,6 +1,6 @@
 # 10 Developer tools
 
-Gooey has two developer tools: the **Inspector**, for looking into a running app, and the **Element Reviewer**, for judging a new Component before it ships. Both are planned; their specs are in `docs/specs/developer-tools/`.
+Gooey has two developer tools: the **Inspector**, for looking into a running app, and the **Element Reviewer**, for judging a new Component before it ships. Both are planned; their specs are `docs/specs/developer-tools/` and `docs/specs/element-reviewer/`.
 
 ## The Inspector
 
@@ -59,7 +59,7 @@ flowchart TD
 
 The answers are stored next to the Component, so later changes can be compared against the review that approved it.
 
-What the reviewer covers beyond the wizard (the full, numbered list is in `docs/specs/developer-tools/spec.md`):
+What the reviewer covers beyond the wizard (the full, numbered list is in `docs/specs/element-reviewer/spec.md`):
 
 - **Coverage generated for you**: the state matrix from the Component's metadata, stress content (empty, huge, mixed scripts, right-to-left), DPI scales, high contrast, reduced motion, dense full-screen context, and loading and error states.
 - **Feel, not just pixels**: a live playground for mouse, keyboard, touch and pen; a slowed or stepped Animation Clock; a measured input-latency readout; a keyboard-only page; a screen reader preview.

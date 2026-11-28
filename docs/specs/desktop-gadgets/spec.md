@@ -102,7 +102,7 @@ To keep option 3 possible later, data reaches gadgets only through **one narrow 
 
 Ticketed under `issues/`: one compiled gadget on the desktop, many gadgets in one host process, modes, drag and snap, auto-hide, opt-in `WorkerW` pinning, the data source registry, grant storage, and the policy file. These do not need UI Documents.
 
-Ticketed when UI Documents (ADR-0013, no spec yet), the `components` spec and the Property Grid exist:
+Ticketed when UI Documents (`docs/specs/ui-documents/spec.md`, Stage 1), the `components` spec and the Property Grid exist. UI Documents bind through the same data source registry (ticket 07):
 
 - Loading gadgets as data (UI Document, Theme and manifest), with undeclared bindings failing at load and denied bindings showing a placeholder.
 - The consent screen and just-in-time Allow, with the Personal plus Outbound combination rule, and generated gadgets starting with Public grants only.

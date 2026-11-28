@@ -14,11 +14,7 @@ The Property Grid is a normal, public Gooey Component, so apps can use it too (f
 
 ## Element Reviewer
 
-After a new Component has been implemented, the Element Reviewer opens and:
-
-- shows the Component in a set of Scenarios: every interaction state, every Style Variant, every Theme Variant (light, dark, high contrast), several sizes, long and empty content, and right-to-left;
-- shows a Property Grid beside it, so the reviewer can change properties and watch the Component update;
-- runs a paged wizard that asks the reviewer's opinion of the Component's visual representation, one topic per page, and stores the answers, comments and screenshots next to the Component.
+Moved on 2026-11-28 to its own spec, `docs/specs/element-reviewer/spec.md`, which keeps the feature numbers 1 to 30 below and the review record. It reuses the Property Grid of this spec.
 
 ## Constraints
 
@@ -29,7 +25,7 @@ After a new Component has been implemented, the Element Reviewer opens and:
 
 ## Element Reviewer features
 
-Suggested and triaged on 2026-11-28. The author accepted every item below except 12, 13 and 20, which are listed under "Not taken" at the end of this section. Accepted items are part of the Element Reviewer's scope (issue 03).
+Suggested and triaged on 2026-11-28. The author accepted every item below except 12, 13 and 20, which are listed under "Not taken" at the end of this section. Accepted items are now staged and decided in `docs/specs/element-reviewer/spec.md`; this list is kept for its numbering, and the element-reviewer spec wins where they differ (for example, issues go to GitHub, item 24).
 
 ### Coverage
 
@@ -118,6 +114,8 @@ The author did not choose these on 2026-11-28. They are kept here so the numberi
 
 ## Open questions
 
-- Is the Element Reviewer started by a build step, a `dotnet` tool, or a test runner hook? "Opens after a new element has been implemented" needs a trigger.
-- Where are reviews stored, and does a missing review fail CI for built-in Components?
-- Does the Property Grid edit Signals directly, or only Element properties and Styles?
+Answered on 2026-11-28 in the element-reviewer spec:
+
+- The Element Reviewer is started by `dotnet gooey review <Component>`, and a CI check reports built-in Components without an approved review.
+- Reviews are stored next to the Component in `Reviews/<Component>/<version-hash>/`.
+- The Property Grid edits Element properties, Styles per Part, Style Variants and Tokens, not Signals.
