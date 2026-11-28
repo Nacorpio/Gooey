@@ -81,7 +81,12 @@ public sealed unsafe class QuadRenderer : IChatListRenderer
         {
             float coverage;
             if (input.kind == 1)
-                coverage = Atlas.Load(int3(input.uv, 0));
+            {
+                // DirectWrite returns linear coverage; this is the enhanced-contrast curve Direct2D applies
+                // to grayscale text, so dark text on a light background is not drawn too thin.
+                float raw = Atlas.Load(int3(input.uv, 0));
+                coverage = raw * 1.5 / (raw * 0.5 + 1.0);
+            }
             else
             {
                 float2 q = abs(input.local) - input.halfSize + input.radius;
@@ -183,6 +188,7 @@ public sealed unsafe class QuadRenderer : IChatListRenderer
         var allocator = _allocators[index];
         Check(allocator->Reset());
         Check(_list->Reset(allocator, _pipeline));
+        window.TimestampBegin(_list);
 
         if (_atlas.Dirty)
             UploadAtlas(window);
@@ -214,6 +220,7 @@ public sealed unsafe class QuadRenderer : IChatListRenderer
         _list->IASetVertexBuffers(0, 1, &view);
         _list->DrawInstanced(4, (uint)count, 0, 0);
         Transition(backBuffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+        window.TimestampEnd(_list);
 
         Check(_list->Close());
         var lists = (ID3D12CommandList*)_list;
@@ -274,13 +281,22 @@ public sealed unsafe class QuadRenderer : IChatListRenderer
                 var glyphCount = _store.LineGlyphCount[firstLine + j];
                 for (var k = 0; k < glyphCount; k++, glyph++)
                 {
-                    ref readonly var atlasGlyph = ref _atlas.Get(_store.ArenaGlyph[glyph]);
+                    var pen = penX + _store.ArenaX[glyph];
+                    var whole = MathF.Floor(pen);
+                    var bin = (int)((pen - whole) * GlyphAtlas.SubpixelBins + 0.5f);
+                    if (bin == GlyphAtlas.SubpixelBins)
+                    {
+                        whole += 1;
+                        bin = 0;
+                    }
+
+                    ref readonly var atlasGlyph = ref _atlas.Get(_store.ArenaGlyph[glyph], bin);
                     if (atlasGlyph.Width == 0 || count == MaxInstances)
                         continue;
 
                     ref var quad = ref instances[count++];
-                    quad.X = MathF.Round(penX + _store.ArenaX[glyph]) + atlasGlyph.Left;
-                    quad.Y = baseline - atlasGlyph.Top;
+                    quad.X = whole + atlasGlyph.Left;
+                    quad.Y = baseline + atlasGlyph.Top;
                     quad.Width = atlasGlyph.Width;
                     quad.Height = atlasGlyph.Height;
                     quad.U0 = atlasGlyph.X;

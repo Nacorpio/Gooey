@@ -9,6 +9,7 @@ public sealed class FrameRecorder(int capacity)
     private readonly double[] _frameMs = new double[capacity];
     private readonly long[] _bytes = new long[capacity];
     private readonly double[] _renderMs = new double[capacity];
+    private readonly double[] _gpuMs = new double[capacity];
     private readonly int[] _gcStart = new int[3];
     private int _count;
     private long _startTimestamp;
@@ -50,8 +51,15 @@ public sealed class FrameRecorder(int capacity)
             _renderMs[_count] = (end - start) * 1000.0 / Stopwatch.Frequency;
     }
 
+    /// <summary>Records the GPU time of a recent frame, in milliseconds; 0 means unknown.</summary>
+    public void RecordGpu(double milliseconds)
+    {
+        if (_count < _gpuMs.Length)
+            _gpuMs[_count] = milliseconds;
+    }
+
     /// <summary>Builds the text report. Allocates, so call it only after measuring.</summary>
-    public string Report(string variant, double startupMs, double speed, double warmup, string details)
+    public string Report(string variant, double startupMs, double speed, double warmup, string details, double refreshMs)
     {
         var gc = new int[3];
         for (var generation = 0; generation < 3; generation++)
@@ -90,6 +98,27 @@ public sealed class FrameRecorder(int capacity)
         }
 
         text.AppendLine($"hitches (frames over 1.5 x p50 = {hitchLimit:F2} ms): {hitches} ({100.0 * hitches / Math.Max(1, _count):F2} %)");
+        if (refreshMs > 0)
+        {
+            var missedFrames = 0;
+            var missedRefreshes = 0L;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_frameMs[i] > 1.5 * refreshMs)
+                {
+                    missedFrames++;
+                    missedRefreshes += (long)Math.Round(_frameMs[i] / refreshMs) - 1;
+                }
+            }
+
+            text.AppendLine($"paced: refresh interval {refreshMs:F3} ms ({1000 / refreshMs:F1} Hz); missed frames (over 1.5 x refresh) {missedFrames} ({100.0 * missedFrames / Math.Max(1, _count):F3} %), refreshes missed in total {missedRefreshes}");
+        }
+
+        var gpu = _gpuMs.AsSpan(0, _count).ToArray().Where(static value => value > 0).ToArray();
+        Array.Sort(gpu);
+        if (gpu.Length > 0)
+            text.AppendLine($"GPU time p50 {Percentile(gpu, 0.50):F3} ms, p95 {Percentile(gpu, 0.95):F3} ms, p99 {Percentile(gpu, 0.99):F3} ms, max {gpu[^1]:F3} ms ({gpu.Length} frames with timestamps)");
+
         text.AppendLine($"render work (variant code only, no present) p50 {Percentile(render, 0.50):F3} ms, p95 {Percentile(render, 0.95):F3} ms, p99 {Percentile(render, 0.99):F3} ms, max {render[^1]:F3} ms");
         text.AppendLine($"allocated: {totalBytes} bytes total, {(double)totalBytes / Math.Max(1, _count):F1} bytes per frame, max {maxBytes} bytes in one frame, {framesWithAllocations} frames allocated");
         text.AppendLine($"GC collections during measurement: gen0 {gc[0]}, gen1 {gc[1]}, gen2 {gc[2]}");

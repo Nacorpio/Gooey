@@ -123,7 +123,7 @@ public sealed unsafe class SkiaRenderer : IChatListRenderer
         }
 
         _typeface = SKTypeface.FromFile(Shaper.FontPath);
-        _font = new SKFont(_typeface, Scenario.FontSize) { Subpixel = false, Edging = SKFontEdging.Antialias };
+        _font = new SKFont(_typeface, Scenario.FontSize) { Subpixel = true, Edging = SKFontEdging.Antialias };
     }
 
     /// <inheritdoc/>
@@ -268,7 +268,7 @@ public sealed unsafe class SkiaRenderer : IChatListRenderer
             var run = _builder.AllocatePositionedRun(_font, count);
             run.SetGlyphs(_glyphs.AsSpan(0, count));
             for (var k = 0; k < count; k++)
-                _positions[k] = new SKPoint(MathF.Round(_x[k]), 0);
+                _positions[k] = new SKPoint(_x[k], 0);
             run.SetPositions(_positions.AsSpan(0, count));
 
             line.Blob = _builder.Build();
@@ -303,6 +303,10 @@ public sealed unsafe class SkiaRenderer : IChatListRenderer
         barrier.Anonymous.Transition.StateBefore = before;
         barrier.Anonymous.Transition.StateAfter = after;
         list->ResourceBarrier(1, &barrier);
+        if (slot % 2 == 0)
+            window.TimestampBegin(list);
+        else
+            window.TimestampEnd(list);
         Check(list->Close());
         var lists = (ID3D12CommandList*)list;
         window.Queue->ExecuteCommandLists(1, &lists);

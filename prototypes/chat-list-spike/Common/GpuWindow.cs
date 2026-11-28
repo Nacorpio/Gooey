@@ -32,15 +32,25 @@ public sealed unsafe class GpuWindow : IDisposable
     private readonly ID3D12Fence* _fence;
     private readonly HANDLE _event;
     private readonly bool _tearing;
+    private readonly bool _paced;
+    private readonly HANDLE _latencyHandle;
+    private readonly IDXGIOutput* _output;
+    private readonly ID3D12QueryHeap* _queryHeap;
+    private readonly ID3D12Resource* _timestampReadback;
+    private readonly ulong* _timestamps;
+    private readonly bool[] _timestampsWritten = new bool[BufferCount];
+    private readonly double _timestampTicksPerMs;
     private ulong _nextFenceValue = 1;
     private bool _closed;
 
-    /// <summary>Gets or sets whether presents wait for vertical sync. The default is <see langword="false"/>.</summary>
-    public bool VSync { get; set; }
-
-    /// <summary>Creates and shows the window, the device and the swap chain.</summary>
-    public GpuWindow(string title, int width, int height, int x = 40, int y = 20)
+    /// <summary>
+    /// Creates and shows the window, the device and the swap chain. When <paramref name="paced"/> is
+    /// <see langword="true"/>, frames are paced to the display: a waitable swap chain with a maximum frame
+    /// latency of 1, plus a wait for vertical blank, so the cap holds even when the driver overrides vsync.
+    /// </summary>
+    public GpuWindow(string title, int width, int height, int x = 40, int y = 20, bool paced = false)
     {
+        _paced = paced;
         Width = width;
         Height = height;
         Hwnd = CreateNativeWindow(title, width, height, x, y);
@@ -96,7 +106,8 @@ public sealed unsafe class GpuWindow : IDisposable
             Scaling = DXGI_SCALING_NONE,
             SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD,
             AlphaMode = DXGI_ALPHA_MODE_IGNORE,
-            Flags = _tearing ? (uint)DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0,
+            Flags = (_tearing ? (uint)DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0)
+                | (paced ? (uint)DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0),
         };
         IDXGISwapChain1* swapChain1;
         Check(factory->CreateSwapChainForHwnd((IUnknown*)queue, Hwnd, &swapDesc, null, null, &swapChain1));
@@ -117,6 +128,72 @@ public sealed unsafe class GpuWindow : IDisposable
         Check(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof<ID3D12Fence>(), (void**)&fence));
         _fence = fence;
         _event = CreateEventW(null, false, false, null);
+
+        if (paced)
+        {
+            IDXGISwapChain2* swapChain2;
+            Check(swapChain->QueryInterface(__uuidof<IDXGISwapChain2>(), (void**)&swapChain2));
+            Check(swapChain2->SetMaximumFrameLatency(1));
+            _latencyHandle = swapChain2->GetFrameLatencyWaitableObject();
+            swapChain2->Release();
+
+            IDXGIOutput* output;
+            Check(swapChain->GetContainingOutput(&output));
+            _output = output;
+
+            // Measures the refresh interval of the monitor the window is on, because the driver may
+            // report a different mode than the one that is actually scanned out.
+            output->WaitForVBlank();
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (var i = 0; i < 60; i++)
+                output->WaitForVBlank();
+            RefreshIntervalMs = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 60;
+        }
+
+        var queryDesc = new D3D12_QUERY_HEAP_DESC { Type = D3D12_QUERY_HEAP_TYPE.D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count = BufferCount * 2 };
+        ID3D12QueryHeap* queryHeap;
+        Check(device->CreateQueryHeap(&queryDesc, __uuidof<ID3D12QueryHeap>(), (void**)&queryHeap));
+        _queryHeap = queryHeap;
+        var readbackHeap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE.D3D12_HEAP_TYPE_READBACK };
+        var readbackDesc = new D3D12_RESOURCE_DESC
+        {
+            Dimension = D3D12_RESOURCE_DIMENSION.D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width = BufferCount * 2 * sizeof(ulong),
+            Height = 1,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+            Layout = D3D12_TEXTURE_LAYOUT.D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+        };
+        ID3D12Resource* readback;
+        Check(device->CreateCommittedResource(&readbackHeap, D3D12_HEAP_FLAGS.D3D12_HEAP_FLAG_NONE, &readbackDesc,
+            D3D12_RESOURCE_STATES.D3D12_RESOURCE_STATE_COPY_DEST, null, __uuidof<ID3D12Resource>(), (void**)&readback));
+        _timestampReadback = readback;
+        ulong* timestamps;
+        Check(readback->Map(0, null, (void**)&timestamps));
+        _timestamps = timestamps;
+        ulong frequency;
+        Check(queue->GetTimestampFrequency(&frequency));
+        _timestampTicksPerMs = frequency / 1000.0;
+    }
+
+    /// <summary>Gets the measured refresh interval of the window's monitor, in milliseconds, or 0 when frames are not paced.</summary>
+    public double RefreshIntervalMs { get; }
+
+    /// <summary>Gets the GPU time of the last completed frame that used the current back buffer, in milliseconds, or 0 when unknown.</summary>
+    public double LastGpuMs { get; private set; }
+
+    /// <summary>Records the GPU timestamp that starts the current frame's GPU work.</summary>
+    public void TimestampBegin(ID3D12GraphicsCommandList* list) =>
+        list->EndQuery(_queryHeap, D3D12_QUERY_TYPE.D3D12_QUERY_TYPE_TIMESTAMP, (uint)(BackBufferIndex * 2));
+
+    /// <summary>Records the GPU timestamp that ends the current frame's GPU work, and copies both timestamps for reading later.</summary>
+    public void TimestampEnd(ID3D12GraphicsCommandList* list)
+    {
+        var index = BackBufferIndex;
+        list->EndQuery(_queryHeap, D3D12_QUERY_TYPE.D3D12_QUERY_TYPE_TIMESTAMP, (uint)(index * 2 + 1));
+        list->ResolveQueryData(_queryHeap, D3D12_QUERY_TYPE.D3D12_QUERY_TYPE_TIMESTAMP, (uint)(index * 2), 2, _timestampReadback, (ulong)(index * 2 * sizeof(ulong)));
+        _timestampsWritten[index] = true;
     }
 
     /// <summary>Gets the window handle.</summary>
@@ -153,13 +230,32 @@ public sealed unsafe class GpuWindow : IDisposable
     public ID3D12Resource* GetBuffer(int index) => _buffers[index];
 
     /// <summary>Waits until the GPU has finished the last frame that used the current back buffer.</summary>
-    public void BeginFrame() => WaitFor(_fenceValues[BackBufferIndex]);
+    public void BeginFrame()
+    {
+        if (_paced)
+        {
+            WaitForSingleObjectEx(_latencyHandle, 1000, true);
+            _output->WaitForVBlank();
+        }
 
-    /// <summary>Presents the current back buffer without waiting for vertical sync.</summary>
+        var index = BackBufferIndex;
+        WaitFor(_fenceValues[index]);
+
+        LastGpuMs = 0;
+        if (_timestampsWritten[index])
+        {
+            var begin = _timestamps[index * 2];
+            var end = _timestamps[index * 2 + 1];
+            if (end > begin)
+                LastGpuMs = (end - begin) / _timestampTicksPerMs;
+        }
+    }
+
+    /// <summary>Presents the current back buffer: on the next vertical sync when paced, otherwise at once.</summary>
     public void Present()
     {
         var index = BackBufferIndex;
-        if (VSync)
+        if (_paced)
             Check(_swapChain->Present(1, 0));
         else
             Check(_swapChain->Present(0, _tearing ? DXGI.DXGI_PRESENT_ALLOW_TEARING : 0));
@@ -294,6 +390,10 @@ public sealed unsafe class GpuWindow : IDisposable
             buffer->Release();
         _swapChain->Release();
         _fence->Release();
+        _timestampReadback->Release();
+        _queryHeap->Release();
+        if (_output != null)
+            _output->Release();
         Queue->Release();
         Device->Release();
         Adapter->Release();

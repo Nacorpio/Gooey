@@ -1,0 +1,180 @@
+variant: A-structs-d3d12-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 164 atlas glyphs, 9180 quads in the last frame
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1110.1 ms
+frames: 4222, mean 7.106 ms (141 fps)
+frame time p50 6.949 ms, p95 7.858 ms, p99 11.438 ms, max 55.854 ms
+hitches (frames over 1.5 x p50 = 10.42 ms): 50 (1.18 %)
+paced: refresh interval 6.945 ms (144.0 Hz); missed frames (over 1.5 x refresh) 50 (1.184 %), refreshes missed in total 112
+GPU time p50 0.109 ms, p95 0.113 ms, p99 0.115 ms, max 0.128 ms (4222 frames with timestamps)
+render work (variant code only, no present) p50 0.636 ms, p95 1.232 ms, p99 1.938 ms, max 15.695 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 69.5 MiB, working set 138.8 MiB
+
+variant: B-objects-skia-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 56 realized messages
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1186.6 ms
+frames: 4044, mean 7.420 ms (135 fps)
+frame time p50 6.950 ms, p95 8.993 ms, p99 22.137 ms, max 96.031 ms
+hitches (frames over 1.5 x p50 = 10.43 ms): 140 (3.46 %)
+paced: refresh interval 6.944 ms (144.0 Hz); missed frames (over 1.5 x refresh) 140 (3.462 %), refreshes missed in total 302
+GPU time p50 0.955 ms, p95 1.407 ms, p99 2.786 ms, max 24.592 ms (4044 frames with timestamps)
+render work (variant code only, no present) p50 1.194 ms, p95 1.923 ms, p99 3.319 ms, max 24.901 ms
+allocated: 3023144 bytes total, 747.6 bytes per frame, max 11152 bytes in one frame, 2675 frames allocated
+GC collections during measurement: gen0 1, gen1 1, gen2 0
+GC heap after run: 96.7 MiB, working set 213.3 MiB
+
+variant: A-structs-d3d12-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 164 atlas glyphs, 9475 quads in the last frame
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 935.0 ms
+frames: 4151, mean 7.227 ms (138 fps)
+frame time p50 6.944 ms, p95 7.801 ms, p99 20.595 ms, max 67.049 ms
+hitches (frames over 1.5 x p50 = 10.42 ms): 94 (2.26 %)
+paced: refresh interval 6.946 ms (144.0 Hz); missed frames (over 1.5 x refresh) 94 (2.265 %), refreshes missed in total 193
+GPU time p50 0.109 ms, p95 0.113 ms, p99 0.114 ms, max 0.124 ms (4151 frames with timestamps)
+render work (variant code only, no present) p50 0.502 ms, p95 0.732 ms, p99 1.147 ms, max 31.095 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 69.5 MiB, working set 139.7 MiB
+
+variant: B-objects-skia-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 56 realized messages
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1390.0 ms
+frames: 4226, mean 7.099 ms (141 fps)
+frame time p50 6.943 ms, p95 7.865 ms, p99 9.960 ms, max 130.304 ms
+hitches (frames over 1.5 x p50 = 10.42 ms): 40 (0.95 %)
+paced: refresh interval 6.947 ms (144.0 Hz); missed frames (over 1.5 x refresh) 40 (0.947 %), refreshes missed in total 95
+GPU time p50 1.072 ms, p95 1.793 ms, p99 2.314 ms, max 120.916 ms (4226 frames with timestamps)
+render work (variant code only, no present) p50 1.381 ms, p95 2.356 ms, p99 3.462 ms, max 121.306 ms
+allocated: 3023144 bytes total, 715.4 bytes per frame, max 17272 bytes in one frame, 2796 frames allocated
+GC collections during measurement: gen0 1, gen1 1, gen2 0
+GC heap after run: 96.7 MiB, working set 212.1 MiB
+
+variant: A-structs-d3d12-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 164 atlas glyphs, 9475 quads in the last frame
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 966.1 ms
+frames: 4282, mean 7.006 ms (143 fps)
+frame time p50 6.944 ms, p95 7.661 ms, p99 9.181 ms, max 37.993 ms
+hitches (frames over 1.5 x p50 = 10.42 ms): 27 (0.63 %)
+paced: refresh interval 6.947 ms (144.0 Hz); missed frames (over 1.5 x refresh) 27 (0.631 %), refreshes missed in total 45
+GPU time p50 0.109 ms, p95 0.113 ms, p99 0.121 ms, max 0.127 ms (4282 frames with timestamps)
+render work (variant code only, no present) p50 0.551 ms, p95 1.131 ms, p99 1.708 ms, max 4.705 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 69.5 MiB, working set 139.6 MiB
+
+variant: B-objects-skia-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 56 realized messages
+scroll speed: 3000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1257.8 ms
+frames: 3802, mean 7.890 ms (127 fps)
+frame time p50 6.957 ms, p95 9.258 ms, p99 41.017 ms, max 149.059 ms
+hitches (frames over 1.5 x p50 = 10.44 ms): 146 (3.84 %)
+paced: refresh interval 6.945 ms (144.0 Hz); missed frames (over 1.5 x refresh) 146 (3.840 %), refreshes missed in total 523
+GPU time p50 1.080 ms, p95 2.261 ms, p99 5.106 ms, max 75.680 ms (3802 frames with timestamps)
+render work (variant code only, no present) p50 1.429 ms, p95 3.009 ms, p99 7.020 ms, max 76.115 ms
+allocated: 3023144 bytes total, 795.1 bytes per frame, max 14552 bytes in one frame, 2539 frames allocated
+GC collections during measurement: gen0 1, gen1 1, gen2 0
+GC heap after run: 96.7 MiB, working set 213.1 MiB
+
+variant: A-structs-d3d12-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 164 atlas glyphs, 9237 quads in the last frame
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1630.7 ms
+frames: 4268, mean 7.029 ms (142 fps)
+frame time p50 6.942 ms, p95 7.725 ms, p99 9.623 ms, max 63.782 ms
+hitches (frames over 1.5 x p50 = 10.41 ms): 35 (0.82 %)
+paced: refresh interval 6.944 ms (144.0 Hz); missed frames (over 1.5 x refresh) 35 (0.820 %), refreshes missed in total 60
+GPU time p50 0.109 ms, p95 0.113 ms, p99 0.115 ms, max 0.127 ms (4268 frames with timestamps)
+render work (variant code only, no present) p50 0.763 ms, p95 1.211 ms, p99 1.807 ms, max 15.378 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 64.9 MiB, working set 140.6 MiB
+
+variant: B-objects-skia-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 52 realized messages
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1318.1 ms
+frames: 3768, mean 7.962 ms (126 fps)
+frame time p50 6.980 ms, p95 12.858 ms, p99 34.480 ms, max 121.816 ms
+hitches (frames over 1.5 x p50 = 10.47 ms): 247 (6.56 %)
+paced: refresh interval 6.945 ms (144.0 Hz); missed frames (over 1.5 x refresh) 248 (6.582 %), refreshes missed in total 587
+GPU time p50 1.152 ms, p95 2.279 ms, p99 5.778 ms, max 56.507 ms (3768 frames with timestamps)
+render work (variant code only, no present) p50 1.673 ms, p95 3.625 ms, p99 9.363 ms, max 56.903 ms
+allocated: 19960312 bytes total, 5297.3 bytes per frame, max 39576 bytes in one frame, 3766 frames allocated
+GC collections during measurement: gen0 6, gen1 2, gen2 0
+GC heap after run: 93.8 MiB, working set 215.9 MiB
+
+variant: A-structs-d3d12-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 164 atlas glyphs, 9237 quads in the last frame
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 961.9 ms
+frames: 4136, mean 7.253 ms (138 fps)
+frame time p50 6.947 ms, p95 7.657 ms, p99 19.314 ms, max 92.662 ms
+hitches (frames over 1.5 x p50 = 10.42 ms): 94 (2.27 %)
+paced: refresh interval 6.946 ms (144.0 Hz); missed frames (over 1.5 x refresh) 94 (2.273 %), refreshes missed in total 210
+GPU time p50 0.109 ms, p95 0.112 ms, p99 0.114 ms, max 0.127 ms (4136 frames with timestamps)
+render work (variant code only, no present) p50 0.616 ms, p95 1.065 ms, p99 1.925 ms, max 26.894 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 69.5 MiB, working set 140.7 MiB
+
+variant: B-objects-skia-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 52 realized messages
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1420.4 ms
+frames: 4221, mean 7.107 ms (141 fps)
+frame time p50 6.943 ms, p95 7.833 ms, p99 11.476 ms, max 74.726 ms
+hitches (frames over 1.5 x p50 = 10.41 ms): 48 (1.14 %)
+paced: refresh interval 6.945 ms (144.0 Hz); missed frames (over 1.5 x refresh) 48 (1.137 %), refreshes missed in total 106
+GPU time p50 1.119 ms, p95 1.793 ms, p99 2.774 ms, max 69.258 ms (4221 frames with timestamps)
+render work (variant code only, no present) p50 1.629 ms, p95 2.700 ms, p99 4.293 ms, max 72.314 ms
+allocated: 20121608 bytes total, 4767.0 bytes per frame, max 37536 bytes in one frame, 4221 frames allocated
+GC collections during measurement: gen0 6, gen1 2, gen2 0
+GC heap after run: 93.8 MiB, working set 215.8 MiB
+
+variant: A-structs-d3d12-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: struct arrays + D3D12 instanced quads; GPU 164 atlas glyphs, 9656 quads in the last frame
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 980.4 ms
+frames: 4279, mean 7.011 ms (143 fps)
+frame time p50 6.943 ms, p95 7.540 ms, p99 9.526 ms, max 125.752 ms
+hitches (frames over 1.5 x p50 = 10.41 ms): 25 (0.58 %)
+paced: refresh interval 6.957 ms (143.7 Hz); missed frames (over 1.5 x refresh) 25 (0.584 %), refreshes missed in total 50
+GPU time p50 0.109 ms, p95 0.112 ms, p99 0.114 ms, max 0.128 ms (4279 frames with timestamps)
+render work (variant code only, no present) p50 0.630 ms, p95 1.258 ms, p99 2.279 ms, max 8.142 ms
+allocated: 0 bytes total, 0.0 bytes per frame, max 0 bytes in one frame, 0 frames allocated
+GC collections during measurement: gen0 0, gen1 0, gen2 0
+GC heap after run: 69.5 MiB, working set 140.6 MiB
+
+variant: B-objects-skia-dense-paced
+runtime: .NET 11.0.0-rc.1.26425.128, NativeAOT: True
+details: one heap object per Element + SkiaSharp 4.158.0.0 on Skia's Direct3D 12 backend; 50 realized messages
+scroll speed: 20000 px/s, warm-up 2 s (not measured), measured 30.0 s
+startup to first frame: 1177.2 ms
+frames: 4288, mean 6.998 ms (143 fps)
+frame time p50 6.941 ms, p95 7.611 ms, p99 9.049 ms, max 43.717 ms
+hitches (frames over 1.5 x p50 = 10.41 ms): 22 (0.51 %)
+paced: refresh interval 6.945 ms (144.0 Hz); missed frames (over 1.5 x refresh) 22 (0.513 %), refreshes missed in total 36
+GPU time p50 1.064 ms, p95 1.652 ms, p99 2.209 ms, max 15.745 ms (4288 frames with timestamps)
+render work (variant code only, no present) p50 1.481 ms, p95 2.401 ms, p99 3.573 ms, max 16.131 ms
+allocated: 20178456 bytes total, 4705.8 bytes per frame, max 31824 bytes in one frame, 4288 frames allocated
+GC collections during measurement: gen0 6, gen1 2, gen2 0
+GC heap after run: 93.8 MiB, working set 216.1 MiB
+

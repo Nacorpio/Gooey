@@ -95,12 +95,12 @@ public static class Scenario
             variant += "-dense";
 
         HarfBuzzLoader.Load();
-        var vsync = Array.IndexOf(args, "--vsync") >= 0;
-        if (vsync)
-            variant += "-vsync";
+        var paced = Array.IndexOf(args, "--paced") >= 0;
+        if (paced)
+            variant += "-paced";
         var x = (int)ReadArg(args, "--x", 40);
         var y = (int)ReadArg(args, "--y", 20);
-        using var window = new GpuWindow($"Chat List spike: {variant}", ViewportWidth, ViewportHeight, x, y) { VSync = vsync };
+        using var window = new GpuWindow($"Chat List spike: {variant}", ViewportWidth, ViewportHeight, x, y, paced);
         var renderer = create(window);
         var maxOffset = ColumnSpan(renderer.ContentHeight);
 
@@ -133,16 +133,18 @@ public static class Scenario
                     break;
             }
 
-            var offset = Math.Floor(Math.Min(maxOffset, speed * (now - scrollStart) / frequency));
             window.BeginFrame();
+            if (measuring)
+                recorder.RecordGpu(window.LastGpuMs);
             var renderStart = Stopwatch.GetTimestamp();
+            var offset = Math.Floor(Math.Min(maxOffset, speed * (renderStart - scrollStart) / frequency));
             renderer.Render(window, offset);
             recorder.RecordRender(renderStart, Stopwatch.GetTimestamp());
             window.Present();
         }
 
         window.WaitIdle();
-        var report = recorder.Report(variant, startupMs, speed, warmup, renderer.Describe());
+        var report = recorder.Report(variant, startupMs, speed, warmup, renderer.Describe(), window.RefreshIntervalMs);
         Console.WriteLine(report);
         var directory = Path.Combine(AppContext.BaseDirectory, "results");
         Directory.CreateDirectory(directory);
