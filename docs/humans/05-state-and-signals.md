@@ -39,6 +39,23 @@ await foreach (var token in model.StreamAsync(prompt))
 
 One streamed token updates one text Element. The Chat List around it does not lay out again.
 
+## Subscribing in code
+
+Elements subscribe to the Signals they read through generated bindings. Other code can subscribe directly:
+
+```csharp
+var unread = new Signal<int>(0);
+using var subscription = unread.Subscribe(badge, static (badge, count) => badge.Show(count));
+
+unread.Value = 3; // Calls badge.Show(3).
+unread.Value = 3; // Equal value: no one is notified.
+```
+
+- A write notifies subscribers only when the new value differs from the current one.
+- The Signal holds `badge` weakly, so a subscription never keeps its target alive; once `badge` is collected, its subscription ends. The callback is `static` and receives the target as a parameter, so it does not capture `badge` either.
+- Disposing the subscription stops its notifications. A subscriber may dispose it while it is being notified.
+- Reading and writing a Signal allocate nothing once subscribers are in place.
+
 ## Signal Collections
 
 A Chat List of 100,000 messages is backed by a **Signal Collection**, which reports each insert, removal and move on its own:

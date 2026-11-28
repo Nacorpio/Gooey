@@ -1,0 +1,109 @@
+namespace Gooey;
+
+/// <summary>A piece of app state that code can read, write and subscribe to.</summary>
+/// <typeparam name="T">The type of the value.</typeparam>
+/// <param name="value">The initial value.</param>
+/// <remarks>
+/// <para>A write that changes the value notifies every subscriber with the new value. A write of a value equal to the current one, by <see cref="EqualityComparer{T}.Default"/>, notifies no one.</para>
+/// <para>A Signal holds each subscribed target weakly, so subscribing does not keep the target alive. Once the target is collected, its subscription ends on its own. Pass a <see langword="static"/> lambda as the callback, and reach the target through its first parameter, so the callback does not capture the target and keep it alive.</para>
+/// <para>Reading and writing allocate nothing once subscribed. Reads and writes happen on the UI thread.</para>
+/// </remarks>
+/// <example>
+/// <code language="csharp">
+/// var unread = new Signal&lt;int&gt;(0);
+/// using var subscription = unread.Subscribe(badge, static (badge, count) =&gt; badge.Show(count));
+///
+/// unread.Value = 3;
+/// </code>
+/// </example>
+public sealed class Signal<T>(T value)
+{
+    /// <summary>The current value.</summary>
+    private T _value = value;
+
+    /// <summary>The subscribers, in the order they subscribed.</summary>
+    private Subscriber[] _subscribers = [];
+
+    /// <summary>Gets or sets the value.</summary>
+    public T Value
+    {
+        get => _value;
+        set
+        {
+            if (EqualityComparer<T>.Default.Equals(_value, value))
+                return;
+
+            _value = value;
+
+            // A subscriber may unsubscribe while being notified, which replaces the array, so iterate the array this write started with.
+            foreach (var subscriber in _subscribers)
+            {
+                if (!subscriber.Notify(value))
+                    Remove(subscriber);
+            }
+        }
+    }
+
+    /// <summary>Subscribes a target to changes of the value.</summary>
+    /// <typeparam name="TTarget">The type of the object that receives the changes.</typeparam>
+    /// <param name="target">The object that receives the changes. The Signal holds it weakly.</param>
+    /// <param name="onChanged">The method called with the target and the new value after each change. Make it <see langword="static"/> so it does not capture the target.</param>
+    /// <returns>The subscription, which unsubscribes when disposed.</returns>
+    public IDisposable Subscribe<TTarget>(TTarget target, Action<TTarget, T> onChanged)
+        where TTarget : class
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(onChanged);
+
+        var subscriber = new Subscriber<TTarget>(this, target, onChanged);
+        _subscribers = [.. _subscribers, subscriber];
+        return subscriber;
+    }
+
+    /// <summary>Removes a subscriber, if it is still subscribed.</summary>
+    /// <param name="subscriber">The subscriber to remove.</param>
+    private void Remove(Subscriber subscriber)
+    {
+        var index = Array.IndexOf(_subscribers, subscriber);
+        if (index < 0)
+            return;
+
+        _subscribers = [.. _subscribers.AsSpan(0, index), .. _subscribers.AsSpan(index + 1)];
+    }
+
+    /// <summary>A subscription to the changes of a Signal.</summary>
+    /// <param name="signal">The Signal subscribed to.</param>
+    private abstract class Subscriber(Signal<T> signal) : IDisposable
+    {
+        /// <summary>Delivers a new value to the target.</summary>
+        /// <param name="value">The new value.</param>
+        /// <returns><see langword="true"/> if the target is still alive.</returns>
+        public abstract bool Notify(T value);
+
+        /// <inheritdoc/>
+        public void Dispose() => signal.Remove(this);
+    }
+
+    /// <summary>A subscription that delivers changes to a weakly held target.</summary>
+    /// <typeparam name="TTarget">The type of the target.</typeparam>
+    /// <param name="signal">The Signal subscribed to.</param>
+    /// <param name="target">The object that receives the changes.</param>
+    /// <param name="onChanged">The method called with the target and the new value.</param>
+    private sealed class Subscriber<TTarget>(Signal<T> signal, TTarget target, Action<TTarget, T> onChanged)
+        : Subscriber(signal)
+        where TTarget : class
+    {
+        /// <summary>The target, held weakly so the subscription does not keep it alive.</summary>
+        private readonly WeakReference<TTarget> _target = new(target);
+
+        /// <inheritdoc/>
+        public override bool Notify(T value)
+        {
+            if (!_target.TryGetTarget(out var alive))
+                return false;
+
+            onChanged(alive, value);
+            return true;
+        }
+    }
+}
