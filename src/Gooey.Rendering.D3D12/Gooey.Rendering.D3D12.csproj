@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Rendering.D3D12</AssemblyName>
+    <RootNamespace>$(ProductName).Rendering.D3D12</RootNamespace>
+    <Description>The Direct3D 12 renderer of $(ProductName).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gooey\Gooey.csproj" />
+  </ItemGroup>
+
+</Project>
