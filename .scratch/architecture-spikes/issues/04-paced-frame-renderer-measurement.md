@@ -1,6 +1,6 @@
 # Measure the renderer with paced frames to decide ADR-0002
 
-Status: needs-triage
+Status: claimed
 Type: prototype
 Blocked by: 01
 
