@@ -98,6 +98,18 @@ To keep option 3 possible later, data reaches gadgets only through **one narrow 
 5. **First-party gadgets**: an app's own compiled gadgets that bind to that app's Signals are trusted by the app that ships them and need no prompt; the permission model applies to gadgets installed as data.
 6. **Policy**: an administrator or an app can provide a policy file (or registry policy) with allowed and denied sources and publishers, which the host applies before asking the user.
 
+## Tickets and what comes later (2026-11-28)
+
+Ticketed under `issues/`: one compiled gadget on the desktop, many gadgets in one host process, modes, drag and snap, auto-hide, opt-in `WorkerW` pinning, the data source registry, grant storage, and the policy file. These do not need UI Documents.
+
+Ticketed when UI Documents (ADR-0013, no spec yet), the `components` spec and the Property Grid exist:
+
+- Loading gadgets as data (UI Document, Theme and manifest), with undeclared bindings failing at load and denied bindings showing a placeholder.
+- The consent screen and just-in-time Allow, with the Personal plus Outbound combination rule, and generated gadgets starting with Public grants only.
+- The gadget gallery with its Permissions page and the `gadget.revoke` Command.
+- Gadget actions as Commands, and Agents adding or updating gadgets.
+- Export to the Windows 11 Widgets board.
+
 ## Open questions
 
 - Who defines the Data Source Risk tier of a data source contributed by an Extension, and can an app raise it?
