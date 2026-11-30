@@ -1,6 +1,6 @@
 namespace Gooey.Platform;
 
-/// <summary>The operating system services Gooey needs: windows and the message loop of the UI thread.</summary>
+/// <summary>The operating system services Gooey needs: windows, fonts and the message loop of the UI thread.</summary>
 /// <remarks>
 /// <para>
 /// Each operating system implements this interface in its own package, such as <c>Gooey.Platform.Windows</c>, so the
@@ -21,6 +21,9 @@ namespace Gooey.Platform;
 /// </example>
 public interface IPlatform
 {
+    /// <summary>Gets the fonts of the operating system and the shaper that Text Elements are shaped with.</summary>
+    public IFontSystem Fonts { get; }
+
     /// <summary>Creates a hidden window on the calling thread.</summary>
     /// <param name="options">The title and client size of the window.</param>
     /// <param name="events">The receiver of the window's events.</param>

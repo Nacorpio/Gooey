@@ -18,3 +18,5 @@ Gooey stores a color as a public 16-byte `Color` struct: four `float`s in extend
 - A `Color` is 16 bytes. Struct-of-arrays storage (ADR-0003) may pack color arrays to 8 bits per channel where the values allow, so dense screens do not pay four times the memory.
 - The swap chain stays SDR sRGB, so colors outside sRGB display clipped until the renderer gains HDR swap chains; the Color Picker warns about them.
 - One public `Contrast` utility (WCAG 2.2 and APCA) is built on this model and shared by every tool that judges readability.
+
+Note (2026-11-30): glyph coverage is the one exception to blending in gamma sRGB. Text blends its antialiased edges in linear light, which ADR-0002's condition of text quality at Skia's level requires (core-framework ticket 13), so the edges of a translucent Text and of a translucent Box of the same color blend differently. Text colors are decoded from extended sRGB in the shader, but the render target view clamps them to sRGB, like every other color on the SDR swap chain.

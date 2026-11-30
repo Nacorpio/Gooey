@@ -38,6 +38,9 @@ public sealed class Window : IDisposable
     /// <summary>The operating system window.</summary>
     private readonly IPlatformWindow _platformWindow;
 
+    /// <summary>The fonts Text Elements are found and shaped with.</summary>
+    private readonly IFontSystem _fonts;
+
     /// <summary>The GPU backend the render thread creates its surface with.</summary>
     private readonly IGpuBackend _gpu;
 
@@ -96,7 +99,7 @@ public sealed class Window : IDisposable
     /// The draw list buffers. One may be drawn by the render thread, one may wait in <see cref="_pendingPacket"/>, and
     /// the UI thread builds the next frame into the third, so no frame ever writes into a buffer another thread reads.
     /// </summary>
-    private readonly Quad[][] _quadBuffers = [[], [], []];
+    private readonly DrawListBuffer[] _drawLists = [new(), new(), new()];
 
     /// <summary>The index of the draw list buffer the render thread is drawing, or <c>-1</c>. Guarded by <see cref="_gate"/>.</summary>
     private int _renderingBuffer = -1;
@@ -115,6 +118,7 @@ public sealed class Window : IDisposable
         ArgumentNullException.ThrowIfNull(options);
 
         _platform = platform;
+        _fonts = platform.Fonts;
         _gpu = gpu;
         _uiThreadId = Environment.CurrentManagedThreadId;
         _ownsFrameQueue = FrameQueue.Current is null;
@@ -180,11 +184,40 @@ public sealed class Window : IDisposable
         VerifyCornerRadius(cornerRadius, nameof(cornerRadius));
         VerifyUiThread();
 
-        var id = Elements.Add(bounds, fill, cornerRadius);
-        ReserveQuads(Elements.Count);
+        var id = Elements.AddBox(bounds, fill, cornerRadius);
+        ReserveDrawLists();
         Invalidate();
 
         return new Box(this, id);
+    }
+
+    /// <summary>Adds one line of text, drawn over the background and over Elements added before it.</summary>
+    /// <remarks>
+    /// <para>
+    /// The font is found through the operating system at once, and the text is shaped with HarfBuzz before the next frame.
+    /// </para>
+    /// </remarks>
+    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the client area.</param>
+    /// <param name="content">The text.</param>
+    /// <param name="font">The font, which must be installed on the operating system.</param>
+    /// <param name="color">The text color.</param>
+    /// <returns>A handle that reads and changes the new Text.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="content"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The family of <paramref name="font"/> is empty or not installed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size of <paramref name="font"/> is not a positive number.</exception>
+    /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
+    public Text AddText(Point origin, string content, Font font, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        VerifyUiThread();
+        var face = FindFace(font, nameof(font));
+
+        var id = Elements.AddText(origin, content, font, face, color);
+        ReserveDrawLists();
+        Invalidate();
+
+        return new Text(this, id);
     }
 
     /// <summary>Changes one value of an Element, and presents a frame if the value is new.</summary>
@@ -204,6 +237,75 @@ public sealed class Window : IDisposable
         Invalidate();
     }
 
+    /// <summary>Changes the text of a Text, and presents a frame if the text is new.</summary>
+    /// <param name="id">The Text.</param>
+    /// <param name="content">The new text.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="content"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
+    internal void SetTextContent(ElementId id, string content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        VerifyUiThread();
+        if (content == Elements.Content(id))
+            return;
+
+        Elements.SetContent(id, content);
+        Invalidate();
+    }
+
+    /// <summary>Changes the font of a Text, and presents a frame if the font is new.</summary>
+    /// <param name="id">The Text.</param>
+    /// <param name="font">The new font.</param>
+    /// <exception cref="ArgumentException">The family of <paramref name="font"/> is empty or not installed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size of <paramref name="font"/> is not a positive number.</exception>
+    /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
+    internal void SetTextFont(ElementId id, Font font)
+    {
+        VerifyUiThread();
+        if (font == Elements.Font(id))
+            return;
+
+        var face = FindFace(font, nameof(font));
+        Elements.SetFont(id, font, face);
+        Invalidate();
+    }
+
+    /// <summary>Gets the rectangle of a Text, shaping it first if its text or font changed since the last frame.</summary>
+    /// <param name="id">The Text.</param>
+    /// <returns>The rectangle of the shaped line.</returns>
+    /// <exception cref="InvalidOperationException">The Text must be shaped, and the method is called from a thread other than the UI thread.</exception>
+    internal Rect GetShapedBounds(ElementId id)
+    {
+        if (Elements.NeedsShaping(id))
+        {
+            VerifyUiThread();
+            Elements.Shape(id, _fonts);
+        }
+
+        return Elements.Bounds(id);
+    }
+
+    /// <summary>Finds the font face of a font through the platform.</summary>
+    /// <param name="font">The font.</param>
+    /// <param name="name">The name of the argument that holds it.</param>
+    /// <returns>The font face.</returns>
+    /// <exception cref="ArgumentException">The family of <paramref name="font"/> is empty or not installed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size of <paramref name="font"/> is not a positive number.</exception>
+    private FontFace FindFace(Font font, string name)
+    {
+        if (string.IsNullOrEmpty(font.Family))
+            throw new ArgumentException("The font family must not be empty.", name);
+
+        if (!(font.Size > 0f) || float.IsPositiveInfinity(font.Size))
+            throw new ArgumentOutOfRangeException(name, font.Size, "The font size must be a positive number of pixels.");
+
+        if (!_fonts.TryFindFace(font.Family, out var face))
+            throw new ArgumentException($"No font family named '{font.Family}' is installed.", name);
+
+        return face;
+    }
+
     /// <summary>Throws unless a corner radius is zero or more.</summary>
     /// <param name="cornerRadius">The corner radius, in physical pixels.</param>
     /// <param name="name">The name of the argument that holds it.</param>
@@ -214,16 +316,11 @@ public sealed class Window : IDisposable
             throw new ArgumentOutOfRangeException(name, cornerRadius, "The corner radius must be zero or more.");
     }
 
-    /// <summary>Grows every draw list buffer to hold a number of quads, so frames allocate nothing once the Elements exist.</summary>
-    /// <param name="count">The number of quads.</param>
-    private void ReserveQuads(int count)
+    /// <summary>Grows every draw list buffer to hold the draw list of every Element, so frames allocate nothing once the Elements exist and are shaped.</summary>
+    private void ReserveDrawLists()
     {
-        // A buffer may be in use by the render thread; replacing it leaves that thread its own reference to the old array.
-        for (var i = 0; i < _quadBuffers.Length; i++)
-        {
-            if (_quadBuffers[i].Length < count)
-                _quadBuffers[i] = new Quad[Math.Max(count, _quadBuffers[i].Length * 2)];
-        }
+        foreach (var drawList in _drawLists)
+            drawList.Reserve(Elements.BoxCount, Elements.TextCount, Elements.GlyphCount);
     }
 
     /// <summary>Marks the window as changed, so it presents one frame soon.</summary>
@@ -303,13 +400,15 @@ public sealed class Window : IDisposable
         var startBytes = GC.GetAllocatedBytesForCurrentThread();
 
         _invalid = false;
+        var shaped = Elements.ShapeChangedTexts(_fonts);
+        ReserveDrawLists();
+
         int buffer;
         lock (_gate)
-            buffer = FreeQuadBuffer();
+            buffer = FreeDrawListBuffer();
 
-        var quads = BuildQuads(buffer);
-        var packet = new FramePacket(++_frameNumber, _size, Background, quads);
-        var cost = new UiFrameCost(Stopwatch.GetElapsedTime(startTime), GC.GetAllocatedBytesForCurrentThread() - startBytes);
+        var packet = BuildPacket(++_frameNumber, _drawLists[buffer]);
+        var cost = new UiFrameCost(Stopwatch.GetElapsedTime(startTime), GC.GetAllocatedBytesForCurrentThread() - startBytes, shaped);
 
         lock (_gate)
         {
@@ -323,11 +422,11 @@ public sealed class Window : IDisposable
     }
 
     /// <summary>Picks the draw list buffer that neither the render thread nor the waiting packet uses.</summary>
-    /// <returns>The index of a buffer in <see cref="_quadBuffers"/> that the UI thread may overwrite.</returns>
+    /// <returns>The index of a buffer in <see cref="_drawLists"/> that the UI thread may overwrite.</returns>
     /// <remarks>Call it while holding <see cref="_gate"/>.</remarks>
-    private int FreeQuadBuffer()
+    private int FreeDrawListBuffer()
     {
-        for (var i = 0; i < _quadBuffers.Length; i++)
+        for (var i = 0; i < _drawLists.Length; i++)
         {
             if (i != _renderingBuffer && i != _pendingBuffer)
                 return i;
@@ -336,15 +435,21 @@ public sealed class Window : IDisposable
         throw new InvalidOperationException("Every draw list buffer is in use, which three buffers rule out.");
     }
 
-    /// <summary>Writes the draw list of every Element into a buffer that <see cref="ReserveQuads"/> has sized.</summary>
-    /// <param name="buffer">The index of the buffer in <see cref="_quadBuffers"/>.</param>
-    /// <returns>The draw list, back to front.</returns>
-    private ReadOnlyMemory<Quad> BuildQuads(int buffer)
+    /// <summary>Writes the draw list of every Element into a buffer that <see cref="ReserveDrawLists"/> has sized, and wraps it in a frame packet.</summary>
+    /// <param name="frameNumber">The number of the frame.</param>
+    /// <param name="drawList">The buffer.</param>
+    /// <returns>The frame packet.</returns>
+    private FramePacket BuildPacket(long frameNumber, DrawListBuffer drawList)
     {
-        var quads = _quadBuffers[buffer];
-        Elements.WriteQuads(quads);
+        Elements.WriteDrawList(drawList.Quads, drawList.GlyphRuns, drawList.Glyphs);
 
-        return new ReadOnlyMemory<Quad>(quads, 0, Elements.Count);
+        return new FramePacket(
+            frameNumber,
+            _size,
+            Background,
+            new ReadOnlyMemory<Quad>(drawList.Quads, 0, Elements.BoxCount),
+            new ReadOnlyMemory<GlyphRun>(drawList.GlyphRuns, 0, Elements.TextCount),
+            new ReadOnlyMemory<Glyph>(drawList.Glyphs, 0, Elements.GlyphCount));
     }
 
     /// <summary>Applies a new client size on the UI thread.</summary>
@@ -409,7 +514,7 @@ public sealed class Window : IDisposable
                 var presentedTimestamp = Stopwatch.GetTimestamp();
                 var renderTime = Stopwatch.GetElapsedTime(startTime, presentedTimestamp);
                 var renderBytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
-                Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes, presentedTimestamp));
+                Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes, presentedTimestamp, uiCost.ShapedTextElements));
 
                 lock (_gate)
                 {
@@ -485,7 +590,8 @@ public sealed class Window : IDisposable
     /// <summary>What the UI thread spent building one frame packet.</summary>
     /// <param name="Time">The time spent.</param>
     /// <param name="AllocatedBytes">The bytes allocated.</param>
-    private readonly record struct UiFrameCost(TimeSpan Time, long AllocatedBytes);
+    /// <param name="ShapedTextElements">The number of Text Elements shaped.</param>
+    private readonly record struct UiFrameCost(TimeSpan Time, long AllocatedBytes, int ShapedTextElements);
 
     /// <summary>Forwards the events of the operating system window to the window on the UI thread.</summary>
     /// <param name="owner">The window that receives the events.</param>

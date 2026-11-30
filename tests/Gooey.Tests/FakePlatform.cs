@@ -1,5 +1,6 @@
 using Gooey;
 using Gooey.Platform;
+using Gooey.Platform.Windows;
 
 /// <summary>A platform for tests that runs requested frames only when a test asks, on the test's thread.</summary>
 public sealed class FakePlatform : IPlatform
@@ -9,6 +10,11 @@ public sealed class FakePlatform : IPlatform
 
     /// <summary>Gets the window created last.</summary>
     public FakePlatformWindow LastWindow => _windows[^1];
+
+    /// <inheritdoc/>
+    public IFontSystem Fonts => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045)
+        ? WindowsFontSystem.Shared
+        : throw new PlatformNotSupportedException("The tests need Windows 10 22H2 or later.");
 
     /// <inheritdoc/>
     public IPlatformWindow CreateWindow(WindowOptions options, IPlatformWindowEvents events)

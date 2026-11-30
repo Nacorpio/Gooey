@@ -72,6 +72,9 @@ public sealed unsafe class Win32Platform : IPlatform
     }
 
     /// <inheritdoc/>
+    public IFontSystem Fonts => WindowsFontSystem.Shared;
+
+    /// <inheritdoc/>
     public void Run()
     {
         while (DispatchPending())

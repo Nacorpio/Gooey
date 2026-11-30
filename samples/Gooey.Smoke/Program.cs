@@ -11,9 +11,9 @@ namespace Gooey.Smoke;
 /// <summary>The NativeAOT smoke app, which CI publishes and runs to prove the packages stay trim- and AOT-clean.</summary>
 /// <remarks>
 /// <para>
-/// The app invokes a Command by name. Then it opens a window that clears to a color and draws a rounded rectangle on
-/// its render thread, checks that it presents its first frame, one frame for a resize and none while idle, and closes
-/// it. With <c>--interactive</c> the window stays open until the user closes it.
+/// The app invokes a Command by name. Then it opens a window that draws a Box and a line of text on its render thread,
+/// checks that it presents its first frame, one frame for a resize and none while idle, and closes it. With
+/// <c>--interactive</c> the window stays open until the user closes it.
 /// </para>
 /// <para>
 /// The app prints its cold start, the time from process start to its first presented frame, on a line that starts
@@ -45,7 +45,8 @@ public static class Program
         {
             Background = new Color(0.16f, 0.38f, 0.72f),
         };
-        window.AddBox(new Rect(80f, 80f, 320f, 180f), new Color(0.96f, 0.62f, 0.2f), cornerRadius: 24f);
+        window.AddBox(new Rect(16f, 16f, 320f, 48f), Color.White, cornerRadius: 8f);
+        window.AddText(new Point(28f, 26f), "Gooey draws text with HarfBuzz", new Font("Segoe UI", 20f), Color.Black);
 
         if (args.Contains("--interactive"))
         {
@@ -77,7 +78,7 @@ public static class Program
             return Fail($"The window presented {window.Timeline.FramesPresented} frames instead of 2.");
 
         window.Close();
-        Console.WriteLine("Gooey smoke app invoked a Command, drew a rounded rectangle, presented 2 frames and none while idle, and ran to a clean exit.");
+        Console.WriteLine("Gooey smoke app invoked a Command, drew a Box and a line of text, presented 2 frames and none while idle, and ran to a clean exit.");
 
         return 0;
     }

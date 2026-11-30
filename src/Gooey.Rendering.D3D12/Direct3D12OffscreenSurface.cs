@@ -30,6 +30,12 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     /// <summary>The render target format, gamma-encoded sRGB values written as they are, as on the swap chain.</summary>
     private const DXGI_FORMAT Format = DXGI_FORMAT_B8G8R8A8_UNORM;
 
+    /// <summary>The format of the second view of the render target, which blends glyphs in linear light.</summary>
+    private const DXGI_FORMAT SrgbFormat = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+
+    /// <summary>The format the render target is created with, so it can have both views.</summary>
+    private const DXGI_FORMAT TypelessFormat = DXGI_FORMAT_B8G8R8A8_TYPELESS;
+
     /// <summary>Guards the readback buffer between the render thread and <see cref="Capture"/>.</summary>
     private readonly Lock _gate = new();
 
@@ -45,7 +51,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     /// <summary>The command list every frame is recorded into.</summary>
     private readonly ID3D12GraphicsCommandList* _commandList;
 
-    /// <summary>The heap that holds the render target view.</summary>
+    /// <summary>The heap that holds the plain render target view, then the sRGB one.</summary>
     private readonly ID3D12DescriptorHeap* _rtvHeap;
 
     /// <summary>The fence the queue signals after each frame.</summary>
@@ -55,7 +61,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     private readonly HANDLE _fenceEvent;
 
     /// <summary>Draws each frame's draw list; one slot suffices, since every frame is waited for.</summary>
-    private readonly QuadRenderer _quads;
+    private readonly DrawListRenderer _drawList;
 
     /// <summary>The texture each frame is drawn into, kept in the copy source state between frames.</summary>
     private ID3D12Resource* _target;
@@ -113,7 +119,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         Direct3D12Surface.ThrowIfFailed(commandList->Close());
         _commandList = commandList;
 
-        var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC { Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV, NumDescriptors = 1 };
+        var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC { Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV, NumDescriptors = 2 };
         ID3D12DescriptorHeap* rtvHeap;
         Direct3D12Surface.ThrowIfFailed(_device->CreateDescriptorHeap(&heapDesc, __uuidof<ID3D12DescriptorHeap>(), (void**)&rtvHeap));
         _rtvHeap = rtvHeap;
@@ -122,7 +128,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         Direct3D12Surface.ThrowIfFailed(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof<ID3D12Fence>(), (void**)&fence));
         _fence = fence;
         _fenceEvent = CreateEventW(null, false, false, null);
-        _quads = new QuadRenderer(_device, Format, 1);
+        _drawList = new DrawListRenderer(_device, Format, SrgbFormat, 1);
 
         CreateTargets(size.IsEmpty ? new PixelSize(1, 1) : size);
     }
@@ -150,7 +156,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             var rtv = _rtvHeap->GetCPUDescriptorHandleForHeapStart();
             var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
             _commandList->ClearRenderTargetView(rtv, color, 0, null);
-            _quads.Draw(_commandList, rtv, _size, 0, packet.Quads.Span);
+            _drawList.Draw(_commandList, rtv, SrgbRenderTargetView(), _size, 0, packet);
             Transition(D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
 
             var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = _target, Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
@@ -223,7 +229,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             WaitForIdle();
 
             ReleaseTargets();
-            _quads.Dispose();
+            _drawList.Dispose();
             _commandList->Release();
             _allocator->Release();
             _rtvHeap->Release();
@@ -245,7 +251,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             Height = (uint)size.Height,
             DepthOrArraySize = 1,
             MipLevels = 1,
-            Format = Format,
+            Format = TypelessFormat,
             SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
             Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
             Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
@@ -255,7 +261,10 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &textureDesc,
             D3D12_RESOURCE_STATE_COPY_SOURCE, null, __uuidof<ID3D12Resource>(), (void**)&target));
         _target = target;
-        _device->CreateRenderTargetView(target, null, _rtvHeap->GetCPUDescriptorHandleForHeapStart());
+        var viewDesc = new D3D12_RENDER_TARGET_VIEW_DESC { Format = Format, ViewDimension = D3D12_RTV_DIMENSION.D3D12_RTV_DIMENSION_TEXTURE2D };
+        _device->CreateRenderTargetView(target, &viewDesc, _rtvHeap->GetCPUDescriptorHandleForHeapStart());
+        viewDesc.Format = SrgbFormat;
+        _device->CreateRenderTargetView(target, &viewDesc, SrgbRenderTargetView());
 
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint;
         ulong totalBytes;
@@ -282,6 +291,13 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
 
         _size = size;
     }
+
+    /// <summary>Gets the sRGB render target view.</summary>
+    /// <returns>The CPU handle of the view.</returns>
+    private D3D12_CPU_DESCRIPTOR_HANDLE SrgbRenderTargetView() => new()
+    {
+        ptr = _rtvHeap->GetCPUDescriptorHandleForHeapStart().ptr + _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV),
+    };
 
     /// <summary>Releases the render target and the readback buffer once the GPU has finished with them.</summary>
     private void ReleaseTargets()

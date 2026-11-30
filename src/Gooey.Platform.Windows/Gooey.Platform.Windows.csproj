@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="HarfBuzzSharp" />
     <PackageReference Include="TerraFX.Interop.Windows" />
   </ItemGroup>
 

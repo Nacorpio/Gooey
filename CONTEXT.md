@@ -14,6 +14,18 @@ _Avoid_: Widget, control, view, node
 The primitive rectangle Element: a filled rectangle with rounded corners, drawn as one quad. Not to be confused with Components whose names end in "Box", such as Text Box.
 _Avoid_: Rectangle, panel, div
 
+**Text**:
+The primitive text Element: one line of text in one font, size and color, shaped with HarfBuzz and drawn as one Glyph Run. Not to be confused with the Text Box Component, which edits text.
+_Avoid_: Label, text block, run
+
+**Glyph Run**:
+The shaped glyphs of one Text in a frame's draw list, each a glyph index placed at a pen position on the baseline, drawn from the Glyph Atlas.
+_Avoid_: Text run, shaped string
+
+**Glyph Atlas**:
+The texture that holds the coverage of every glyph drawn so far, each rasterized once per size and quarter-pixel position.
+_Avoid_: Font texture, glyph cache
+
 **Component**:
 A reusable, named kind of Element that pairs default Behaviors with a default Visual, such as Button or Chat List.
 _Avoid_: Control, template, widget class

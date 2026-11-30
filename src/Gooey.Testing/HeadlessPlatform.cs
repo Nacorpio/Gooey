@@ -1,4 +1,5 @@
 using Gooey.Platform;
+using Gooey.Platform.Windows;
 
 namespace Gooey.Testing;
 
@@ -22,6 +23,16 @@ public sealed class HeadlessPlatform : IPlatform
 {
     /// <summary>The windows that are open.</summary>
     private readonly List<HeadlessPlatformWindow> _windows = [];
+
+    /// <summary>Gets or sets the fonts Text Elements are found and shaped with. The default is the fonts of Windows, <see cref="WindowsFontSystem.Shared"/>.</summary>
+    /// <exception cref="PlatformNotSupportedException">The property is read without a value on an operating system older than Windows 10 22H2.</exception>
+    public IFontSystem Fonts
+    {
+        get => field ?? (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045)
+            ? WindowsFontSystem.Shared
+            : throw new PlatformNotSupportedException("The default fonts of a headless platform need Windows 10 22H2 or later."));
+        init;
+    }
 
     /// <inheritdoc/>
     public IPlatformWindow CreateWindow(WindowOptions options, IPlatformWindowEvents events)

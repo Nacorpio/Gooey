@@ -4,55 +4,41 @@ Gooey draws with its own small GPU renderer instead of Skia (ADR-0002, accepted 
 
 ## From Elements to pixels
 
-The diagram shows the full design, carried over from the Chat List spike. The first milestone (M1) builds the rectangle half of it; the next section shows what runs today.
-
 ```mermaid
 flowchart LR
-    Store["Element store<br/>Top[], Height[], ...<br/>(structs in arrays)"] --> Visible["Find visible range<br/>binary search on Top[]"]
-    Visible --> Shape{"Shaped text<br/>cached?"}
-    Shape -- no --> HB["HarfBuzz shapes the line<br/>into a ring arena"]
-    Shape -- yes --> Emit
-    HB --> Emit["Write quad instances<br/>bubble: rounded-rect quad<br/>each glyph: atlas quad"]
-    Atlas["Glyph atlas<br/>one texture, filled on first use"] --> Emit
-    Emit --> Buffer["Persistently mapped<br/>upload buffer"]
-    Buffer --> Draw["One instanced draw call<br/>4 vertices x N instances"]
-    Draw --> GPU["Pixel shader<br/>SDF for rounded corners,<br/>atlas coverage for glyphs"]
+    subgraph UI["UI thread"]
+        Store["Element store<br/>Bounds[], Fill[], Content[], ...<br/>(structs in arrays)"] --> Shape{"Text or font<br/>changed?"}
+        Shape -- yes --> HB["HarfBuzz shapes<br/>that Text only"]
+        Shape -- no --> Emit
+        HB --> Emit["Write the draw list:<br/>a quad per Box,<br/>a Glyph Run per Text"]
+    end
+    Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs"]
+    subgraph Render["Render thread"]
+        Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>each glyph once"]
+        Atlas --> Buffer["Persistently mapped<br/>upload buffers"]
+        Buffer --> Draw["Instanced draw calls<br/>back to front"]
+        Draw --> GPU["Pixel shaders<br/>SDF for rounded corners,<br/>atlas coverage for glyphs"]
+    end
     GPU --> Present["Present"]
 ```
 
-In the full design each quad is a 48-byte instance: position, size, texture coordinates, color, kind and corner radius. The GPU expands every instance into a rectangle, and the pixel shader decides whether it is a rounded rectangle (a signed distance field gives smooth corners at any size) or a glyph (coverage from the atlas).
+The UI thread shapes a Text with HarfBuzz (ADR-0020) only when its text or font changes, and keeps the shaped glyphs with the Element; moving it or changing its color reuses them. Each frame it writes the draw list into one of three reused buffers and hands the frame packet to the render thread (ADR-0024).
 
-## What M1 draws today
+A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it once at one of four positions within a pixel. Quads and Glyph Runs are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
 
-M1 draws Boxes: filled rectangles with rounded corners. `Window.AddBox` stores each Box as a row in struct-of-arrays Element storage (ADR-0003), and returns a `Box` handle that changes its bounds, fill or corner radius. Every change invalidates the window, which presents one frame.
+Glyphs blend in linear light: they are drawn through an sRGB view of the render target, so the GPU decodes the pixels below, blends, and encodes the result. Everything else blends in gamma-encoded sRGB, as browsers do (ADR-0027).
 
-```mermaid
-flowchart LR
-    App["window.AddBox(bounds, fill, radius)"] --> Store["Element store<br/>Rect[], Color[], float[]"]
-    Store --> Build["UI thread writes the draw list<br/>into one of three reused Quad[] buffers"]
-    Build --> Packet["FramePacket<br/>clear color + Quads"]
-    Packet --> RT["Render thread:<br/>clear, copy quads into the<br/>slot's mapped upload buffer"]
-    RT --> Draw["One instanced draw call<br/>4 vertices x N quads"]
-    Draw --> PS["Pixel shader:<br/>SDF rounded rectangle,<br/>straight alpha in gamma sRGB"]
-    PS --> Present["Present"]
-```
+## Why this is fast
 
-```csharp
-var platform = new Win32Platform();
-using var window = new Window(platform, new Direct3D12Backend(), new WindowOptions("Hello", new PixelSize(640, 400)));
-var box = window.AddBox(new Rect(80, 80, 320, 180), new Color(0.96f, 0.62f, 0.2f), cornerRadius: 24);
-box.Fill = new Color(0.2f, 0.7f, 0.4f); // presents one frame
-platform.Run();
-```
-
-- A quad is 36 bytes: bounds, color and corner radius. Glyph quads arrive with text (core-framework ticket 13).
-- The three draw list buffers let the UI thread build a frame while the render thread draws another and a third waits, so no thread writes into a buffer another one reads, and a steady frame allocates nothing.
-- Each swap chain buffer has its own upload buffer, mapped once and grown only when the draw list outgrows it.
-- Colors blend with straight alpha in gamma sRGB (ADR-0027). The shaders compile at runtime when the render thread creates its surface.
+- **Few draw calls**: one per run of quads and one per Text, whatever the number of glyphs.
+- **No allocations**: instances are written straight into GPU-visible memory that stays mapped, and the draw list buffers are reused, so a frame allocates 0 bytes once its text is shaped and its glyphs are in the atlas.
+- **Shared glyphs**: every "e" on screen uses the same atlas entry (the Flyweight pattern).
+- **Shaping only on change**: changing one Text reshapes that Text and no other.
+- **Damage tracking** (planned): an unchanged frame records nothing.
 
 ## How fast a window opens
 
-ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented frame. The NativeAOT smoke app (`samples/Gooey.Smoke`) opens a window with a Box and prints that time; `eng/Measure-ColdStart.ps1` runs it 11 times, takes the median and compares it with the baseline of the runner type in `eng/performance-baselines.json`. CI runs it on every change and fails when the median exceeds the baseline by more than the tolerance.
+ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented frame. The NativeAOT smoke app (`samples/Gooey.Smoke`) opens a window with a Box and a line of text and prints that time; `eng/Measure-ColdStart.ps1` runs it 11 times, takes the median and compares it with the baseline of the runner type in `eng/performance-baselines.json`. CI runs it on every change and fails when the median exceeds the baseline by more than the tolerance.
 
 ```mermaid
 flowchart LR
@@ -64,14 +50,6 @@ flowchart LR
 ```
 
 The first frame's `FrameRecord.PresentedTimestamp` and the time the operating system recorded for the process start give the cold start without guessing when the frame was shown. On the reference machine, creating the hardware Direct3D 12 device takes most of the time today, about 300 ms; the baseline file records the latest numbers.
-
-## Why this is fast
-
-- **One draw call per frame**, whatever the number of Elements.
-- **No allocations**: instances are written straight into GPU-visible memory that is mapped once at startup.
-- **Shared glyphs**: every "e" on screen uses the same atlas entry (the Flyweight pattern).
-- **Cached shaping**: a line is shaped once and reused while it stays in the ring arena.
-- **Damage tracking** (planned): an unchanged frame records nothing.
 
 ## What the Chat List spike measured
 
@@ -94,4 +72,4 @@ The storage design (ADR-0003) was accepted. A second measurement with frames pac
 
 ## Text quality comes first
 
-Speed does not excuse worse text. Before the renderer replaces Skia for real, its glyphs must match Skia's quality: subpixel positioning, gamma-correct blending and color emoji. See the design principles in `AGENTS.md`.
+Speed does not excuse worse text: the renderer's glyphs must match Skia's quality (ADR-0002). Glyphs are placed at quarter-pixel horizontal positions and blended in linear light, and a line of Segoe UI at 16 pixels differs from Skia's rendering of the same glyph positions by 0.33 levels out of 255 on average, with the same number of solid and antialiased pixels (`docs/specs/core-framework/issues/13-draw-one-line-of-text.md`). Color emoji and font fallback are still to do. See the design principles in `AGENTS.md`.
