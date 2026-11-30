@@ -10,6 +10,10 @@ A high-performance UI framework for .NET that owns its own windowing, input and 
 A single unit of UI in the tree, with a position, a size, an appearance and interaction logic.
 _Avoid_: Widget, control, view, node
 
+**Box**:
+The primitive rectangle Element: a filled rectangle with rounded corners, drawn as one quad. Not to be confused with Components whose names end in "Box", such as Text Box.
+_Avoid_: Rectangle, panel, div
+
 **Component**:
 A reusable, named kind of Element that pairs default Behaviors with a default Visual, such as Button or Chat List.
 _Avoid_: Control, template, widget class

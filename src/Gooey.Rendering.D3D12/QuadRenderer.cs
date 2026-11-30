@@ -1,0 +1,342 @@
+using System.Runtime.InteropServices;
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.DirectX.D3D_PRIMITIVE_TOPOLOGY;
+using static TerraFX.Interop.DirectX.D3D_ROOT_SIGNATURE_VERSION;
+using static TerraFX.Interop.DirectX.D3D12_BLEND;
+using static TerraFX.Interop.DirectX.D3D12_BLEND_OP;
+using static TerraFX.Interop.DirectX.D3D12_CULL_MODE;
+using static TerraFX.Interop.DirectX.D3D12_FILL_MODE;
+using static TerraFX.Interop.DirectX.D3D12_HEAP_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_INPUT_CLASSIFICATION;
+using static TerraFX.Interop.DirectX.D3D12_LOGIC_OP;
+using static TerraFX.Interop.DirectX.D3D12_PRIMITIVE_TOPOLOGY_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_DIMENSION;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_STATES;
+using static TerraFX.Interop.DirectX.D3D12_ROOT_PARAMETER_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_ROOT_SIGNATURE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_SHADER_VISIBILITY;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_LAYOUT;
+using static TerraFX.Interop.DirectX.DirectX;
+using static TerraFX.Interop.DirectX.DXGI_FORMAT;
+using static TerraFX.Interop.Windows.Windows;
+
+namespace Gooey.Rendering.D3D12;
+
+/// <summary>Draws a frame's draw list as one instanced draw call of quads, each shaded as an antialiased rounded rectangle (ADR-0002).</summary>
+/// <remarks>
+/// <para>
+/// Each slot owns a persistently mapped upload buffer that the draw list is copied into as it is, so a frame allocates
+/// nothing once the buffer is large enough. A surface uses one slot per frame in flight and must only draw into a slot
+/// whose previous frame the GPU has finished.
+/// </para>
+/// </remarks>
+internal sealed unsafe class QuadRenderer : IDisposable
+{
+    /// <summary>The number of quads an upload buffer holds before it first grows.</summary>
+    private const int InitialCapacity = 256;
+
+    /// <summary>The offset of <see cref="Quad.Bounds"/> in a <see cref="Quad"/>, in bytes.</summary>
+    private const uint BoundsOffset = 0;
+
+    /// <summary>The offset of <see cref="Quad.Color"/> in a <see cref="Quad"/>, in bytes.</summary>
+    private const uint ColorOffset = 16;
+
+    /// <summary>The offset of <see cref="Quad.CornerRadius"/> in a <see cref="Quad"/>, in bytes.</summary>
+    private const uint CornerRadiusOffset = 32;
+
+    /// <summary>
+    /// The shader. Each quad is drawn one pixel larger on every side than its rectangle, so the antialiased edge is never
+    /// clipped when the rectangle does not sit on whole pixels; the pixel shader turns the signed distance to the rounded
+    /// rectangle into coverage.
+    /// </summary>
+    private static ReadOnlySpan<byte> ShaderSource => """
+        cbuffer Constants : register(b0) { float2 Viewport; };
+        struct VertexInput { float4 rect : RECT; float4 color : COLOR; float radius : RADIUS; uint vertex : SV_VertexID; };
+        struct PixelInput { float4 position : SV_Position; float2 local : LOCAL; nointerpolation float4 color : COLOR;
+            nointerpolation float2 halfSize : HALFSIZE; nointerpolation float radius : RADIUS; };
+        PixelInput vs(VertexInput input)
+        {
+            float2 corner = float2(input.vertex & 1, input.vertex >> 1);
+            float2 halfSize = input.rect.zw * 0.5;
+            float2 local = (corner * 2 - 1) * (halfSize + 1);
+            float2 position = input.rect.xy + halfSize + local;
+            PixelInput output;
+            output.position = float4(position / Viewport * float2(2, -2) + float2(-1, 1), 0, 1);
+            output.local = local;
+            output.color = input.color;
+            output.halfSize = halfSize;
+            output.radius = min(input.radius, min(halfSize.x, halfSize.y));
+            return output;
+        }
+        float4 ps(PixelInput input) : SV_Target
+        {
+            float2 q = abs(input.local) - input.halfSize + input.radius;
+            float distance = length(max(q, 0)) + min(max(q.x, q.y), 0) - input.radius;
+            float coverage = saturate(0.5 - distance);
+            return float4(input.color.rgb, input.color.a * coverage);
+        }
+        """u8;
+
+    /// <summary>The device that owns every object.</summary>
+    private readonly ID3D12Device* _device;
+
+    /// <summary>The root signature: the viewport size as root constants.</summary>
+    private readonly ID3D12RootSignature* _rootSignature;
+
+    /// <summary>The pipeline that draws quads with straight-alpha blending.</summary>
+    private readonly ID3D12PipelineState* _pipeline;
+
+    /// <summary>The upload buffer of each slot.</summary>
+    private readonly ID3D12Resource*[] _buffers;
+
+    /// <summary>The mapped memory of each slot's upload buffer.</summary>
+    private readonly Quad*[] _mapped;
+
+    /// <summary>The number of quads each slot's upload buffer holds.</summary>
+    private readonly int[] _capacities;
+
+    /// <summary>Creates a quad renderer that is ready to draw into any slot.</summary>
+    /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
+    /// <param name="format">The format of the render targets drawn into.</param>
+    /// <param name="slotCount">The number of frames that may be in flight at once.</param>
+    /// <exception cref="COMException">Direct3D 12 failed.</exception>
+    /// <exception cref="InvalidOperationException">The shader did not compile.</exception>
+    public QuadRenderer(ID3D12Device* device, DXGI_FORMAT format, int slotCount)
+    {
+        // The input layout reads Quad's fields at fixed offsets, so a change to Quad, Rect or Color must fail loudly here.
+        if (sizeof(Quad) != CornerRadiusOffset + sizeof(float))
+            throw new InvalidOperationException($"A Quad is {sizeof(Quad)} bytes, but the quad input layout expects {CornerRadiusOffset + sizeof(float)}.");
+
+        _device = device;
+        _rootSignature = CreateRootSignature();
+        _pipeline = CreatePipeline(format);
+
+        _buffers = new ID3D12Resource*[slotCount];
+        _mapped = new Quad*[slotCount];
+        _capacities = new int[slotCount];
+        for (var slot = 0; slot < slotCount; slot++)
+            CreateBuffer(slot, InitialCapacity);
+    }
+
+    /// <summary>Records the draw list into a command list, over what the render target already holds.</summary>
+    /// <param name="list">The command list, open for recording.</param>
+    /// <param name="target">The render target view, in the render target state.</param>
+    /// <param name="size">The size of the render target, in physical pixels.</param>
+    /// <param name="slot">The slot whose upload buffer the GPU has finished reading.</param>
+    /// <param name="quads">The draw list, back to front.</param>
+    public void Draw(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, PixelSize size, int slot, ReadOnlySpan<Quad> quads)
+    {
+        if (quads.IsEmpty)
+            return;
+
+        if (quads.Length > _capacities[slot])
+        {
+            _buffers[slot]->Release();
+            CreateBuffer(slot, Math.Max(quads.Length, _capacities[slot] * 2));
+        }
+
+        quads.CopyTo(new Span<Quad>(_mapped[slot], quads.Length));
+
+        list->OMSetRenderTargets(1, &target, false, null);
+        var viewport = new D3D12_VIEWPORT { Width = size.Width, Height = size.Height, MaxDepth = 1 };
+        var scissor = new RECT(0, 0, size.Width, size.Height);
+        list->RSSetViewports(1, &viewport);
+        list->RSSetScissorRects(1, &scissor);
+
+        list->SetPipelineState(_pipeline);
+        list->SetGraphicsRootSignature(_rootSignature);
+        var constants = stackalloc float[2] { size.Width, size.Height };
+        list->SetGraphicsRoot32BitConstants(0, 2, constants, 0);
+
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        var view = new D3D12_VERTEX_BUFFER_VIEW
+        {
+            BufferLocation = _buffers[slot]->GetGPUVirtualAddress(),
+            SizeInBytes = (uint)(quads.Length * sizeof(Quad)),
+            StrideInBytes = (uint)sizeof(Quad),
+        };
+        list->IASetVertexBuffers(0, 1, &view);
+        list->DrawInstanced(4, (uint)quads.Length, 0, 0);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        foreach (var buffer in _buffers)
+            buffer->Release();
+
+        _pipeline->Release();
+        _rootSignature->Release();
+    }
+
+    /// <summary>Creates and maps the upload buffer of a slot.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="capacity">The number of quads the buffer holds.</param>
+    private void CreateBuffer(int slot, int capacity)
+    {
+        var desc = new D3D12_RESOURCE_DESC
+        {
+            Dimension = D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width = (ulong)(capacity * sizeof(Quad)),
+            Height = 1,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+            Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+        };
+        var heap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_UPLOAD };
+        ID3D12Resource* buffer;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+            D3D12_RESOURCE_STATE_GENERIC_READ, null, __uuidof<ID3D12Resource>(), (void**)&buffer));
+
+        void* mapped;
+        var nothingRead = new D3D12_RANGE();
+        Direct3D12Surface.ThrowIfFailed(buffer->Map(0, &nothingRead, &mapped));
+
+        _buffers[slot] = buffer;
+        _mapped[slot] = (Quad*)mapped;
+        _capacities[slot] = capacity;
+    }
+
+    /// <summary>Creates the root signature, which passes the viewport size to the vertex shader.</summary>
+    /// <returns>The root signature.</returns>
+    private ID3D12RootSignature* CreateRootSignature()
+    {
+        var parameter = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX,
+        };
+        parameter.Constants = new D3D12_ROOT_CONSTANTS { ShaderRegister = 0, Num32BitValues = 2 };
+        var desc = new D3D12_ROOT_SIGNATURE_DESC
+        {
+            NumParameters = 1,
+            pParameters = &parameter,
+            Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
+        };
+
+        ID3DBlob* blob;
+        ID3DBlob* error = null;
+        var result = D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error);
+        if (error != null)
+            error->Release();
+
+        Direct3D12Surface.ThrowIfFailed(result);
+
+        try
+        {
+            ID3D12RootSignature* signature;
+            Direct3D12Surface.ThrowIfFailed(_device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
+                __uuidof<ID3D12RootSignature>(), (void**)&signature));
+
+            return signature;
+        }
+        finally
+        {
+            blob->Release();
+        }
+    }
+
+    /// <summary>Creates the pipeline that draws quads with straight-alpha blending in gamma sRGB (ADR-0027).</summary>
+    /// <param name="format">The format of the render targets.</param>
+    /// <returns>The pipeline.</returns>
+    private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT format)
+    {
+        var vertexShader = Compile("vs"u8, "vs_5_0"u8);
+        var pixelShader = Compile("ps"u8, "ps_5_0"u8);
+        try
+        {
+            fixed (byte* rect = "RECT"u8)
+            fixed (byte* color = "COLOR"u8)
+            fixed (byte* radius = "RADIUS"u8)
+            {
+                var elements = stackalloc D3D12_INPUT_ELEMENT_DESC[3];
+                elements[0] = Element(rect, DXGI_FORMAT_R32G32B32A32_FLOAT, BoundsOffset);
+                elements[1] = Element(color, DXGI_FORMAT_R32G32B32A32_FLOAT, ColorOffset);
+                elements[2] = Element(radius, DXGI_FORMAT_R32_FLOAT, CornerRadiusOffset);
+
+                var desc = new D3D12_GRAPHICS_PIPELINE_STATE_DESC
+                {
+                    pRootSignature = _rootSignature,
+                    VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vertexShader->GetBufferPointer(), BytecodeLength = vertexShader->GetBufferSize() },
+                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader->GetBufferPointer(), BytecodeLength = pixelShader->GetBufferSize() },
+                    SampleMask = uint.MaxValue,
+                    PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
+                    NumRenderTargets = 1,
+                    SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 3 },
+                };
+                desc.RTVFormats[0] = format;
+                desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+                desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+                desc.RasterizerState.DepthClipEnable = true;
+                desc.BlendState.RenderTarget[0] = new D3D12_RENDER_TARGET_BLEND_DESC
+                {
+                    BlendEnable = true,
+                    SrcBlend = D3D12_BLEND_SRC_ALPHA,
+                    DestBlend = D3D12_BLEND_INV_SRC_ALPHA,
+                    BlendOp = D3D12_BLEND_OP_ADD,
+                    SrcBlendAlpha = D3D12_BLEND_ONE,
+                    DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA,
+                    BlendOpAlpha = D3D12_BLEND_OP_ADD,
+                    LogicOp = D3D12_LOGIC_OP_NOOP,
+                    RenderTargetWriteMask = (byte)D3D12_COLOR_WRITE_ENABLE.D3D12_COLOR_WRITE_ENABLE_ALL,
+                };
+
+                ID3D12PipelineState* pipeline;
+                Direct3D12Surface.ThrowIfFailed(_device->CreateGraphicsPipelineState(&desc, __uuidof<ID3D12PipelineState>(), (void**)&pipeline));
+
+                return pipeline;
+            }
+        }
+        finally
+        {
+            vertexShader->Release();
+            pixelShader->Release();
+        }
+    }
+
+    /// <summary>Describes one per-instance input of the vertex shader.</summary>
+    /// <param name="name">The semantic name, as a null-terminated string.</param>
+    /// <param name="format">The format of the value.</param>
+    /// <param name="offset">The offset of the value in a <see cref="Quad"/>, in bytes.</param>
+    /// <returns>The input element.</returns>
+    private static D3D12_INPUT_ELEMENT_DESC Element(byte* name, DXGI_FORMAT format, uint offset) => new()
+    {
+        SemanticName = (sbyte*)name,
+        Format = format,
+        AlignedByteOffset = offset,
+        InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,
+        InstanceDataStepRate = 1,
+    };
+
+    /// <summary>Compiles one entry point of <see cref="ShaderSource"/>.</summary>
+    /// <param name="entry">The entry point, as a null-terminated string.</param>
+    /// <param name="target">The shader model, as a null-terminated string.</param>
+    /// <returns>The bytecode.</returns>
+    /// <exception cref="InvalidOperationException">The shader did not compile.</exception>
+    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target)
+    {
+        ID3DBlob* code;
+        ID3DBlob* errors = null;
+        HRESULT result;
+        fixed (byte* source = ShaderSource)
+        fixed (byte* entryPointer = entry)
+        fixed (byte* targetPointer = target)
+        {
+            result = D3DCompile(source, (nuint)ShaderSource.Length, null, null, null, (sbyte*)entryPointer, (sbyte*)targetPointer,
+                D3DCOMPILE.D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+        }
+
+        var message = errors != null ? Marshal.PtrToStringAnsi((nint)errors->GetBufferPointer()) : null;
+        if (errors != null)
+            errors->Release();
+
+        if (result.FAILED)
+            throw new InvalidOperationException($"The quad shader did not compile: {message}");
+
+        return code;
+    }
+}

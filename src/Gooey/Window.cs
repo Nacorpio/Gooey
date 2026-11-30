@@ -92,6 +92,18 @@ public sealed class Window : IDisposable
     /// <summary>The number of the last frame the UI thread built.</summary>
     private long _frameNumber;
 
+    /// <summary>
+    /// The draw list buffers. One may be drawn by the render thread, one may wait in <see cref="_pendingPacket"/>, and
+    /// the UI thread builds the next frame into the third, so no frame ever writes into a buffer another thread reads.
+    /// </summary>
+    private readonly Quad[][] _quadBuffers = [[], [], []];
+
+    /// <summary>The index of the draw list buffer the render thread is drawing, or <c>-1</c>. Guarded by <see cref="_gate"/>.</summary>
+    private int _renderingBuffer = -1;
+
+    /// <summary>The index of the draw list buffer of <see cref="_pendingPacket"/>, or <c>-1</c>. Guarded by <see cref="_gate"/>.</summary>
+    private int _pendingBuffer = -1;
+
     /// <summary>Creates and shows a window, starts its render thread, and requests its first frame.</summary>
     /// <param name="platform">The platform that creates the operating system window.</param>
     /// <param name="gpu">The GPU backend that renders the window.</param>
@@ -152,6 +164,67 @@ public sealed class Window : IDisposable
 
     /// <summary>Gets the record of the frames this window presented.</summary>
     public FrameTimeline Timeline { get; } = new();
+
+    /// <summary>Gets the Elements of the window.</summary>
+    internal ElementStore Elements { get; } = new();
+
+    /// <summary>Adds a filled rectangle with rounded corners, drawn over the background and over Boxes added before it.</summary>
+    /// <param name="bounds">The rectangle, in physical pixels from the top-left corner of the client area.</param>
+    /// <param name="fill">The fill color.</param>
+    /// <param name="cornerRadius">The radius of every corner, in physical pixels, where <c>0</c> draws square corners.</param>
+    /// <returns>A handle that reads and changes the new Box.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cornerRadius"/> is negative or not a number.</exception>
+    /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
+    public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f)
+    {
+        VerifyCornerRadius(cornerRadius, nameof(cornerRadius));
+        VerifyUiThread();
+
+        var id = Elements.Add(bounds, fill, cornerRadius);
+        ReserveQuads(Elements.Count);
+        Invalidate();
+
+        return new Box(this, id);
+    }
+
+    /// <summary>Changes one value of an Element, and presents a frame if the value is new.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="slot">The value in the Element store.</param>
+    /// <param name="value">The new value.</param>
+    /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
+    internal void SetElement<T>(ref T slot, T value)
+        where T : IEquatable<T>
+    {
+        VerifyUiThread();
+
+        if (slot.Equals(value))
+            return;
+
+        slot = value;
+        Invalidate();
+    }
+
+    /// <summary>Throws unless a corner radius is zero or more.</summary>
+    /// <param name="cornerRadius">The corner radius, in physical pixels.</param>
+    /// <param name="name">The name of the argument that holds it.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cornerRadius"/> is negative or not a number.</exception>
+    internal static void VerifyCornerRadius(float cornerRadius, string name)
+    {
+        if (!(cornerRadius >= 0f))
+            throw new ArgumentOutOfRangeException(name, cornerRadius, "The corner radius must be zero or more.");
+    }
+
+    /// <summary>Grows every draw list buffer to hold a number of quads, so frames allocate nothing once the Elements exist.</summary>
+    /// <param name="count">The number of quads.</param>
+    private void ReserveQuads(int count)
+    {
+        // A buffer may be in use by the render thread; replacing it leaves that thread its own reference to the old array.
+        for (var i = 0; i < _quadBuffers.Length; i++)
+        {
+            if (_quadBuffers[i].Length < count)
+                _quadBuffers[i] = new Quad[Math.Max(count, _quadBuffers[i].Length * 2)];
+        }
+    }
 
     /// <summary>Marks the window as changed, so it presents one frame soon.</summary>
     /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
@@ -230,17 +303,48 @@ public sealed class Window : IDisposable
         var startBytes = GC.GetAllocatedBytesForCurrentThread();
 
         _invalid = false;
-        var packet = new FramePacket(++_frameNumber, _size, Background);
+        int buffer;
+        lock (_gate)
+            buffer = FreeQuadBuffer();
+
+        var quads = BuildQuads(buffer);
+        var packet = new FramePacket(++_frameNumber, _size, Background, quads);
         var cost = new UiFrameCost(Stopwatch.GetElapsedTime(startTime), GC.GetAllocatedBytesForCurrentThread() - startBytes);
 
         lock (_gate)
         {
             _pendingPacket = packet;
             _pendingCost = cost;
+            _pendingBuffer = buffer;
             _hasPendingPacket = true;
             _lastHandedOver = packet.FrameNumber;
             Monitor.PulseAll(_gate);
         }
+    }
+
+    /// <summary>Picks the draw list buffer that neither the render thread nor the waiting packet uses.</summary>
+    /// <returns>The index of a buffer in <see cref="_quadBuffers"/> that the UI thread may overwrite.</returns>
+    /// <remarks>Call it while holding <see cref="_gate"/>.</remarks>
+    private int FreeQuadBuffer()
+    {
+        for (var i = 0; i < _quadBuffers.Length; i++)
+        {
+            if (i != _renderingBuffer && i != _pendingBuffer)
+                return i;
+        }
+
+        throw new InvalidOperationException("Every draw list buffer is in use, which three buffers rule out.");
+    }
+
+    /// <summary>Writes the draw list of every Element into a buffer that <see cref="ReserveQuads"/> has sized.</summary>
+    /// <param name="buffer">The index of the buffer in <see cref="_quadBuffers"/>.</param>
+    /// <returns>The draw list, back to front.</returns>
+    private ReadOnlyMemory<Quad> BuildQuads(int buffer)
+    {
+        var quads = _quadBuffers[buffer];
+        Elements.WriteQuads(quads);
+
+        return new ReadOnlyMemory<Quad>(quads, 0, Elements.Count);
     }
 
     /// <summary>Applies a new client size on the UI thread.</summary>
@@ -307,7 +411,10 @@ public sealed class Window : IDisposable
                 Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes));
 
                 lock (_gate)
+                {
                     _lastPresented = Math.Max(_lastPresented, packet.FrameNumber);
+                    _renderingBuffer = -1;
+                }
 
                 _frameDone.Set();
             }
@@ -359,6 +466,8 @@ public sealed class Window : IDisposable
                 return false;
 
             _hasPendingPacket = false;
+            _renderingBuffer = _pendingBuffer;
+            _pendingBuffer = -1;
 
             return true;
         }

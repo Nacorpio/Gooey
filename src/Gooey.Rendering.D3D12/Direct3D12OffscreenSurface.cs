@@ -54,6 +54,9 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     /// <summary>The event that waits for <see cref="_fence"/>.</summary>
     private readonly HANDLE _fenceEvent;
 
+    /// <summary>Draws each frame's draw list; one slot suffices, since every frame is waited for.</summary>
+    private readonly QuadRenderer _quads;
+
     /// <summary>The texture each frame is drawn into, kept in the copy source state between frames.</summary>
     private ID3D12Resource* _target;
 
@@ -119,6 +122,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         Direct3D12Surface.ThrowIfFailed(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof<ID3D12Fence>(), (void**)&fence));
         _fence = fence;
         _fenceEvent = CreateEventW(null, false, false, null);
+        _quads = new QuadRenderer(_device, Format, 1);
 
         CreateTargets(size.IsEmpty ? new PixelSize(1, 1) : size);
     }
@@ -143,8 +147,10 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             Direct3D12Surface.ThrowIfFailed(_commandList->Reset(_allocator, null));
 
             Transition(D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            var rtv = _rtvHeap->GetCPUDescriptorHandleForHeapStart();
             var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
-            _commandList->ClearRenderTargetView(_rtvHeap->GetCPUDescriptorHandleForHeapStart(), color, 0, null);
+            _commandList->ClearRenderTargetView(rtv, color, 0, null);
+            _quads.Draw(_commandList, rtv, _size, 0, packet.Quads.Span);
             Transition(D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
 
             var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = _target, Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
@@ -217,6 +223,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             WaitForIdle();
 
             ReleaseTargets();
+            _quads.Dispose();
             _commandList->Release();
             _allocator->Release();
             _rtvHeap->Release();

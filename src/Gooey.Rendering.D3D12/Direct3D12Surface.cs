@@ -66,6 +66,9 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <summary>The swap chain's waitable object, signaled when it can take another frame.</summary>
     private readonly HANDLE _frameLatencyWaitable;
 
+    /// <summary>Draws each frame's draw list, with one slot per swap chain buffer.</summary>
+    private readonly QuadRenderer _quads;
+
     /// <summary>The next value to signal on <see cref="_fence"/>.</summary>
     private ulong _nextFenceValue = 1;
 
@@ -144,6 +147,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         ThrowIfFailed(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof<ID3D12Fence>(), (void**)&fence));
         _fence = fence;
         _fenceEvent = CreateEventW(null, false, false, null);
+        _quads = new QuadRenderer(_device, Format, BufferCount);
 
         AcquireBuffers();
     }
@@ -170,6 +174,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         var rtv = RenderTargetView(index);
         var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
         _commandList->ClearRenderTargetView(rtv, color, 0, null);
+        _quads.Draw(_commandList, rtv, _size, (int)index, packet.Quads.Span);
 
         Transition(buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
         ThrowIfFailed(_commandList->Close());
@@ -188,6 +193,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         WaitForIdle();
 
         ReleaseBuffers();
+        _quads.Dispose();
         foreach (var allocator in _allocators)
             allocator->Release();
 
