@@ -1127,5 +1127,9 @@ _Avoid_: Benchmark case, test case, workload
 ### Packaging
 
 **Extension**:
-A package that adds Components, Behaviors, Commands, Styles or Themes to an app.
+A package compiled into an app that adds Components, Behaviors, Commands, Key Bindings, Styles, Themes, Data Sources or formatters to it, registered through `AddExtension`.
 _Avoid_: Plugin, add-on, module
+
+**Extension Id**:
+The stable, unique name of an Extension, such as `unitsnet`, which qualifies the Command ids and UI Document type names it contributes.
+_Avoid_: Package name, namespace, prefix
