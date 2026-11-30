@@ -1,4 +1,5 @@
-﻿using Gooey;
+﻿using System.Diagnostics;
+using Gooey;
 using Gooey.Diagnostics;
 
 /// <summary>Tests that the Frame Timeline records each presented frame on both threads.</summary>
@@ -86,6 +87,24 @@ public sealed class FrameTimelineTests
             await Assert.That(frame.UiTime).IsGreaterThanOrEqualTo(TimeSpan.Zero);
             await Assert.That(frame.RenderTime).IsGreaterThanOrEqualTo(TimeSpan.Zero);
         }
+    }
+
+    /// <summary>Checks that each frame records when its presentation finished, in order, so a caller can time the first frame.</summary>
+    [Test]
+    public async Task Each_frame_records_when_it_was_presented()
+    {
+        var platform = new FakePlatform();
+        var before = Stopwatch.GetTimestamp();
+        using var window = WindowFrameTests.OpenFirstFrame(platform, new FakeGpuBackend());
+        PresentFrames(platform, window, 1);
+        var after = Stopwatch.GetTimestamp();
+
+        var frames = new FrameRecord[2];
+        window.Timeline.CopyRecent(frames);
+
+        await Assert.That(frames[0].PresentedTimestamp).IsGreaterThanOrEqualTo(before);
+        await Assert.That(frames[1].PresentedTimestamp).IsGreaterThanOrEqualTo(frames[0].PresentedTimestamp);
+        await Assert.That(frames[1].PresentedTimestamp).IsLessThanOrEqualTo(after);
     }
 
     /// <summary>Helper: presents frames by changing the background once per frame.</summary>

@@ -51,3 +51,24 @@ jobs:
         run: |
           ./artifacts/smoke/Gooey.Smoke.exe
           if ($LASTEXITCODE -ne 0) { throw "The smoke app exited with code $LASTEXITCODE." }
+
+  # Cold start to first frame (ADR-0012) runs in its own job, so a failing test does not hide it, on a fixed runner image,
+  # because the baseline in eng/performance-baselines.json holds only for the runner type it was recorded on.
+  cold-start:
+    runs-on: windows-2025
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.1xx
+
+      - name: Publish the NativeAOT smoke app
+        run: dotnet publish samples/Gooey.Smoke/Gooey.Smoke.csproj --configuration Release --runtime win-x64 --output artifacts/smoke
+
+      - name: Measure cold start to first frame against the baseline
+        shell: pwsh
+        run: ./eng/Measure-ColdStart.ps1 -Executable artifacts/smoke/Gooey.Smoke.exe -Runner github-windows-2025

@@ -406,9 +406,10 @@ public sealed class Window : IDisposable
 
                 surface.Render(packet);
 
-                var renderTime = Stopwatch.GetElapsedTime(startTime);
+                var presentedTimestamp = Stopwatch.GetTimestamp();
+                var renderTime = Stopwatch.GetElapsedTime(startTime, presentedTimestamp);
                 var renderBytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
-                Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes));
+                Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes, presentedTimestamp));
 
                 lock (_gate)
                 {

@@ -1,0 +1,7 @@
+{
+  "coldStartToFirstFrame": {
+    "budgetMilliseconds": 150,
+    "tolerance": 0.25,
+    "baselines": {}
+  }
+}

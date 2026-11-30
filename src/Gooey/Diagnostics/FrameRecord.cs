@@ -6,9 +6,11 @@ namespace Gooey.Diagnostics;
 /// <param name="UiAllocatedBytes">The bytes the UI thread allocated while building the frame packet.</param>
 /// <param name="RenderTime">The time the render thread spent recording and presenting the frame, without waiting for the display.</param>
 /// <param name="RenderAllocatedBytes">The bytes the render thread allocated while recording and presenting the frame.</param>
+/// <param name="PresentedTimestamp">The <see cref="System.Diagnostics.Stopwatch"/> timestamp at which the render thread finished presenting the frame.</param>
 public readonly record struct FrameRecord(
     long FrameNumber,
     TimeSpan UiTime,
     long UiAllocatedBytes,
     TimeSpan RenderTime,
-    long RenderAllocatedBytes);
+    long RenderAllocatedBytes,
+    long PresentedTimestamp);
