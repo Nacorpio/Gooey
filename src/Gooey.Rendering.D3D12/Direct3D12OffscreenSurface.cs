@@ -87,27 +87,15 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     /// <summary>Whether the surface has released its GPU objects. Guarded by <see cref="_gate"/>.</summary>
     private bool _isDisposed;
 
-    /// <summary>Creates the device, the queue and a render target of the given size.</summary>
+    /// <summary>Creates a render target of the given size, taking over a device and its queue.</summary>
+    /// <param name="gpu">The factory, device and queue, which the surface releases.</param>
     /// <param name="size">The initial size of the render target, in physical pixels.</param>
-    /// <param name="useWarp">Whether to use the WARP software adapter even when a hardware adapter exists.</param>
-    /// <exception cref="COMException">Direct3D 12 or DXGI failed.</exception>
-    public Direct3D12OffscreenSurface(PixelSize size, bool useWarp)
+    /// <exception cref="COMException">Direct3D 12 failed.</exception>
+    public Direct3D12OffscreenSurface(Direct3D12Device gpu, PixelSize size)
     {
-        IDXGIFactory4* factory;
-        Direct3D12Surface.ThrowIfFailed(CreateDXGIFactory2(0, __uuidof<IDXGIFactory4>(), (void**)&factory));
-        try
-        {
-            _device = Direct3D12Surface.CreateDevice(factory, useWarp);
-        }
-        finally
-        {
-            factory->Release();
-        }
-
-        var queueDesc = new D3D12_COMMAND_QUEUE_DESC { Type = D3D12_COMMAND_LIST_TYPE_DIRECT };
-        ID3D12CommandQueue* queue;
-        Direct3D12Surface.ThrowIfFailed(_device->CreateCommandQueue(&queueDesc, __uuidof<ID3D12CommandQueue>(), (void**)&queue));
-        _queue = queue;
+        gpu.Factory->Release();
+        _device = gpu.Device;
+        _queue = gpu.Queue;
 
         ID3D12CommandAllocator* allocator;
         Direct3D12Surface.ThrowIfFailed(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof<ID3D12CommandAllocator>(), (void**)&allocator));

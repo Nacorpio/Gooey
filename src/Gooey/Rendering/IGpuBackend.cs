@@ -15,6 +15,18 @@ namespace Gooey.Rendering;
 /// </remarks>
 public interface IGpuBackend
 {
+    /// <summary>Starts creating, on other threads, what the next surface needs, so creating it takes less time.</summary>
+    /// <remarks>
+    /// <para>
+    /// A window calls this on its UI thread before it creates its operating system window, so the GPU driver loads
+    /// while the window is created. Calling it again before a surface takes the prepared objects does nothing. The
+    /// default implementation does nothing.
+    /// </para>
+    /// </remarks>
+    public void Prepare()
+    {
+    }
+
     /// <summary>Creates a surface that presents into a native window.</summary>
     /// <param name="surface">The native object to present into.</param>
     /// <param name="size">The initial size of the swap chain, in physical pixels.</param>

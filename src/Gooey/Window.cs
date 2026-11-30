@@ -117,6 +117,9 @@ public sealed class Window : IDisposable
         ArgumentNullException.ThrowIfNull(gpu);
         ArgumentNullException.ThrowIfNull(options);
 
+        // Loading the GPU driver is most of the time a window takes to open, so it starts before anything else.
+        gpu.Prepare();
+
         _platform = platform;
         _fonts = platform.Fonts;
         _gpu = gpu;

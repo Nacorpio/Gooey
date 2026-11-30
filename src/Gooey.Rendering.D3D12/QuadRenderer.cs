@@ -97,6 +97,12 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <summary>The number of quads each slot's upload buffer holds.</summary>
     private readonly int[] _capacities;
 
+    /// <summary>The bytecode of the vertex shader, compiled once per process.</summary>
+    private static readonly Lazy<byte[]> _vertexShader = new(static () => Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+
+    /// <summary>The bytecode of the pixel shader, compiled once per process.</summary>
+    private static readonly Lazy<byte[]> _pixelShader = new(static () => Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+
     /// <summary>Creates a quad renderer that is ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
     /// <param name="format">The format of the render targets drawn into.</param>
@@ -118,6 +124,14 @@ internal sealed unsafe class QuadRenderer : IDisposable
         _capacities = new int[slotCount];
         for (var slot = 0; slot < slotCount; slot++)
             CreateBuffer(slot, InitialCapacity);
+    }
+
+    /// <summary>Compiles the shaders once per process, if no earlier call did, so creating a renderer later skips that work.</summary>
+    /// <exception cref="InvalidOperationException">A shader did not compile.</exception>
+    internal static void CompileShaders()
+    {
+        _ = _vertexShader.Value;
+        _ = _pixelShader.Value;
     }
 
     /// <summary>Copies a frame's quads into a slot's upload buffer, growing it when it is too small.</summary>
@@ -251,9 +265,8 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <returns>The pipeline.</returns>
     private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT format)
     {
-        var vertexShader = Compile(ShaderSource, "vs"u8, "vs_5_0"u8);
-        var pixelShader = Compile(ShaderSource, "ps"u8, "ps_5_0"u8);
-        try
+        fixed (byte* vertexShader = _vertexShader.Value)
+        fixed (byte* pixelShader = _pixelShader.Value)
         {
             fixed (byte* rect = "RECT"u8)
             fixed (byte* color = "COLOR"u8)
@@ -267,8 +280,8 @@ internal sealed unsafe class QuadRenderer : IDisposable
                 var desc = new D3D12_GRAPHICS_PIPELINE_STATE_DESC
                 {
                     pRootSignature = _rootSignature,
-                    VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vertexShader->GetBufferPointer(), BytecodeLength = vertexShader->GetBufferSize() },
-                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader->GetBufferPointer(), BytecodeLength = pixelShader->GetBufferSize() },
+                    VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vertexShader, BytecodeLength = (nuint)_vertexShader.Value.Length },
+                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)_pixelShader.Value.Length },
                     SampleMask = uint.MaxValue,
                     PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = 1,
@@ -298,11 +311,6 @@ internal sealed unsafe class QuadRenderer : IDisposable
                 return pipeline;
             }
         }
-        finally
-        {
-            vertexShader->Release();
-            pixelShader->Release();
-        }
     }
 
     /// <summary>Describes one per-instance input of the vertex shader.</summary>
@@ -325,7 +333,7 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <param name="target">The shader model, as a null-terminated string.</param>
     /// <returns>The bytecode.</returns>
     /// <exception cref="InvalidOperationException">The shader did not compile.</exception>
-    internal static ID3DBlob* Compile(ReadOnlySpan<byte> source, ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target)
+    internal static byte[] Compile(ReadOnlySpan<byte> source, ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target)
     {
         ID3DBlob* code;
         ID3DBlob* errors = null;
@@ -345,6 +353,13 @@ internal sealed unsafe class QuadRenderer : IDisposable
         if (result.FAILED)
             throw new InvalidOperationException($"A shader did not compile: {message}");
 
-        return code;
+        try
+        {
+            return new ReadOnlySpan<byte>(code->GetBufferPointer(), (int)code->GetBufferSize()).ToArray();
+        }
+        finally
+        {
+            code->Release();
+        }
     }
 }

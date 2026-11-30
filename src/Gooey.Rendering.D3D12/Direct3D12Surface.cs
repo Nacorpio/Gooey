@@ -78,25 +78,21 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <summary>The size of the swap chain buffers.</summary>
     private PixelSize _size;
 
-    /// <summary>Creates the device, the queue and a swap chain of the given size for a window.</summary>
+    /// <summary>Creates a swap chain of the given size for a window, taking over a device and its queue.</summary>
+    /// <param name="gpu">The factory, device and queue, which the surface releases.</param>
     /// <param name="hwnd">The window to present into.</param>
     /// <param name="size">The initial size of the swap chain, in physical pixels.</param>
-    /// <param name="useWarp">Whether to use the WARP software adapter even when a hardware adapter exists.</param>
     /// <exception cref="COMException">Direct3D 12 or DXGI failed.</exception>
-    public Direct3D12Surface(nint hwnd, PixelSize size, bool useWarp)
+    public Direct3D12Surface(Direct3D12Device gpu, nint hwnd, PixelSize size)
     {
         _size = size;
+        _device = gpu.Device;
+        _queue = gpu.Queue;
 
-        IDXGIFactory4* factory;
-        ThrowIfFailed(CreateDXGIFactory2(0, __uuidof<IDXGIFactory4>(), (void**)&factory));
+        var factory = gpu.Factory;
+        var queue = gpu.Queue;
         try
         {
-            _device = CreateDevice(factory, useWarp);
-
-            var queueDesc = new D3D12_COMMAND_QUEUE_DESC { Type = D3D12_COMMAND_LIST_TYPE_DIRECT };
-            ID3D12CommandQueue* queue;
-            ThrowIfFailed(_device->CreateCommandQueue(&queueDesc, __uuidof<ID3D12CommandQueue>(), (void**)&queue));
-            _queue = queue;
 
             var swapChainDesc = new DXGI_SWAP_CHAIN_DESC1
             {

@@ -42,14 +42,27 @@ ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented 
 
 ```mermaid
 flowchart LR
-    Start["Process created<br/>(the OS records the time)"] --> Main["Main"] --> Window["UI thread: create<br/>the Win32 window"]
-    Window --> Show["UI thread: show the window"]
-    Window --> Device["Render thread, at the same time:<br/>create the D3D12 device,<br/>queue and swap chain"]
-    Device --> Shaders["Compile shaders,<br/>create the pipeline"]
-    Shaders --> First["First Present returns<br/>FrameRecord.PresentedTimestamp"]
+    Start["Process created<br/>(the OS records the time)"] --> Main["Main"] --> Prepare["new Window:<br/>gpu.Prepare()"]
+    Prepare --> UI["UI thread:<br/>create and show the window,<br/>shape the text"]
+    Prepare --> Device["Thread pool:<br/>create the D3D12 device<br/>and its queue"]
+    Prepare --> Shaders["Thread pool:<br/>compile the shaders<br/>(once per process)"]
+    UI --> Surface["Render thread:<br/>take the device, create the<br/>swap chain and pipelines"]
+    Device --> Surface
+    Shaders --> Surface
+    Surface --> First["First Present returns<br/>FrameRecord.PresentedTimestamp"]
 ```
 
-The first frame's `FrameRecord.PresentedTimestamp` and the time the operating system recorded for the process start give the cold start without guessing when the frame was shown. On the reference machine, creating the hardware Direct3D 12 device takes most of the time today, about 300 ms; the baseline file records the latest numbers.
+The first frame's `FrameRecord.PresentedTimestamp` and the time the operating system recorded for the process start give the cold start without guessing when the frame was shown.
+
+Loading the GPU driver is the slowest step, so a new `Window` first calls `IGpuBackend.Prepare`. The Direct3D 12 backend then creates the device and its queue on one thread-pool thread and compiles the shaders on another, while the UI thread creates the window. The render thread takes the prepared device when it creates the surface. A backend that has nothing to prepare keeps the default, which does nothing.
+
+```csharp
+// An app that knows it will open a window can start the driver loading even earlier.
+var gpu = new Direct3D12Backend();
+gpu.Prepare();
+```
+
+On the reference machine, creating the hardware device and its queue still takes about 330 ms of the 380 ms, so the 150 ms budget is not met there yet; on WARP, which CI uses, the whole cold start is under 100 ms. The baseline file records the latest numbers.
 
 ## What the Chat List spike measured
 

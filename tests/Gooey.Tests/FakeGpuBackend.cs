@@ -8,6 +8,23 @@ public sealed class FakeGpuBackend : IGpuBackend
     /// <summary>Gets the surface created last, or <see langword="null"/> before the render thread created one.</summary>
     public FakeGpuSurface? Surface { get; private set; }
 
+    /// <summary>Gets the number of times a window asked the backend to prepare.</summary>
+    public int Prepares { get; private set; }
+
+    /// <summary>Gets the managed ID of the thread that asked the backend to prepare last, or <c>0</c> before any did.</summary>
+    public int PreparingThreadId { get; private set; }
+
+    /// <summary>Gets whether the backend was asked to prepare before it created its first surface.</summary>
+    public bool PreparedBeforeSurface { get; private set; }
+
+    /// <inheritdoc/>
+    public void Prepare()
+    {
+        Prepares++;
+        PreparingThreadId = Environment.CurrentManagedThreadId;
+        PreparedBeforeSurface |= Surface is null;
+    }
+
     /// <inheritdoc/>
     public IGpuSurface CreateSurface(NativeSurface surface, PixelSize size)
     {

@@ -49,6 +49,20 @@ public sealed class RenderThreadTests
         await Assert.That(platform.DispatchPending()).IsFalse();
     }
 
+    /// <summary>Checks that a new window asks its GPU backend, on the UI thread, to prepare before the surface is created.</summary>
+    [Test]
+    public async Task A_new_window_asks_its_GPU_backend_to_prepare_before_creating_its_surface()
+    {
+        var platform = new FakePlatform();
+        var gpu = new FakeGpuBackend();
+
+        using var window = WindowFrameTests.OpenFirstFrame(platform, gpu);
+
+        await Assert.That(gpu.Prepares).IsEqualTo(1);
+        await Assert.That(gpu.PreparingThreadId).IsEqualTo(Environment.CurrentManagedThreadId);
+        await Assert.That(gpu.PreparedBeforeSurface).IsTrue();
+    }
+
     /// <summary>Checks that a closed window ignores changes and presents nothing more.</summary>
     [Test]
     public async Task A_closed_window_presents_no_frames()

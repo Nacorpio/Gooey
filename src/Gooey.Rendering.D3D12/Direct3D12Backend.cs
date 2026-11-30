@@ -26,11 +26,44 @@ namespace Gooey.Rendering.D3D12;
 /// </example>
 public sealed class Direct3D12Backend : IGpuBackend, IFrameCapture
 {
+    /// <summary>Guards <see cref="_prepared"/>.</summary>
+    private readonly Lock _gate = new();
+
     /// <summary>The offscreen surface created last, or <see langword="null"/> before one was created.</summary>
     private volatile Direct3D12OffscreenSurface? _offscreen;
 
+    /// <summary>The device being created for the next surface, or <see langword="null"/> when none is. Guarded by <see cref="_gate"/>.</summary>
+    private Task<Direct3D12Device>? _prepared;
+
     /// <summary>Gets or sets whether surfaces use the WARP software adapter even when a hardware adapter exists, so frames render the same on every machine. The default is <see langword="false"/>.</summary>
     public bool UseWarp { get; init; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <para>
+    /// Creates the device and its queue on a thread-pool thread, and compiles the shaders on another, while the caller
+    /// goes on to create its window. The next surface takes the device over. A failure is thrown by
+    /// <see cref="CreateSurface"/>.
+    /// </para>
+    /// </remarks>
+    public void Prepare()
+    {
+        lock (_gate)
+        {
+            if (_prepared is not null)
+                return;
+
+            var useWarp = UseWarp;
+            _prepared = Task.Run(() => new Direct3D12Device(useWarp));
+        }
+
+        // A shader that fails to compile throws again when a surface creates its renderers, so this task's failure is not lost.
+        _ = Task.Run(static () =>
+        {
+            QuadRenderer.CompileShaders();
+            GlyphRenderer.CompileShaders();
+        });
+    }
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException"><paramref name="surface"/> is neither a Win32 window nor <see cref="NativeSurfaceKind.None"/>.</exception>
@@ -39,15 +72,29 @@ public sealed class Direct3D12Backend : IGpuBackend, IFrameCapture
         switch (surface.Kind)
         {
             case NativeSurfaceKind.Win32Window:
-                return new Direct3D12Surface(surface.Handle, size, UseWarp);
+                return new Direct3D12Surface(TakeDevice(), surface.Handle, size);
             case NativeSurfaceKind.None:
-                var offscreen = new Direct3D12OffscreenSurface(size, UseWarp);
+                var offscreen = new Direct3D12OffscreenSurface(TakeDevice(), size);
                 _offscreen = offscreen;
 
                 return offscreen;
             default:
                 throw new ArgumentException("Direct3D 12 presents only into Win32 windows or offscreen.", nameof(surface));
         }
+    }
+
+    /// <summary>Takes the device that <see cref="Prepare"/> started, waiting for it if needed, or creates one when none was prepared.</summary>
+    /// <returns>The device, which the caller takes over.</returns>
+    private Direct3D12Device TakeDevice()
+    {
+        Task<Direct3D12Device>? prepared;
+        lock (_gate)
+        {
+            prepared = _prepared;
+            _prepared = null;
+        }
+
+        return prepared is null ? new Direct3D12Device(UseWarp) : prepared.GetAwaiter().GetResult();
     }
 
     /// <inheritdoc/>

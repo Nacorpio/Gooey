@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Gooey;
 using Gooey.Diagnostics;
 using Gooey.Rendering;
+using Gooey.Rendering.D3D12;
 using Gooey.Testing;
 
 /// <summary>Tests that a Box renders real, antialiased pixels through Direct3D 12 on the WARP software adapter, and that its frames allocate nothing.</summary>
@@ -44,6 +45,35 @@ public sealed class BoxRenderingTests
         headless.RenderFrames();
 
         GoldenImage.AssertMatches(headless.Capture(), Path.Combine(AppContext.BaseDirectory, "Golden", "rounded-box.png"));
+    }
+
+    /// <summary>Checks that a backend prepared before its window opens, and asked again by the window, renders the same Box.</summary>
+    [Test]
+    public void A_backend_prepared_early_renders_the_same_box()
+    {
+        var gpu = new Direct3D12Backend { UseWarp = true };
+        gpu.Prepare();
+
+        using var headless = new HeadlessWindow(gpu, new PixelSize(64, 48));
+        headless.Window.AddBox(new Rect(8f, 8f, 48f, 32f), _blue, 10f);
+        headless.RenderFrames();
+
+        GoldenImage.AssertMatches(headless.Capture(), Path.Combine(AppContext.BaseDirectory, "Golden", "rounded-box.png"));
+    }
+
+    /// <summary>Checks that a second window on a backend whose prepared device the first window took renders the same Box.</summary>
+    [Test]
+    public void A_second_window_on_a_prepared_backend_renders_the_same_box()
+    {
+        var gpu = new Direct3D12Backend { UseWarp = true };
+        using var first = new HeadlessWindow(gpu, new PixelSize(64, 48));
+        first.RenderFrames();
+
+        using var second = new HeadlessWindow(gpu, new PixelSize(64, 48));
+        second.Window.AddBox(new Rect(8f, 8f, 48f, 32f), _blue, 10f);
+        second.RenderFrames();
+
+        GoldenImage.AssertMatches(second.Capture(), Path.Combine(AppContext.BaseDirectory, "Golden", "rounded-box.png"));
     }
 
     /// <summary>Checks that frames allocate nothing once the Box exists: on the UI thread from the first frame, on the render thread once its GPU objects are warm.</summary>
