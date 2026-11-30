@@ -94,14 +94,15 @@ public sealed class FrameTimelineTests
     public async Task Each_frame_records_when_it_was_presented()
     {
         var platform = new FakePlatform();
+        var frames = new FrameRecord[2];
+
         var before = Stopwatch.GetTimestamp();
         using var window = WindowFrameTests.OpenFirstFrame(platform, new FakeGpuBackend());
         PresentFrames(platform, window, 1);
         var after = Stopwatch.GetTimestamp();
+        var count = window.Timeline.CopyRecent(frames);
 
-        var frames = new FrameRecord[2];
-        window.Timeline.CopyRecent(frames);
-
+        await Assert.That(count).IsEqualTo(2);
         await Assert.That(frames[0].PresentedTimestamp).IsGreaterThanOrEqualTo(before);
         await Assert.That(frames[1].PresentedTimestamp).IsGreaterThanOrEqualTo(frames[0].PresentedTimestamp);
         await Assert.That(frames[1].PresentedTimestamp).IsLessThanOrEqualTo(after);

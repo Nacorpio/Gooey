@@ -56,8 +56,9 @@ ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented 
 
 ```mermaid
 flowchart LR
-    Start["Process created<br/>(the OS records the time)"] --> Main["Main"] --> Window["Create and show<br/>the Win32 window"]
-    Window --> Device["Render thread:<br/>create the D3D12 device,<br/>queue and swap chain"]
+    Start["Process created<br/>(the OS records the time)"] --> Main["Main"] --> Window["UI thread: create<br/>the Win32 window"]
+    Window --> Show["UI thread: show the window"]
+    Window --> Device["Render thread, at the same time:<br/>create the D3D12 device,<br/>queue and swap chain"]
     Device --> Shaders["Compile shaders,<br/>create the pipeline"]
     Shaders --> First["First Present returns<br/>FrameRecord.PresentedTimestamp"]
 ```

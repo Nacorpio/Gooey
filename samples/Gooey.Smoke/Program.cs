@@ -27,7 +27,7 @@ public static class Program
     private const int FrameTimeoutSeconds = 30;
 
     /// <summary>The start of the line that reports the cold start, followed by milliseconds with three decimals.</summary>
-    public const string ColdStartPrefix = "Cold start to first frame (ms): ";
+    private const string ColdStartPrefix = "Cold start to first frame (ms): ";
 
     /// <summary>Runs the smoke app.</summary>
     /// <param name="args">The command line; <c>--interactive</c> keeps the window open.</param>
@@ -58,7 +58,8 @@ public static class Program
         if (!WaitForFrames(platform, window, 1))
             return Fail("The window presented no first frame.");
 
-        Console.WriteLine(ColdStartPrefix + MeasureColdStart(window.Timeline).TotalMilliseconds.ToString("F3", CultureInfo.InvariantCulture));
+        var coldStart = MeasureColdStart(window.Timeline);
+        Console.WriteLine(ColdStartPrefix + coldStart.TotalMilliseconds.ToString("F3", CultureInfo.InvariantCulture));
 
         window.Resize(new PixelSize(800, 500));
         if (!WaitForFrames(platform, window, 2))
@@ -97,14 +98,18 @@ public static class Program
     /// <summary>Measures the time from the start of this process to the end of its window's first presented frame.</summary>
     /// <param name="timeline">The Frame Timeline of a window that has presented only its first frame.</param>
     /// <returns>The cold start, which includes loading the executable, opening the window and creating its GPU surface.</returns>
+    /// <exception cref="InvalidOperationException">The window has presented no frame.</exception>
     private static TimeSpan MeasureColdStart(FrameTimeline timeline)
     {
-        timeline.TryGetLatest(out var firstFrame);
+        if (!timeline.TryGetLatest(out var firstFrame))
+            throw new InvalidOperationException("The window has presented no frame to time.");
 
         // The operating system records when the process was created in wall-clock time, so the age of the process is read
-        // together with a Stopwatch timestamp to place that moment on the clock the Frame Timeline uses.
+        // together with a Stopwatch timestamp to place that moment on the clock the Frame Timeline uses. The creation time
+        // may lag the true start by up to one clock tick, which can only make the cold start look longer, never shorter.
+        using var process = Process.GetCurrentProcess();
         var now = Stopwatch.GetTimestamp();
-        var age = DateTime.UtcNow - Process.GetCurrentProcess().StartTime.ToUniversalTime();
+        var age = DateTime.UtcNow - process.StartTime.ToUniversalTime();
         var processStart = now - (long)(age.TotalSeconds * Stopwatch.Frequency);
 
         return Stopwatch.GetElapsedTime(processStart, firstFrame.PresentedTimestamp);

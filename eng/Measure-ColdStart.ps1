@@ -35,26 +35,28 @@ $prefix = 'Cold start to first frame (ms): '
 $baselines = Get-Content -Raw (Join-Path $PSScriptRoot 'performance-baselines.json') | ConvertFrom-Json
 $scenario = $baselines.coldStartToFirstFrame
 
-function Measure-Once {
+function Measure-ColdStartRun {
+    # Windows PowerShell 5.1 turns each line the app writes to stderr into an error; keep them as output instead.
+    $ErrorActionPreference = 'Continue'
     $output = & $Executable 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) {
-        Write-Output $output
+        Write-Host $output
         throw "The smoke app exited with code $LASTEXITCODE."
     }
 
     $line = ($output -split "`r?`n") | Where-Object { $_.StartsWith($prefix) } | Select-Object -First 1
     if (-not $line) {
-        Write-Output $output
+        Write-Host $output
         throw "The smoke app printed no line that starts with '$prefix'."
     }
 
     [double]::Parse($line.Substring($prefix.Length), [Globalization.CultureInfo]::InvariantCulture)
 }
 
-$warmUp = Measure-Once
+$warmUp = Measure-ColdStartRun
 Write-Output ("Warm-up run, not counted: {0:F1} ms" -f $warmUp)
 
-$samples = @(for ($i = 1; $i -le $Runs; $i++) { Measure-Once })
+$samples = @(for ($i = 1; $i -le $Runs; $i++) { Measure-ColdStartRun })
 $sorted = @($samples | Sort-Object)
 $middle = [int][Math]::Floor($sorted.Count / 2)
 if ($sorted.Count % 2 -eq 1) {
@@ -69,6 +71,11 @@ $report = @(
     ("  median {0:F1} ms, fastest {1:F1} ms, slowest {2:F1} ms" -f $median, $sorted[0], $sorted[-1]),
     ("  runs: {0}" -f (($samples | ForEach-Object { $_.ToString('F1', [Globalization.CultureInfo]::InvariantCulture) }) -join ', '))
 )
+
+# A GitHub runner label moves to newer images over time, so the report names the image each measurement ran on.
+if ($env:ImageOS) {
+    $report += ("  runner image: {0} {1}" -f $env:ImageOS, $env:ImageVersion)
+}
 
 $baseline = $scenario.baselines.$Runner
 if (-not $baseline) {
