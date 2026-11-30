@@ -6,26 +6,34 @@ Gooey draws with its own small GPU renderer instead of Skia (ADR-0002, accepted 
 
 ```mermaid
 flowchart LR
-    Store["Element store<br/>Top[], Height[], ...<br/>(structs in arrays)"] --> Visible["Find visible range<br/>binary search on Top[]"]
-    Visible --> Shape{"Shaped text<br/>cached?"}
-    Shape -- no --> HB["HarfBuzz shapes the line<br/>into a ring arena"]
-    Shape -- yes --> Emit
-    HB --> Emit["Write quad instances<br/>bubble: rounded-rect quad<br/>each glyph: atlas quad"]
-    Atlas["Glyph atlas<br/>one texture, filled on first use"] --> Emit
-    Emit --> Buffer["Persistently mapped<br/>upload buffer"]
-    Buffer --> Draw["One instanced draw call<br/>4 vertices x N instances"]
-    Draw --> GPU["Pixel shader<br/>SDF for rounded corners,<br/>atlas coverage for glyphs"]
+    subgraph UI["UI thread"]
+        Store["Element store<br/>Bounds[], Fill[], Content[], ...<br/>(structs in arrays)"] --> Shape{"Text or font<br/>changed?"}
+        Shape -- yes --> HB["HarfBuzz shapes<br/>that Text only"]
+        Shape -- no --> Emit
+        HB --> Emit["Write the draw list:<br/>a quad per Box,<br/>a Glyph Run per Text"]
+    end
+    Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs"]
+    subgraph Render["Render thread"]
+        Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>each glyph once"]
+        Atlas --> Buffer["Persistently mapped<br/>upload buffers"]
+        Buffer --> Draw["Instanced draw calls<br/>back to front"]
+        Draw --> GPU["Pixel shaders<br/>SDF for rounded corners,<br/>atlas coverage for glyphs"]
+    end
     GPU --> Present["Present"]
 ```
 
-Each quad is a 48-byte instance: position, size, texture coordinates, color, kind and corner radius. The GPU expands every instance into a rectangle, and the pixel shader decides whether it is a rounded rectangle (a signed distance field gives smooth corners at any size) or a glyph (coverage from the atlas).
+The UI thread shapes a Text with HarfBuzz (ADR-0020) only when its text or font changes, and keeps the shaped glyphs with the Element; moving it or changing its color reuses them. Each frame it writes the draw list into one of three reused buffers and hands the frame packet to the render thread (ADR-0024).
+
+A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it once at one of four positions within a pixel. Quads and Glyph Runs are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
+
+Glyphs blend in linear light: they are drawn through an sRGB view of the render target, so the GPU decodes the pixels below, blends, and encodes the result. Everything else blends in gamma-encoded sRGB, as browsers do (ADR-0027).
 
 ## Why this is fast
 
-- **One draw call per frame**, whatever the number of Elements.
-- **No allocations**: instances are written straight into GPU-visible memory that is mapped once at startup.
+- **Few draw calls**: one per run of quads and one per Text, whatever the number of glyphs.
+- **No allocations**: instances are written straight into GPU-visible memory that stays mapped, and the draw list buffers are reused, so a frame allocates 0 bytes once its text is shaped and its glyphs are in the atlas.
 - **Shared glyphs**: every "e" on screen uses the same atlas entry (the Flyweight pattern).
-- **Cached shaping**: a line is shaped once and reused while it stays in the ring arena.
+- **Shaping only on change**: changing one Text reshapes that Text and no other.
 - **Damage tracking** (planned): an unchanged frame records nothing.
 
 ## What the Chat List spike measured
@@ -49,4 +57,4 @@ The storage design (ADR-0003) was accepted. A second measurement with frames pac
 
 ## Text quality comes first
 
-Speed does not excuse worse text. Before the renderer replaces Skia for real, its glyphs must match Skia's quality: subpixel positioning, gamma-correct blending and color emoji. See the design principles in `AGENTS.md`.
+Speed does not excuse worse text: the renderer's glyphs must match Skia's quality (ADR-0002). Glyphs are placed at quarter-pixel horizontal positions and blended in linear light, and a line of Segoe UI at 16 pixels differs from Skia's rendering of the same glyph positions by 0.33 levels out of 255 on average, with the same number of solid and antialiased pixels (`docs/specs/core-framework/issues/13-draw-one-line-of-text.md`). Color emoji and font fallback are still to do. See the design principles in `AGENTS.md`.

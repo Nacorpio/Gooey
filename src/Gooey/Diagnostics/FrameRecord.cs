@@ -6,9 +6,14 @@ namespace Gooey.Diagnostics;
 /// <param name="UiAllocatedBytes">The bytes the UI thread allocated while building the frame packet.</param>
 /// <param name="RenderTime">The time the render thread spent recording and presenting the frame, without waiting for the display.</param>
 /// <param name="RenderAllocatedBytes">The bytes the render thread allocated while recording and presenting the frame.</param>
+/// <param name="ShapedTextElements">
+/// The number of Text Elements the UI thread shaped for the frame, because their text or font changed. A Text shaped
+/// earlier, because its <see cref="Text.Bounds"/> were read, is not counted.
+/// </param>
 public readonly record struct FrameRecord(
     long FrameNumber,
     TimeSpan UiTime,
     long UiAllocatedBytes,
     TimeSpan RenderTime,
-    long RenderAllocatedBytes);
+    long RenderAllocatedBytes,
+    int ShapedTextElements = 0);

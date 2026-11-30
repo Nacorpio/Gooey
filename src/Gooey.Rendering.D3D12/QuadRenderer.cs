@@ -24,12 +24,12 @@ using static TerraFX.Interop.Windows.Windows;
 
 namespace Gooey.Rendering.D3D12;
 
-/// <summary>Draws a frame's draw list as one instanced draw call of quads, each shaded as an antialiased rounded rectangle (ADR-0002).</summary>
+/// <summary>Draws a frame's quads as instanced draw calls, each quad shaded as an antialiased rounded rectangle (ADR-0002).</summary>
 /// <remarks>
 /// <para>
-/// Each slot owns a persistently mapped upload buffer that the draw list is copied into as it is, so a frame allocates
-/// nothing once the buffer is large enough. A surface uses one slot per frame in flight and must only draw into a slot
-/// whose previous frame the GPU has finished.
+/// Each slot owns a persistently mapped upload buffer that the quads are copied into as they are, so a frame allocates
+/// nothing once the buffer is large enough. The quads between two Glyph Runs are drawn by one instanced draw call. A
+/// surface uses one slot per frame in flight and must only upload into a slot whose previous frame the GPU has finished.
 /// </para>
 /// </remarks>
 internal sealed unsafe class QuadRenderer : IDisposable
@@ -120,17 +120,11 @@ internal sealed unsafe class QuadRenderer : IDisposable
             CreateBuffer(slot, InitialCapacity);
     }
 
-    /// <summary>Records the draw list into a command list, over what the render target already holds.</summary>
-    /// <param name="list">The command list, open for recording.</param>
-    /// <param name="target">The render target view, in the render target state.</param>
-    /// <param name="size">The size of the render target, in physical pixels.</param>
+    /// <summary>Copies a frame's quads into a slot's upload buffer, growing it when it is too small.</summary>
     /// <param name="slot">The slot whose upload buffer the GPU has finished reading.</param>
-    /// <param name="quads">The draw list, back to front.</param>
-    public void Draw(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, PixelSize size, int slot, ReadOnlySpan<Quad> quads)
+    /// <param name="quads">The quads of the draw list, back to front.</param>
+    public void Upload(int slot, ReadOnlySpan<Quad> quads)
     {
-        if (quads.IsEmpty)
-            return;
-
         if (quads.Length > _capacities[slot])
         {
             _buffers[slot]->Release();
@@ -138,6 +132,19 @@ internal sealed unsafe class QuadRenderer : IDisposable
         }
 
         quads.CopyTo(new Span<Quad>(_mapped[slot], quads.Length));
+    }
+
+    /// <summary>Records a range of the quads last uploaded into a slot, over what the render target already holds.</summary>
+    /// <param name="list">The command list, open for recording.</param>
+    /// <param name="target">The render target view, in the render target state.</param>
+    /// <param name="size">The size of the render target, in physical pixels.</param>
+    /// <param name="slot">The slot <see cref="Upload"/> filled.</param>
+    /// <param name="start">The index of the first quad to draw.</param>
+    /// <param name="count">The number of quads to draw.</param>
+    public void Draw(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, PixelSize size, int slot, int start, int count)
+    {
+        if (count == 0)
+            return;
 
         list->OMSetRenderTargets(1, &target, false, null);
         var viewport = new D3D12_VIEWPORT { Width = size.Width, Height = size.Height, MaxDepth = 1 };
@@ -154,11 +161,11 @@ internal sealed unsafe class QuadRenderer : IDisposable
         var view = new D3D12_VERTEX_BUFFER_VIEW
         {
             BufferLocation = _buffers[slot]->GetGPUVirtualAddress(),
-            SizeInBytes = (uint)(quads.Length * sizeof(Quad)),
+            SizeInBytes = (uint)(_capacities[slot] * sizeof(Quad)),
             StrideInBytes = (uint)sizeof(Quad),
         };
         list->IASetVertexBuffers(0, 1, &view);
-        list->DrawInstanced(4, (uint)quads.Length, 0, 0);
+        list->DrawInstanced(4, (uint)count, 0, (uint)start);
     }
 
     /// <inheritdoc/>
@@ -244,8 +251,8 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <returns>The pipeline.</returns>
     private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT format)
     {
-        var vertexShader = Compile("vs"u8, "vs_5_0"u8);
-        var pixelShader = Compile("ps"u8, "ps_5_0"u8);
+        var vertexShader = Compile(ShaderSource, "vs"u8, "vs_5_0"u8);
+        var pixelShader = Compile(ShaderSource, "ps"u8, "ps_5_0"u8);
         try
         {
             fixed (byte* rect = "RECT"u8)
@@ -301,9 +308,9 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <summary>Describes one per-instance input of the vertex shader.</summary>
     /// <param name="name">The semantic name, as a null-terminated string.</param>
     /// <param name="format">The format of the value.</param>
-    /// <param name="offset">The offset of the value in a <see cref="Quad"/>, in bytes.</param>
+    /// <param name="offset">The offset of the value in one instance, in bytes.</param>
     /// <returns>The input element.</returns>
-    private static D3D12_INPUT_ELEMENT_DESC Element(byte* name, DXGI_FORMAT format, uint offset) => new()
+    internal static D3D12_INPUT_ELEMENT_DESC Element(byte* name, DXGI_FORMAT format, uint offset) => new()
     {
         SemanticName = (sbyte*)name,
         Format = format,
@@ -312,21 +319,22 @@ internal sealed unsafe class QuadRenderer : IDisposable
         InstanceDataStepRate = 1,
     };
 
-    /// <summary>Compiles one entry point of <see cref="ShaderSource"/>.</summary>
+    /// <summary>Compiles one entry point of a shader.</summary>
+    /// <param name="source">The HLSL source.</param>
     /// <param name="entry">The entry point, as a null-terminated string.</param>
     /// <param name="target">The shader model, as a null-terminated string.</param>
     /// <returns>The bytecode.</returns>
     /// <exception cref="InvalidOperationException">The shader did not compile.</exception>
-    private static ID3DBlob* Compile(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target)
+    internal static ID3DBlob* Compile(ReadOnlySpan<byte> source, ReadOnlySpan<byte> entry, ReadOnlySpan<byte> target)
     {
         ID3DBlob* code;
         ID3DBlob* errors = null;
         HRESULT result;
-        fixed (byte* source = ShaderSource)
+        fixed (byte* sourcePointer = source)
         fixed (byte* entryPointer = entry)
         fixed (byte* targetPointer = target)
         {
-            result = D3DCompile(source, (nuint)ShaderSource.Length, null, null, null, (sbyte*)entryPointer, (sbyte*)targetPointer,
+            result = D3DCompile(sourcePointer, (nuint)source.Length, null, null, null, (sbyte*)entryPointer, (sbyte*)targetPointer,
                 D3DCOMPILE.D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
         }
 
@@ -335,7 +343,7 @@ internal sealed unsafe class QuadRenderer : IDisposable
             errors->Release();
 
         if (result.FAILED)
-            throw new InvalidOperationException($"The quad shader did not compile: {message}");
+            throw new InvalidOperationException($"A shader did not compile: {message}");
 
         return code;
     }

@@ -60,11 +60,11 @@ public sealed class RecordingGpuBackend : IGpuBackend
     /// <inheritdoc/>
     public IGpuSurface CreateSurface(NativeSurface surface, PixelSize size) => new RecordingSurface(this);
 
-    /// <summary>Records a presented frame, with a copy of its draw list, which the window reuses after the frame.</summary>
+    /// <summary>Records a presented frame, with a copy of its draw lists, which the window reuses after the frame.</summary>
     /// <param name="packet">The frame.</param>
     private void Record(in FramePacket packet)
     {
-        var copy = packet with { Quads = packet.Quads.ToArray() };
+        var copy = packet with { Quads = packet.Quads.ToArray(), GlyphRuns = packet.GlyphRuns.ToArray(), Glyphs = packet.Glyphs.ToArray() };
 
         lock (_gate)
             _frames.Add(copy);

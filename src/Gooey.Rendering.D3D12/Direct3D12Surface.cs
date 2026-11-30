@@ -27,6 +27,9 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <summary>The swap chain format, gamma-encoded sRGB values written as they are.</summary>
     private const DXGI_FORMAT Format = DXGI_FORMAT_B8G8R8A8_UNORM;
 
+    /// <summary>The format of the second view of each buffer, which blends glyphs in linear light.</summary>
+    private const DXGI_FORMAT SrgbFormat = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+
     /// <summary>The swap chain flags, which <c>ResizeBuffers</c> must repeat.</summary>
     private const uint SwapChainFlags = (uint)DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
 
@@ -48,7 +51,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <summary>The swap chain.</summary>
     private readonly IDXGISwapChain3* _swapChain;
 
-    /// <summary>The heap that holds one render target view per buffer.</summary>
+    /// <summary>The heap that holds two render target views per buffer: a plain one, then after all of those an sRGB one.</summary>
     private readonly ID3D12DescriptorHeap* _rtvHeap;
 
     /// <summary>The size of one render target view in <see cref="_rtvHeap"/>.</summary>
@@ -67,7 +70,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     private readonly HANDLE _frameLatencyWaitable;
 
     /// <summary>Draws each frame's draw list, with one slot per swap chain buffer.</summary>
-    private readonly QuadRenderer _quads;
+    private readonly DrawListRenderer _drawList;
 
     /// <summary>The next value to signal on <see cref="_fence"/>.</summary>
     private ulong _nextFenceValue = 1;
@@ -124,7 +127,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
             factory->Release();
         }
 
-        var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC { Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV, NumDescriptors = BufferCount };
+        var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC { Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV, NumDescriptors = BufferCount * 2 };
         ID3D12DescriptorHeap* rtvHeap;
         ThrowIfFailed(_device->CreateDescriptorHeap(&heapDesc, __uuidof<ID3D12DescriptorHeap>(), (void**)&rtvHeap));
         _rtvHeap = rtvHeap;
@@ -147,7 +150,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         ThrowIfFailed(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof<ID3D12Fence>(), (void**)&fence));
         _fence = fence;
         _fenceEvent = CreateEventW(null, false, false, null);
-        _quads = new QuadRenderer(_device, Format, BufferCount);
+        _drawList = new DrawListRenderer(_device, Format, SrgbFormat, BufferCount);
 
         AcquireBuffers();
     }
@@ -174,7 +177,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         var rtv = RenderTargetView(index);
         var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
         _commandList->ClearRenderTargetView(rtv, color, 0, null);
-        _quads.Draw(_commandList, rtv, _size, (int)index, packet.Quads.Span);
+        _drawList.Draw(_commandList, rtv, RenderTargetView(BufferCount + index), _size, (int)index, packet);
 
         Transition(buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
         ThrowIfFailed(_commandList->Close());
@@ -193,7 +196,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         WaitForIdle();
 
         ReleaseBuffers();
-        _quads.Dispose();
+        _drawList.Dispose();
         foreach (var allocator in _allocators)
             allocator->Release();
 
@@ -255,7 +258,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         AcquireBuffers();
     }
 
-    /// <summary>Gets the swap chain buffers and creates a render target view for each.</summary>
+    /// <summary>Gets the swap chain buffers and creates a plain and an sRGB render target view for each.</summary>
     private void AcquireBuffers()
     {
         for (uint i = 0; i < BufferCount; i++)
@@ -264,6 +267,8 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
             ThrowIfFailed(_swapChain->GetBuffer(i, __uuidof<ID3D12Resource>(), (void**)&buffer));
             _buffers[i] = buffer;
             _device->CreateRenderTargetView(buffer, null, RenderTargetView(i));
+            var srgbDesc = new D3D12_RENDER_TARGET_VIEW_DESC { Format = SrgbFormat, ViewDimension = D3D12_RTV_DIMENSION.D3D12_RTV_DIMENSION_TEXTURE2D };
+            _device->CreateRenderTargetView(buffer, &srgbDesc, RenderTargetView(BufferCount + i));
         }
     }
 
@@ -278,8 +283,8 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         }
     }
 
-    /// <summary>Gets the render target view of a buffer.</summary>
-    /// <param name="index">The buffer index.</param>
+    /// <summary>Gets a render target view.</summary>
+    /// <param name="index">The buffer index for a plain view, or the buffer count plus the buffer index for an sRGB view.</param>
     /// <returns>The CPU handle of the view.</returns>
     private D3D12_CPU_DESCRIPTOR_HANDLE RenderTargetView(uint index) =>
         new() { ptr = _rtvHeap->GetCPUDescriptorHandleForHeapStart().ptr + index * _rtvSize };

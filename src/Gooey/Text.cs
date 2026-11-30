@@ -1,0 +1,107 @@
+namespace Gooey;
+
+/// <summary>The primitive Element that draws one line of text, shaped with HarfBuzz and drawn from the Glyph Atlas, added to a window with <see cref="Window.AddText"/>.</summary>
+/// <remarks>
+/// <para>
+/// A Text is a small handle to Element data that the window stores in contiguous arrays (ADR-0003). Copying it copies
+/// the handle, not the Element, so every copy reads and changes the same Text.
+/// </para>
+/// <para>
+/// The text is shaped once, before the next frame, when <see cref="Content"/> or <see cref="Font"/> changes; changing
+/// <see cref="Color"/> or <see cref="Origin"/> reuses the shaped glyphs, and no other Text is shaped again. Changing a
+/// property to a new value presents one frame; setting the value it already has presents none. A Text may only be
+/// changed on its window's UI thread.
+/// </para>
+/// </remarks>
+/// <example>
+/// <code language="csharp">
+/// var text = window.AddText(new Point(8f, 8f), "Hello, world", new Font("Segoe UI", 16f), Color.Black);
+/// text.Content = "Goodbye";
+/// </code>
+/// </example>
+public readonly struct Text : IEquatable<Text>
+{
+    /// <summary>The window that stores the Text.</summary>
+    private readonly Window _window;
+
+    /// <summary>The Element ID within the window.</summary>
+    private readonly ElementId _id;
+
+    /// <summary>Creates a handle to a Text stored by a window.</summary>
+    /// <param name="window">The window that stores the Text.</param>
+    /// <param name="id">The Element ID within the window.</param>
+    internal Text(Window window, ElementId id)
+    {
+        _window = window;
+        _id = id;
+    }
+
+    /// <summary>Gets or sets the text, drawn as one line.</summary>
+    /// <exception cref="ArgumentNullException">The property is set to <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    public string Content
+    {
+        get => _window.Elements.Content(_id);
+        set => _window.SetTextContent(_id, value);
+    }
+
+    /// <summary>Gets or sets the font, which must be installed on the operating system.</summary>
+    /// <exception cref="ArgumentException">The property is set to a font whose family is empty or not installed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The property is set to a font whose size is not positive.</exception>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    public Font Font
+    {
+        get => _window.Elements.Font(_id);
+        set => _window.SetTextFont(_id, value);
+    }
+
+    /// <summary>Gets or sets the text color.</summary>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    public Color Color
+    {
+        get => _window.Elements.Fill(_id);
+        set => _window.SetElement(ref _window.Elements.Fill(_id), value);
+    }
+
+    /// <summary>Gets or sets the top-left corner of the line, in physical pixels from the top-left corner of the client area.</summary>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    public Point Origin
+    {
+        get
+        {
+            var bounds = _window.Elements.Bounds(_id);
+
+            return new Point(bounds.X, bounds.Y);
+        }
+        set
+        {
+            ref var bounds = ref _window.Elements.Bounds(_id);
+            _window.SetElement(ref bounds, bounds with { X = value.X, Y = value.Y });
+        }
+    }
+
+    /// <summary>Gets the rectangle of the line: its origin, the advance of its glyphs, and the height from ascender to descender.</summary>
+    /// <exception cref="InvalidOperationException">The text or font changed since the last frame, and the property is read from a thread other than the UI thread.</exception>
+    public Rect Bounds => _window.GetShapedBounds(_id);
+
+    /// <summary>Gets whether two handles refer to the same Text.</summary>
+    /// <param name="left">The first handle.</param>
+    /// <param name="right">The second handle.</param>
+    /// <returns><see langword="true"/> when both handles refer to the same Text of the same window.</returns>
+    public static bool operator ==(Text left, Text right) => left.Equals(right);
+
+    /// <summary>Gets whether two handles refer to different Texts.</summary>
+    /// <param name="left">The first handle.</param>
+    /// <param name="right">The second handle.</param>
+    /// <returns><see langword="true"/> when the handles refer to different Texts.</returns>
+    public static bool operator !=(Text left, Text right) => !left.Equals(right);
+
+    /// <inheritdoc/>
+    public bool Equals(Text other) => ReferenceEquals(_window, other._window) && _id == other._id;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is Text other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(_window, _id.Value);
+}
