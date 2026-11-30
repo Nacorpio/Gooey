@@ -4,6 +4,8 @@ Gooey draws with its own small GPU renderer instead of Skia (ADR-0002, accepted 
 
 ## From Elements to pixels
 
+The diagram shows the full design, carried over from the Chat List spike. The first milestone (M1) builds the rectangle half of it; the next section shows what runs today.
+
 ```mermaid
 flowchart LR
     Store["Element store<br/>Top[], Height[], ...<br/>(structs in arrays)"] --> Visible["Find visible range<br/>binary search on Top[]"]
@@ -18,7 +20,49 @@ flowchart LR
     GPU --> Present["Present"]
 ```
 
-Each quad is a 48-byte instance: position, size, texture coordinates, color, kind and corner radius. The GPU expands every instance into a rectangle, and the pixel shader decides whether it is a rounded rectangle (a signed distance field gives smooth corners at any size) or a glyph (coverage from the atlas).
+In the full design each quad is a 48-byte instance: position, size, texture coordinates, color, kind and corner radius. The GPU expands every instance into a rectangle, and the pixel shader decides whether it is a rounded rectangle (a signed distance field gives smooth corners at any size) or a glyph (coverage from the atlas).
+
+## What M1 draws today
+
+M1 draws Boxes: filled rectangles with rounded corners. `Window.AddBox` stores each Box as a row in struct-of-arrays Element storage (ADR-0003), and returns a `Box` handle that changes its bounds, fill or corner radius. Every change invalidates the window, which presents one frame.
+
+```mermaid
+flowchart LR
+    App["window.AddBox(bounds, fill, radius)"] --> Store["Element store<br/>Rect[], Color[], float[]"]
+    Store --> Build["UI thread writes the draw list<br/>into one of three reused Quad[] buffers"]
+    Build --> Packet["FramePacket<br/>clear color + Quads"]
+    Packet --> RT["Render thread:<br/>clear, copy quads into the<br/>slot's mapped upload buffer"]
+    RT --> Draw["One instanced draw call<br/>4 vertices x N quads"]
+    Draw --> PS["Pixel shader:<br/>SDF rounded rectangle,<br/>straight alpha in gamma sRGB"]
+    PS --> Present["Present"]
+```
+
+```csharp
+var platform = new Win32Platform();
+using var window = new Window(platform, new Direct3D12Backend(), new WindowOptions("Hello", new PixelSize(640, 400)));
+var box = window.AddBox(new Rect(80, 80, 320, 180), new Color(0.96f, 0.62f, 0.2f), cornerRadius: 24);
+box.Fill = new Color(0.2f, 0.7f, 0.4f); // presents one frame
+platform.Run();
+```
+
+- A quad is 36 bytes: bounds, color and corner radius. Glyph quads arrive with text (core-framework ticket 13).
+- The three draw list buffers let the UI thread build a frame while the render thread draws another and a third waits, so no thread writes into a buffer another one reads, and a steady frame allocates nothing.
+- Each swap chain buffer has its own upload buffer, mapped once and grown only when the draw list outgrows it.
+- Colors blend with straight alpha in gamma sRGB (ADR-0027). The shaders compile at runtime when the render thread creates its surface.
+
+## How fast a window opens
+
+ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented frame. The NativeAOT smoke app (`samples/Gooey.Smoke`) opens a window with a Box and prints that time; `eng/Measure-ColdStart.ps1` runs it 11 times, takes the median and compares it with the baseline of the runner type in `eng/performance-baselines.json`. CI runs it on every change and fails when the median exceeds the baseline by more than the tolerance.
+
+```mermaid
+flowchart LR
+    Start["Process created<br/>(the OS records the time)"] --> Main["Main"] --> Window["Create and show<br/>the Win32 window"]
+    Window --> Device["Render thread:<br/>create the D3D12 device,<br/>queue and swap chain"]
+    Device --> Shaders["Compile shaders,<br/>create the pipeline"]
+    Shaders --> First["First Present returns<br/>FrameRecord.PresentedTimestamp"]
+```
+
+The first frame's `FrameRecord.PresentedTimestamp` and the time the operating system recorded for the process start give the cold start without guessing when the frame was shown. On the reference machine, creating the hardware Direct3D 12 device takes most of the time today, about 300 ms; the baseline file records the latest numbers.
 
 ## Why this is fast
 

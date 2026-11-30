@@ -127,6 +127,7 @@ Order rule: dependencies first; between milestones that are equally ready, the o
 
 - Until a dedicated GPU runner exists, the author's development machine is the reference hardware for timing budgets; its specifications are recorded with the first calibrated budget.
 - CI runs on WARP. Allocation and frame-count gates are exact; timing gates compare against a baseline from the same runner type, with a tolerance.
+- Timing baselines live in `eng/performance-baselines.json`, one per runner type: `reference` for the reference hardware, with its specifications, and one per pinned CI runner image. A timing gate takes the median of 11 runs after one uncounted warm-up run, and fails when the median exceeds the baseline by more than 25 %. A deliberate change of a timing, such as a faster cold start, records a new baseline in the same change.
 
 ### Feature blockers
 

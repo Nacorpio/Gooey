@@ -25,3 +25,6 @@ if ($missing) {
 }
 
 Write-Output "The build fails on each style violation: $($expected -join ', ')."
+
+# The failed build above left its exit code in $LASTEXITCODE, which GitHub Actions would report as this script's own.
+exit 0

@@ -1,7 +1,35 @@
 {
   "coldStartToFirstFrame": {
+    "description": "Median time from process start to the first presented frame of the NativeAOT smoke app, over 11 runs after one warm-up run (ADR-0012). Measured by eng/Measure-ColdStart.ps1.",
     "budgetMilliseconds": 150,
     "tolerance": 0.25,
-    "baselines": {}
+    "baselines": {
+      "reference": {
+        "milliseconds": 468.7,
+        "recorded": "2026-11-30",
+        "commit": "8131bec",
+        "adapter": "hardware",
+        "machine": {
+          "cpu": "Intel Core i5-7400, 4 cores, 4 threads, 3.0 GHz",
+          "memory": "16 GB",
+          "gpu": "NVIDIA GeForce GTX 1060 6GB, driver 32.0.15.8228",
+          "disk": "SanDisk SD8TB8U256G1001 SATA SSD",
+          "display": "1920 x 1080 at 144 Hz",
+          "os": "Windows 10 Home 22H2, build 19045",
+          "sdk": ".NET SDK 11.0.100-rc.1.26425.128"
+        },
+        "notes": "Over the 150 ms budget. Creating the hardware Direct3D 12 device takes about 300 ms and the command queue about 40 ms; creating the Win32 window takes 40 to 90 ms on the UI thread; compiling the quad shaders takes about 14 ms. CreateSwapChainForHwnd took about 4 ms, not the 5 to 8 s seen before. Measured before the line of text of ticket 13."
+      },
+      "github-windows-2025": {
+        "milliseconds": 84.8,
+        "recorded": "2026-11-30",
+        "commit": "8131bec",
+        "adapter": "WARP",
+        "machine": {
+          "runner": "GitHub-hosted windows-2025, no GPU, so Direct3D 12 falls back to the WARP software adapter"
+        },
+        "notes": "Measured before the line of text of ticket 13."
+      }
+    }
   }
 }
