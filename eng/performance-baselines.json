@@ -5,9 +5,9 @@
     "tolerance": 0.25,
     "baselines": {
       "reference": {
-        "milliseconds": 468.7,
+        "milliseconds": 380.9,
         "recorded": "2026-11-30",
-        "commit": "8131bec",
+        "commit": "401f092",
         "adapter": "hardware",
         "machine": {
           "cpu": "Intel Core i5-7400, 4 cores, 4 threads, 3.0 GHz",
@@ -18,17 +18,17 @@
           "os": "Windows 10 Home 22H2, build 19045",
           "sdk": ".NET SDK 11.0.100-rc.1.26425.128"
         },
-        "notes": "Over the 150 ms budget. Creating the hardware Direct3D 12 device takes about 300 ms and the command queue about 40 ms; creating the Win32 window takes 40 to 90 ms on the UI thread; compiling the quad shaders takes about 14 ms. CreateSwapChainForHwnd took about 4 ms, not the 5 to 8 s seen before. Measured before the line of text of ticket 13."
+        "notes": "Over the 150 ms budget. Measured with the Box and the line of text, while the device, its queue and the shaders are prepared during window creation (IGpuBackend.Prepare); before that the same app measured 438 ms. Creating the hardware Direct3D 12 device and its queue still takes about 330 ms. On 2026-12-01, with other applications keeping the CPU about 60 % busy, the same build measured 650 to 681 ms, so measure on an otherwise idle machine. CI does not run this baseline; it is measured by hand with eng/Measure-ColdStart.ps1 -Runner reference."
       },
       "github-windows-2025": {
-        "milliseconds": 84.8,
-        "recorded": "2026-11-30",
-        "commit": "8131bec",
+        "milliseconds": 57.7,
+        "recorded": "2026-12-01",
+        "commit": "1799a0e",
         "adapter": "WARP",
         "machine": {
           "runner": "GitHub-hosted windows-2025, no GPU, so Direct3D 12 falls back to the WARP software adapter"
         },
-        "notes": "Measured before the line of text of ticket 13."
+        "notes": "Measured with the Box and the line of text, with the device prepared during window creation. Run 46672820223."
       }
     }
   }

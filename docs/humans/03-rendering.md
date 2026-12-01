@@ -62,7 +62,9 @@ var gpu = new Direct3D12Backend();
 gpu.Prepare();
 ```
 
-On the reference machine, creating the hardware device and its queue still takes about 330 ms of the 380 ms, so the 150 ms budget is not met there yet; on WARP, which CI uses, the whole cold start is under 100 ms. The baseline file records the latest numbers.
+On the reference machine, creating the hardware device and its queue still takes about 330 ms of the 381 ms, so the 150 ms budget is not met there yet. On WARP, which CI uses, the whole cold start is about 58 ms. CI gates only its own runner type; the reference baseline is measured by hand on an otherwise idle machine, because other busy applications nearly double it. The baseline file records the latest numbers.
+
+WARP runs one frame at a time in the process: two surfaces on WARP that ran their first draw calls at the same time crashed inside `d3d10warp.dll`, so a WARP frame holds a process-wide lock until the GPU has finished it. Hardware adapters do not take the lock.
 
 ## What the Chat List spike measured
 

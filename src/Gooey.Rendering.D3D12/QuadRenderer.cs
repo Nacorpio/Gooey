@@ -97,11 +97,11 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <summary>The number of quads each slot's upload buffer holds.</summary>
     private readonly int[] _capacities;
 
-    /// <summary>The bytecode of the vertex shader, compiled once per process.</summary>
-    private static readonly Lazy<byte[]> _vertexShader = new(static () => Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+    /// <summary>The bytecode of the vertex shader, compiled once per process; a failed compile is tried again by the next renderer.</summary>
+    private static readonly Lazy<byte[]> _vertexShader = new(static () => Compile(ShaderSource, "vs"u8, "vs_5_0"u8), LazyThreadSafetyMode.PublicationOnly);
 
-    /// <summary>The bytecode of the pixel shader, compiled once per process.</summary>
-    private static readonly Lazy<byte[]> _pixelShader = new(static () => Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+    /// <summary>The bytecode of the pixel shader, compiled once per process; a failed compile is tried again by the next renderer.</summary>
+    private static readonly Lazy<byte[]> _pixelShader = new(static () => Compile(ShaderSource, "ps"u8, "ps_5_0"u8), LazyThreadSafetyMode.PublicationOnly);
 
     /// <summary>Creates a quad renderer that is ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>

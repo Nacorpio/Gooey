@@ -117,11 +117,11 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <summary>Whether the atlas texture is in the pixel shader resource state, rather than the copy destination state.</summary>
     private bool _atlasReadable;
 
-    /// <summary>The bytecode of the vertex shader, compiled once per process.</summary>
-    private static readonly Lazy<byte[]> _vertexShader = new(static () => QuadRenderer.Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+    /// <summary>The bytecode of the vertex shader, compiled once per process; a failed compile is tried again by the next renderer.</summary>
+    private static readonly Lazy<byte[]> _vertexShader = new(static () => QuadRenderer.Compile(ShaderSource, "vs"u8, "vs_5_0"u8), LazyThreadSafetyMode.PublicationOnly);
 
-    /// <summary>The bytecode of the pixel shader, compiled once per process.</summary>
-    private static readonly Lazy<byte[]> _pixelShader = new(static () => QuadRenderer.Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+    /// <summary>The bytecode of the pixel shader, compiled once per process; a failed compile is tried again by the next renderer.</summary>
+    private static readonly Lazy<byte[]> _pixelShader = new(static () => QuadRenderer.Compile(ShaderSource, "ps"u8, "ps_5_0"u8), LazyThreadSafetyMode.PublicationOnly);
 
     /// <summary>Creates a glyph renderer with an empty atlas, ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>

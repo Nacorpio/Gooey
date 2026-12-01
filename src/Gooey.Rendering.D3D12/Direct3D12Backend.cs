@@ -45,6 +45,9 @@ public sealed class Direct3D12Backend : IGpuBackend, IFrameCapture
     /// goes on to create its window. The next surface takes the device over. A failure is thrown by
     /// <see cref="CreateSurface"/>.
     /// </para>
+    /// <para>
+    /// A prepared device that no surface takes, because the window failed to open, stays alive until the process ends.
+    /// </para>
     /// </remarks>
     public void Prepare()
     {
@@ -57,11 +60,17 @@ public sealed class Direct3D12Backend : IGpuBackend, IFrameCapture
             _prepared = Task.Run(() => new Direct3D12Device(useWarp));
         }
 
-        // A shader that fails to compile throws again when a surface creates its renderers, so this task's failure is not lost.
         _ = Task.Run(static () =>
         {
-            QuadRenderer.CompileShaders();
-            GlyphRenderer.CompileShaders();
+            try
+            {
+                QuadRenderer.CompileShaders();
+                GlyphRenderer.CompileShaders();
+            }
+            catch (InvalidOperationException)
+            {
+                // The compile is tried again when a surface creates its renderers, which reports the failure there.
+            }
         });
     }
 

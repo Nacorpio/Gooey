@@ -37,7 +37,7 @@ Work from other threads never touches Elements directly. It is queued and applie
 
 ## One frame, today
 
-The first window (`docs/specs/core-framework/issues/10-window-clears-on-render-thread.md`) builds the hand-over between the two threads, and the Box (ticket 12) gives each frame a draw list. The core's `Window` talks to the operating system only through `IPlatform` and `IPlatformWindow`, and to the GPU only through `IGpuBackend` and `IGpuSurface`; `Gooey.Platform.Windows` and `Gooey.Rendering.D3D12` implement them (ADR-0016, ADR-0021).
+The first window (`docs/specs/core-framework/issues/10-window-clears-on-render-thread.md`) builds the hand-over between the two threads, and the Box (ticket 12) and the Text (ticket 13) give each frame a draw list of quads and Glyph Runs. The core's `Window` talks to the operating system only through `IPlatform` and `IPlatformWindow`, and to the GPU only through `IGpuBackend` and `IGpuSurface`; `Gooey.Platform.Windows` and `Gooey.Rendering.D3D12` implement them (ADR-0016, ADR-0021).
 
 ```mermaid
 sequenceDiagram
@@ -52,7 +52,7 @@ sequenceDiagram
     UI->>UI: build an immutable FramePacket
     UI->>RT: hand over the packet (a newer one replaces an unclaimed one)
     RT->>GPU: WaitUntilReady() (waitable swap chain)
-    RT->>GPU: Render(packet): clear, draw the quads, present
+    RT->>GPU: Render(packet): clear, draw the quads and Glyph Runs, present
     RT->>RT: add a FrameRecord to the Frame Timeline
 ```
 

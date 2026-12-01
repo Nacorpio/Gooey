@@ -94,10 +94,8 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         _serializesFrames = gpu.IsWarp;
 
         var factory = gpu.Factory;
-        var queue = gpu.Queue;
         try
         {
-
             var swapChainDesc = new DXGI_SWAP_CHAIN_DESC1
             {
                 Width = (uint)size.Width,
@@ -112,7 +110,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
                 Flags = SwapChainFlags,
             };
             IDXGISwapChain1* swapChain1;
-            ThrowIfFailed(factory->CreateSwapChainForHwnd((IUnknown*)queue, (HWND)hwnd, &swapChainDesc, null, null, &swapChain1));
+            ThrowIfFailed(factory->CreateSwapChainForHwnd((IUnknown*)_queue, (HWND)hwnd, &swapChainDesc, null, null, &swapChain1));
             ThrowIfFailed(factory->MakeWindowAssociation((HWND)hwnd, DXGI.DXGI_MWA_NO_ALT_ENTER));
             IDXGISwapChain3* swapChain;
             ThrowIfFailed(swapChain1->QueryInterface(__uuidof<IDXGISwapChain3>(), (void**)&swapChain));
