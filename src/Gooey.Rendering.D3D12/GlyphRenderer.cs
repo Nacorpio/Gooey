@@ -117,11 +117,11 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <summary>Whether the atlas texture is in the pixel shader resource state, rather than the copy destination state.</summary>
     private bool _atlasReadable;
 
-    /// <summary>The bytecode of the vertex shader, compiled once per process; a failed compile is tried again by the next renderer.</summary>
-    private static readonly Lazy<byte[]> _vertexShader = new(static () => QuadRenderer.Compile(ShaderSource, "vs"u8, "vs_5_0"u8), LazyThreadSafetyMode.PublicationOnly);
+    /// <summary>The vertex shader, compiled once per process.</summary>
+    private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
 
-    /// <summary>The bytecode of the pixel shader, compiled once per process; a failed compile is tried again by the next renderer.</summary>
-    private static readonly Lazy<byte[]> _pixelShader = new(static () => QuadRenderer.Compile(ShaderSource, "ps"u8, "ps_5_0"u8), LazyThreadSafetyMode.PublicationOnly);
+    /// <summary>The pixel shader, compiled once per process.</summary>
+    private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
 
     /// <summary>Creates a glyph renderer with an empty atlas, ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
@@ -186,8 +186,8 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <exception cref="InvalidOperationException">A shader did not compile.</exception>
     internal static void CompileShaders()
     {
-        _ = _vertexShader.Value;
-        _ = _pixelShader.Value;
+        _ = _vertexShader.Bytecode;
+        _ = _pixelShader.Bytecode;
     }
 
     /// <summary>Writes the quad of every glyph of a packet into a slot, and records the upload of glyphs new to the atlas.</summary>
@@ -439,8 +439,8 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <returns>The pipeline.</returns>
     private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT srgbFormat)
     {
-        fixed (byte* vertexShader = _vertexShader.Value)
-        fixed (byte* pixelShader = _pixelShader.Value)
+        fixed (byte* vertexShader = _vertexShader.Bytecode)
+        fixed (byte* pixelShader = _pixelShader.Bytecode)
         {
             fixed (byte* rect = "RECT"u8)
             fixed (byte* uv = "UV"u8)
@@ -454,8 +454,8 @@ internal sealed unsafe class GlyphRenderer : IDisposable
                 var desc = new D3D12_GRAPHICS_PIPELINE_STATE_DESC
                 {
                     pRootSignature = _rootSignature,
-                    VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vertexShader, BytecodeLength = (nuint)_vertexShader.Value.Length },
-                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)_pixelShader.Value.Length },
+                    VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vertexShader, BytecodeLength = (nuint)_vertexShader.Bytecode.Length },
+                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)_pixelShader.Bytecode.Length },
                     SampleMask = uint.MaxValue,
                     PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = 1,

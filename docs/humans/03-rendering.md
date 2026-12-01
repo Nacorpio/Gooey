@@ -38,7 +38,7 @@ Glyphs blend in linear light: they are drawn through an sRGB view of the render 
 
 ## How fast a window opens
 
-ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented frame. The NativeAOT smoke app (`samples/Gooey.Smoke`) opens a window with a Box and a line of text and prints that time; `eng/Measure-ColdStart.ps1` runs it 11 times, takes the median and compares it with the baseline of the runner type in `eng/performance-baselines.json`. CI runs it on every change and fails when the median exceeds the baseline by more than the tolerance.
+ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented frame. The NativeAOT smoke app (`samples/Gooey.Smoke`) opens a window with a Box and a line of text and prints that time; `eng/Measure-ColdStart.ps1` runs it 11 times, takes the median and compares it with the baseline of the runner type in `eng/performance-baselines.json`. CI runs it on every change on its own runner type and fails when the median exceeds that baseline by more than the tolerance.
 
 ```mermaid
 flowchart LR

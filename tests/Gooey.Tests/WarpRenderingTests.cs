@@ -16,6 +16,7 @@ public sealed class WarpRenderingTests
     [Test]
     public async Task Windows_on_WARP_render_their_first_frames_on_several_threads_at_once()
     {
+        const int WindowsPerThread = 30;
         var presented = 0;
         var threads = new Thread[2];
 
@@ -23,7 +24,7 @@ public sealed class WarpRenderingTests
         {
             threads[t] = new Thread(() =>
             {
-                for (var i = 0; i < 30; i++)
+                for (var i = 0; i < WindowsPerThread; i++)
                 {
                     using var headless = HeadlessWindow.OpenOnWarp(new PixelSize(64, 48));
                     headless.Window.AddBox(new Rect(8f, 8f, 48f, 32f), Color.Black, 10f);
@@ -37,7 +38,7 @@ public sealed class WarpRenderingTests
         foreach (var thread in threads)
             thread.Join();
 
-        await Assert.That(presented).IsEqualTo(60);
+        await Assert.That(presented).IsEqualTo(threads.Length * WindowsPerThread);
     }
 
     /// <summary>A background whose channels convert to exact 8-bit values: 0.2, 0.4 and 0.8 of 255.</summary>
