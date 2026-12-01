@@ -75,6 +75,9 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     /// <summary>The size of <see cref="_readback"/>, in bytes.</summary>
     private ulong _readbackBytes;
 
+    /// <summary>Whether each frame runs while holding <see cref="Direct3D12Device.WarpSubmission"/>, which WARP needs.</summary>
+    private readonly bool _serializesFrames;
+
     /// <summary>The next value to signal on <see cref="_fence"/>.</summary>
     private ulong _nextFenceValue = 1;
 
@@ -96,6 +99,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         gpu.Factory->Release();
         _device = gpu.Device;
         _queue = gpu.Queue;
+        _serializesFrames = gpu.IsWarp;
 
         ID3D12CommandAllocator* allocator;
         Direct3D12Surface.ThrowIfFailed(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof<ID3D12CommandAllocator>(), (void**)&allocator));
@@ -154,9 +158,15 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             _commandList->CopyTextureRegion(&destination, 0, 0, 0, &source, null);
             Direct3D12Surface.ThrowIfFailed(_commandList->Close());
 
-            var lists = (ID3D12CommandList*)_commandList;
-            _queue->ExecuteCommandLists(1, &lists);
-            WaitForIdle();
+            if (_serializesFrames)
+            {
+                lock (Direct3D12Device.WarpSubmission)
+                    ExecuteAndWait();
+            }
+            else
+            {
+                ExecuteAndWait();
+            }
 
             _hasFrame = true;
         }
@@ -305,6 +315,14 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     {
         var barrier = D3D12_RESOURCE_BARRIER.InitTransition(_target, before, after);
         _commandList->ResourceBarrier(1, &barrier);
+    }
+
+    /// <summary>Executes the recorded command list and waits until the GPU has finished it.</summary>
+    private void ExecuteAndWait()
+    {
+        var lists = (ID3D12CommandList*)_commandList;
+        _queue->ExecuteCommandLists(1, &lists);
+        WaitForIdle();
     }
 
     /// <summary>Waits until the GPU has finished all submitted work.</summary>

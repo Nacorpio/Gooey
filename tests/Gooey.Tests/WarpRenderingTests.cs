@@ -9,6 +9,37 @@ using Gooey.Testing;
 [SupportedOSPlatform("windows10.0.19045")]
 public sealed class WarpRenderingTests
 {
+    /// <summary>
+    /// Checks that windows on WARP can render their first frames on several threads at once. WARP crashed the process
+    /// when two new surfaces ran their first draw calls at the same time, so this test fails by crashing.
+    /// </summary>
+    [Test]
+    public async Task Windows_on_WARP_render_their_first_frames_on_several_threads_at_once()
+    {
+        var presented = 0;
+        var threads = new Thread[2];
+
+        for (var t = 0; t < threads.Length; t++)
+        {
+            threads[t] = new Thread(() =>
+            {
+                for (var i = 0; i < 30; i++)
+                {
+                    using var headless = HeadlessWindow.OpenOnWarp(new PixelSize(64, 48));
+                    headless.Window.AddBox(new Rect(8f, 8f, 48f, 32f), Color.Black, 10f);
+                    headless.RenderFrames();
+                    Interlocked.Add(ref presented, (int)headless.Timeline.FramesPresented);
+                }
+            });
+            threads[t].Start();
+        }
+
+        foreach (var thread in threads)
+            thread.Join();
+
+        await Assert.That(presented).IsEqualTo(60);
+    }
+
     /// <summary>A background whose channels convert to exact 8-bit values: 0.2, 0.4 and 0.8 of 255.</summary>
     private static readonly Color _blue = new(0.2f, 0.4f, 0.8f);
 

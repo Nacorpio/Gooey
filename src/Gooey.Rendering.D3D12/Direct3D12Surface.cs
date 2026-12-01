@@ -72,6 +72,9 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <summary>Draws each frame's draw list, with one slot per swap chain buffer.</summary>
     private readonly DrawListRenderer _drawList;
 
+    /// <summary>Whether each frame waits for the GPU while holding <see cref="Direct3D12Device.WarpSubmission"/>, which WARP needs.</summary>
+    private readonly bool _serializesFrames;
+
     /// <summary>The next value to signal on <see cref="_fence"/>.</summary>
     private ulong _nextFenceValue = 1;
 
@@ -88,6 +91,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         _size = size;
         _device = gpu.Device;
         _queue = gpu.Queue;
+        _serializesFrames = gpu.IsWarp;
 
         var factory = gpu.Factory;
         var queue = gpu.Queue;
@@ -178,6 +182,24 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         Transition(buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
         ThrowIfFailed(_commandList->Close());
 
+        if (!_serializesFrames)
+        {
+            Submit(index);
+
+            return;
+        }
+
+        lock (Direct3D12Device.WarpSubmission)
+        {
+            Submit(index);
+            WaitForFence(_fenceValues[index]);
+        }
+    }
+
+    /// <summary>Executes the recorded command list, presents, and marks the end of the frame on the fence.</summary>
+    /// <param name="index">The index of the swap chain buffer the frame drew into.</param>
+    private void Submit(uint index)
+    {
         var lists = (ID3D12CommandList*)_commandList;
         _queue->ExecuteCommandLists(1, &lists);
 
@@ -204,41 +226,6 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         _device->Release();
         CloseHandle(_fenceEvent);
         CloseHandle(_frameLatencyWaitable);
-    }
-
-    /// <summary>Creates a device on the first hardware adapter that supports Direct3D 12, or on WARP when there is none or when asked to.</summary>
-    /// <param name="factory">The DXGI factory that lists the adapters.</param>
-    /// <param name="useWarp">Whether to use the WARP software adapter even when a hardware adapter exists.</param>
-    /// <returns>The new device.</returns>
-    internal static ID3D12Device* CreateDevice(IDXGIFactory4* factory, bool useWarp)
-    {
-        ID3D12Device* device = null;
-        IDXGIAdapter1* adapter;
-        for (uint i = 0; !useWarp && factory->EnumAdapters1(i, &adapter).SUCCEEDED; i++)
-        {
-            DXGI_ADAPTER_DESC1 desc;
-            adapter->GetDesc1(&desc);
-            var isSoftware = (desc.Flags & (uint)DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
-            var created = !isSoftware
-                && D3D12CreateDevice((IUnknown*)adapter, D3D_FEATURE_LEVEL_11_0, __uuidof<ID3D12Device>(), (void**)&device).SUCCEEDED;
-            adapter->Release();
-
-            if (created)
-                return device;
-        }
-
-        IDXGIAdapter* warp;
-        ThrowIfFailed(factory->EnumWarpAdapter(__uuidof<IDXGIAdapter>(), (void**)&warp));
-        try
-        {
-            ThrowIfFailed(D3D12CreateDevice((IUnknown*)warp, D3D_FEATURE_LEVEL_11_0, __uuidof<ID3D12Device>(), (void**)&device));
-        }
-        finally
-        {
-            warp->Release();
-        }
-
-        return device;
     }
 
     /// <summary>Resizes the swap chain buffers once the GPU has finished with them.</summary>
