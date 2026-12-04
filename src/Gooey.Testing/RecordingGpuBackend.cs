@@ -6,6 +6,10 @@ namespace Gooey.Testing;
 /// <summary>A GPU backend that draws no pixels and records the frame packet of every frame instead, so tests can assert on exactly what was drawn.</summary>
 /// <remarks>
 /// <para>
+/// An <see cref="ImageQuad"/> of a recorded frame names the picture and the version drawn, and keeps the pixels as they
+/// were then.
+/// </para>
+/// <para>
 /// Every surface the backend creates appends to the same <see cref="Frames"/>, in the order the render thread
 /// presented them. A frame packet is immutable, so each record is the complete draw list of its frame, with
 /// the <see cref="FramePacket.Damage"/> a drawing backend would redraw.
@@ -31,6 +35,9 @@ public sealed class RecordingGpuBackend : IGpuBackend
 
     /// <summary>The frames recorded so far.</summary>
     private readonly List<FramePacket> _frames = [];
+
+    /// <summary>The copy of the pixels of each version of a picture recorded so far. Guarded by <see cref="_gate"/>.</summary>
+    private readonly Dictionary<(Picture Picture, long Version), Rgba32[]> _pixels = [];
 
     /// <summary>Gets a copy of the frames recorded so far, oldest first.</summary>
     public IReadOnlyList<FramePacket> Frames
@@ -61,7 +68,7 @@ public sealed class RecordingGpuBackend : IGpuBackend
     /// <inheritdoc/>
     public IGpuSurface CreateSurface(NativeSurface surface, PixelSize size) => new RecordingSurface(this);
 
-    /// <summary>Records a presented frame, with a copy of its draw lists and Damage, which the window reuses after the frame.</summary>
+    /// <summary>Records a presented frame, with a copy of its draw lists, pixels and Damage, which are reused after the frame.</summary>
     /// <param name="packet">The frame.</param>
     private void Record(in FramePacket packet)
     {
@@ -73,8 +80,25 @@ public sealed class RecordingGpuBackend : IGpuBackend
             Damage = packet.Damage.ToArray(),
         };
 
+        var images = packet.Images.ToArray();
         lock (_gate)
-            _frames.Add(copy);
+        {
+            for (var i = 0; i < images.Length; i++)
+                images[i] = images[i] with { Pixels = Keep(images[i]) };
+
+            _frames.Add(copy with { Images = images });
+        }
+    }
+
+    /// <summary>Copies the pixels of an Image quad, once for each version of its picture. Call it while holding <see cref="_gate"/>.</summary>
+    /// <param name="image">The Image quad.</param>
+    /// <returns>The copy.</returns>
+    private Rgba32[] Keep(in ImageQuad image)
+    {
+        if (!_pixels.TryGetValue((image.Picture, image.Version), out var pixels))
+            _pixels.Add((image.Picture, image.Version), pixels = image.Pixels.ToArray());
+
+        return pixels;
     }
 
     /// <summary>A surface of <see cref="RecordingGpuBackend"/>, which records each frame it renders.</summary>

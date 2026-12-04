@@ -1,4 +1,5 @@
 using Gooey.Commands;
+using Gooey.Platform;
 
 namespace Gooey;
 
@@ -8,8 +9,8 @@ public sealed partial class Window
     /// <summary>Gets the Environment of the window: the values the app provided when it created the window, and the window's own services.</summary>
     /// <remarks>
     /// <para>
-    /// The window provides a <see cref="CommandRegistry"/> of its own, its <see cref="Gooey.FrameQueue"/>, its <see cref="Gooey.AnimationClock"/> and itself,
-    /// as <see cref="Window"/>. A value of one of these types in <see cref="WindowOptions.Environment"/> replaces the
+    /// The window provides a <see cref="CommandRegistry"/> of its own, its <see cref="Gooey.FrameQueue"/>, its <see cref="Gooey.AnimationClock"/>,
+    /// the <see cref="IPictureDecoder"/> of its platform and itself, as <see cref="Window"/>. A value of one of these types in <see cref="WindowOptions.Environment"/> replaces the
     /// window's, for example to share one Command registry between the windows of an app.
     /// </para>
     /// </remarks>
@@ -31,6 +32,7 @@ public sealed partial class Window
             .WithDefault(new CommandRegistry())
             .WithDefault(FrameQueue)
             .WithDefault(AnimationClock)
+            .WithDefault(_platform.PictureDecoder)
             .WithDefault(this);
     }
 }

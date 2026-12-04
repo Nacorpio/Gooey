@@ -138,6 +138,7 @@ public sealed partial class Window : IDisposable
         AnimationClock = new AnimationClock(this, platform.Time);
         Environment = CreateEnvironment(options.Environment);
         Elements.SetEnvironment(ElementId.Root, Environment);
+        Elements.PictureChanged = OnPictureChanged;
         _platformWindow = platform.CreateWindow(options, new Events(this));
         _size = _platformWindow.ClientSize;
         _nativeSurface = _platformWindow.Surface;
@@ -522,7 +523,10 @@ public sealed partial class Window : IDisposable
     private void ReserveDrawLists()
     {
         foreach (var drawList in _drawLists)
+        {
             drawList.Reserve(Elements.BoxCount, Elements.TextCount, Elements.GlyphCount);
+            drawList.ReserveImages(Elements.ImageCount);
+        }
     }
 
     /// <summary>Makes room in every draw list buffer for the most regions the <see cref="DamageStrategy"/> keeps.</summary>
@@ -636,6 +640,7 @@ public sealed partial class Window : IDisposable
         }
         finally
         {
+            TakePictureChanges();
             if (_invalid && !IsClosed)
                 BuildFrame();
         }
@@ -700,7 +705,8 @@ public sealed partial class Window : IDisposable
         if (Elements.Damage.Size != _size)
             Elements.Damage.Resize(_size);
 
-        Elements.WriteDrawList(drawList.Quads, drawList.GlyphRuns, drawList.Glyphs);
+        drawList.ReleasePictures();
+        Elements.WriteDrawList(drawList.Quads, drawList.GlyphRuns, drawList.Glyphs, drawList);
 
         return new FramePacket(
             frameNumber,
@@ -708,7 +714,8 @@ public sealed partial class Window : IDisposable
             Background,
             new ReadOnlyMemory<Quad>(drawList.Quads, 0, Elements.BoxCount),
             new ReadOnlyMemory<GlyphRun>(drawList.GlyphRuns, 0, Elements.TextCount),
-            new ReadOnlyMemory<Glyph>(drawList.Glyphs, 0, Elements.GlyphCount));
+            new ReadOnlyMemory<Glyph>(drawList.Glyphs, 0, Elements.GlyphCount),
+            Images: new ReadOnlyMemory<ImageQuad>(drawList.Images, 0, Elements.ImageCount));
     }
 
     /// <summary>Applies a new client size on the UI thread.</summary>
@@ -747,6 +754,7 @@ public sealed partial class Window : IDisposable
 
         List<Exception>? failures = null;
         Unmount(ElementId.Root, ref failures);
+        ReleasePictures();
         Rethrow(failures);
     }
 

@@ -15,7 +15,7 @@ namespace Gooey;
 /// Element's index goes on a free list and is used again with the next generation.
 /// </para>
 /// <para>
-/// A Box uses the bounds, fill and corner radius columns. A Text uses the bounds, whose position is its origin and
+/// A Box uses the bounds, fill and corner radius columns, and an Image the bounds, corner radius and picture columns. A Text uses the bounds, whose position is its origin and
 /// whose size is the size of its shaped line, the fill as its color, and the text columns.
 /// </para>
 /// <para>
@@ -73,7 +73,7 @@ internal sealed partial class ElementStore
     /// <summary>The fill color of each Box, and the text color of each Text.</summary>
     private Color[] _fill = new Color[InitialCapacity];
 
-    /// <summary>The corner radius of each Box, in physical pixels.</summary>
+    /// <summary>The corner radius of each Box and Image, in physical pixels.</summary>
     private float[] _cornerRadius = new float[InitialCapacity];
 
     /// <summary>The text of each Text.</summary>
@@ -392,8 +392,9 @@ internal sealed partial class ElementStore
     /// <param name="quads">The quad destination, at least <see cref="BoxCount"/> long.</param>
     /// <param name="runs">The Glyph Run destination, at least <see cref="TextCount"/> long.</param>
     /// <param name="glyphs">The glyph destination, at least <see cref="GlyphCount"/> long.</param>
+    /// <param name="images">The buffer that takes the Image quads, with room for <see cref="ImageCount"/> and holding none.</param>
     /// <remarks>Every Text must be shaped. The pixels of changed Elements are added to <see cref="Damage"/>.</remarks>
-    public void WriteDrawList(Span<Quad> quads, Span<GlyphRun> runs, Span<Glyph> glyphs)
+    public void WriteDrawList(Span<Quad> quads, Span<GlyphRun> runs, Span<Glyph> glyphs, DrawListBuffer images)
     {
         var quad = 0;
         var run = 0;
@@ -408,6 +409,12 @@ internal sealed partial class ElementStore
 
             if (_damaged[i])
                 Redamage(i);
+
+            if (_kind[i] == ElementKind.Image)
+            {
+                WriteImage(i, images, quad, run);
+                continue;
+            }
 
             if (_kind[i] == ElementKind.Box)
             {
@@ -446,7 +453,8 @@ internal sealed partial class ElementStore
     private PixelRect Coverage(int index)
     {
         var bounds = _bounds[index];
-        if (_kind[index] == ElementKind.Box)
+        // An Image covers the pixels a Box of the same rectangle would.
+        if (_kind[index] != ElementKind.Text)
             return new Quad(bounds, _fill[index], _cornerRadius[index]).Coverage;
 
         var ink = _ink[index];
@@ -565,6 +573,10 @@ internal sealed partial class ElementStore
         {
             BoxCount--;
         }
+        else if (_kind[index] == ElementKind.Image)
+        {
+            ClearImage(index);
+        }
         else if (_kind[index] == ElementKind.Text)
         {
             TextCount--;
@@ -643,6 +655,7 @@ internal sealed partial class ElementStore
         Array.Resize(ref _covered, capacity);
         Array.Resize(ref _damaged, capacity);
         Array.Resize(ref _ink, capacity);
+        GrowImages(capacity);
     }
 
     /// <summary>The kinds of Element the store holds.</summary>
@@ -656,5 +669,8 @@ internal sealed partial class ElementStore
 
         /// <summary>Nothing of its own; it only holds children.</summary>
         Group,
+
+        /// <summary>A picture scaled into a rectangle with rounded corners.</summary>
+        Image,
     }
 }
