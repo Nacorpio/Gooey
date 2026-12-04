@@ -27,7 +27,7 @@ namespace Gooey;
 /// }
 /// </code>
 /// </example>
-public sealed class ComponentSetup
+public sealed partial class ComponentSetup
 {
     /// <summary>The setup of the Component running on this thread.</summary>
     [ThreadStatic]

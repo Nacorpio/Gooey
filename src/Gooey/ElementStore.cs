@@ -377,6 +377,9 @@ internal sealed partial class ElementStore
         var glyph = 0;
         for (var i = _firstChild[None]; i != None; i = Following(i))
         {
+            if (_kind[i] == ElementKind.Group)
+                continue;
+
             if (_kind[i] == ElementKind.Box)
             {
                 quads[quad++] = new Quad(_bounds[i], _fill[i], _cornerRadius[i]);
@@ -474,7 +477,7 @@ internal sealed partial class ElementStore
         {
             BoxCount--;
         }
-        else
+        else if (_kind[index] == ElementKind.Text)
         {
             TextCount--;
             GlyphCount -= _glyphCount[index];
@@ -567,5 +570,8 @@ internal sealed partial class ElementStore
 
         /// <summary>One line of shaped text.</summary>
         Text,
+
+        /// <summary>Nothing of its own; it only holds children.</summary>
+        Group,
     }
 }

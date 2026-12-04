@@ -24,7 +24,7 @@ namespace Gooey;
 /// element.Remove();
 /// </code>
 /// </example>
-public readonly struct Element : IEquatable<Element>
+public readonly partial struct Element : IEquatable<Element>
 {
     /// <summary>The window that stores the Element.</summary>
     private readonly Window _window;

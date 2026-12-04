@@ -1,0 +1,13 @@
+namespace Gooey;
+
+/// <content>Groups and the children of Signal Collections.</content>
+public readonly partial struct Box
+{
+    /// <summary>Adds a Group as the last child of the Box.</summary>
+    /// <inheritdoc cref="Element.AddGroup"/>
+    public Element AddGroup() => _window.AddGroupTo(_id);
+
+    /// <summary>Shows one child Component inside the Box for each item of a Signal Collection.</summary>
+    /// <inheritdoc cref="Element.MountEach"/>
+    public Element MountEach<TItem>(SignalCollection<TItem> items, Component<TItem> component) => _window.MountEachIn(_id, items, component);
+}

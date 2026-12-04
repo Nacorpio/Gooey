@@ -161,6 +161,84 @@ public sealed class SignalCollectionTests
         await Assert.That(log.ToString()).IsEqualTo("Insert 0 a | Insert 1 b | Insert 2 echo");
     }
 
+    /// <summary>Checks that clearing reports the removal of each item, last first, together.</summary>
+    [Test]
+    public async Task Clearing_reports_one_remove_for_each_item()
+    {
+        var messages = new SignalCollection<string>(["a", "b"]);
+        var log = Subscribe(messages);
+
+        messages.Clear();
+        messages.Clear();
+
+        await Assert.That(messages.Count).IsEqualTo(0);
+        await Assert.That(log.ToString()).IsEqualTo("Remove 1 b | Remove 0 a");
+    }
+
+    /// <summary>Checks that clearing from another thread removes the items the collection holds when the Frame Queue is drained.</summary>
+    [Test]
+    public async Task Clearing_from_another_thread_removes_the_items_held_at_the_drain()
+    {
+        using var frames = new FrameQueue();
+        var messages = new SignalCollection<string>(["a"]);
+        var log = Subscribe(messages);
+        var writer = new Thread(() =>
+        {
+            messages.Add("b");
+            messages.Clear();
+            messages.Add("c");
+        });
+        writer.Start();
+        writer.Join();
+
+        frames.Drain();
+
+        await Assert.That(string.Join(",", messages)).IsEqualTo("c");
+        await Assert.That(log.ToString()).IsEqualTo("Insert 1 b | Remove 1 b | Remove 0 a | Insert 0 c");
+    }
+
+    /// <summary>Checks that a subscriber that subscribes during a batch is told only about the edits made after it subscribed.</summary>
+    [Test]
+    public async Task A_subscription_made_during_a_batch_reports_only_later_edits()
+    {
+        var messages = new SignalCollection<string>();
+        ChangeLog log;
+
+        using (messages.BeginBatch())
+        {
+            messages.Add("a");
+            log = Subscribe(messages);
+            messages.Add("b");
+        }
+
+        await Assert.That(log.ToString()).IsEqualTo("Insert 1 b");
+    }
+
+    /// <summary>Checks that a subscriber that throws keeps neither other subscribers nor later changes from being reported.</summary>
+    [Test]
+    public async Task A_subscriber_that_throws_does_not_stop_the_reports()
+    {
+        var messages = new SignalCollection<string>();
+        using var broken = messages.Subscribe(messages, static (_, change) =>
+        {
+            if (change.Item == "a")
+                throw new NotSupportedException("broken subscriber");
+        });
+        var log = Subscribe(messages);
+
+        await Assert
+            .That(() =>
+            {
+                using (messages.BeginBatch())
+                {
+                    messages.Add("a");
+                    messages.Add("b");
+                }
+            })
+            .Throws<NotSupportedException>();
+        await Assert.That(log.ToString()).IsEqualTo("Insert 0 a | Insert 1 b");
+    }
+
     /// <summary>Checks that disposing a subscription stops its reports.</summary>
     [Test]
     public async Task Disposing_the_subscription_stops_reports()
