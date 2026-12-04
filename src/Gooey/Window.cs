@@ -175,26 +175,36 @@ public sealed class Window : IDisposable
     /// <summary>Gets the Elements of the window.</summary>
     internal ElementStore Elements { get; } = new();
 
-    /// <summary>Adds a filled rectangle with rounded corners, drawn over the background and over Boxes added before it.</summary>
+    /// <summary>Adds a filled rectangle with rounded corners to the window, drawn over the background and over the Elements added to the window before it and their children.</summary>
     /// <param name="bounds">The rectangle, in physical pixels from the top-left corner of the client area.</param>
     /// <param name="fill">The fill color.</param>
     /// <param name="cornerRadius">The radius of every corner, in physical pixels, where <c>0</c> draws square corners.</param>
     /// <returns>A handle that reads and changes the new Box.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="cornerRadius"/> is negative or not a number.</exception>
     /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
-    public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f)
+    public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f) => AddBoxTo(ElementId.Root, bounds, fill, cornerRadius);
+
+    /// <summary>Adds a Box as the last child of an Element.</summary>
+    /// <param name="parent">The parent, or <see cref="ElementId.Root"/> for the window.</param>
+    /// <param name="bounds">The rectangle, in physical pixels.</param>
+    /// <param name="fill">The fill color.</param>
+    /// <param name="cornerRadius">The radius of every corner, in physical pixels.</param>
+    /// <returns>A handle to the new Box.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cornerRadius"/> is negative or not a number.</exception>
+    /// <exception cref="InvalidOperationException">The parent was removed, or the method is called from a thread other than the UI thread.</exception>
+    internal Box AddBoxTo(ElementId parent, Rect bounds, Color fill, float cornerRadius)
     {
         VerifyCornerRadius(cornerRadius, nameof(cornerRadius));
         VerifyUiThread();
 
-        var id = Elements.AddBox(bounds, fill, cornerRadius);
+        var id = Elements.AddBox(parent, bounds, fill, cornerRadius);
         ReserveDrawLists();
         Invalidate();
 
         return new Box(this, id);
     }
 
-    /// <summary>Adds one line of text, drawn over the background and over Elements added before it.</summary>
+    /// <summary>Adds one line of text to the window, drawn over the background and over the Elements added to the window before it and their children.</summary>
     /// <remarks>
     /// <para>
     /// The font is found through the operating system at once, and the text is shaped with HarfBuzz before the next frame.
@@ -209,18 +219,43 @@ public sealed class Window : IDisposable
     /// <exception cref="ArgumentException">The family of <paramref name="font"/> is empty or not installed.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The size of <paramref name="font"/> is not a positive number.</exception>
     /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
-    public Text AddText(Point origin, string content, Font font, Color color)
+    public Text AddText(Point origin, string content, Font font, Color color) => AddTextTo(ElementId.Root, origin, content, font, color);
+
+    /// <summary>Adds a Text as the last child of an Element.</summary>
+    /// <param name="parent">The parent, or <see cref="ElementId.Root"/> for the window.</param>
+    /// <param name="origin">The top-left corner of the line, in physical pixels.</param>
+    /// <param name="content">The text.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="color">The text color.</param>
+    /// <returns>A handle to the new Text.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="content"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The family of <paramref name="font"/> is empty or not installed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size of <paramref name="font"/> is not a positive number.</exception>
+    /// <exception cref="InvalidOperationException">The parent was removed, or the method is called from a thread other than the UI thread.</exception>
+    internal Text AddTextTo(ElementId parent, Point origin, string content, Font font, Color color)
     {
         ArgumentNullException.ThrowIfNull(content);
 
         VerifyUiThread();
+        Elements.VerifyAlive(parent);
         var face = FindFace(font, nameof(font));
 
-        var id = Elements.AddText(origin, content, font, face, color);
+        var id = Elements.AddText(parent, origin, content, font, face, color);
         ReserveDrawLists();
         Invalidate();
 
         return new Text(this, id);
+    }
+
+    /// <summary>Removes an Element and every Element below it, and presents a frame.</summary>
+    /// <param name="id">The Element.</param>
+    /// <exception cref="InvalidOperationException">The Element was already removed, or the method is called from a thread other than the UI thread.</exception>
+    internal void RemoveElement(ElementId id)
+    {
+        VerifyUiThread();
+
+        Elements.Remove(id);
+        Invalidate();
     }
 
     /// <summary>Changes one value of an Element, and presents a frame if the value is new.</summary>
