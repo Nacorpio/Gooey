@@ -62,7 +62,19 @@ public readonly struct Element : IEquatable<Element>
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
     public Text AddText(Point origin, string content, Font font, Color color) => _window.AddTextTo(_id, origin, content, font, color);
 
-    /// <summary>Removes the Element and every Element below it.</summary>
+    /// <summary>Mounts a Component inside the Element, which runs it once.</summary>
+    /// <typeparam name="TProps">The type of the props.</typeparam>
+    /// <param name="component">The Component.</param>
+    /// <param name="props">The props it is given.</param>
+    /// <returns>The Element the Component built. Removing it unmounts the Component.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="component"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, the Component did not add exactly one Element and return it, or the method is called from a thread other than the UI thread.</exception>
+    public Element Mount<TProps>(Component<TProps> component, TProps props) => _window.MountIn(_id, component, props);
+
+    /// <summary>Gets the ID of the Element within its window.</summary>
+    internal ElementId Id => _id;
+
+    /// <summary>Removes the Element and every Element below it, which unmounts the Components among them.</summary>
     /// <exception cref="InvalidOperationException">The Element was already removed, or the method is called from a thread other than the UI thread.</exception>
     public void Remove() => _window.RemoveElement(_id);
 

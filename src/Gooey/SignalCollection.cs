@@ -7,6 +7,7 @@ namespace Gooey;
 /// <remarks>
 /// <para>Every edit reports one <see cref="CollectionChange{T}"/> with the index it affected, so a subscriber such as a virtualized Chat List updates only the items that changed instead of scanning the whole list.</para>
 /// <para>A Signal Collection holds each subscribed target weakly, so subscribing does not keep the target alive. Once the target is collected, its subscription ends on its own. Pass a <see langword="static"/> lambda as the callback so it does not capture the target.</para>
+/// <para>A subscription made while a Component runs ends when that Component is unmounted, and keeps its target alive until then; see <see cref="ComponentSetup"/>.</para>
 /// <para>Edits made inside a batch, begun with <see cref="BeginBatch"/>, are reported together in the order they were made when the batch ends. An edit a subscriber makes while changes are being reported is reported after them.</para>
 /// <para>Each edit that changes the collection is recorded as an Invalidation Cause, with the collection's <see cref="Id"/>, in every <see cref="InvalidationCauseLog"/> open on the thread that applies the edit.</para>
 /// <para>Reads happen on the UI thread. An edit from another thread is queued in the <see cref="FrameQueue"/> of the thread that created the collection, and is applied and reported when that queue is drained at the next frame boundary. Queued edits are applied in the order they were made and reported together, like a batch. Each index is checked against the collection as it is when the edit is applied: an edit whose index is then out of range is discarded. <see cref="Add"/> from another thread adds the item at the end of the collection as it is then.</para>
@@ -199,6 +200,7 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
 
         var subscriber = new Subscriber<TTarget>(this, target, onChanged);
         _subscribers = [.. _subscribers, subscriber];
+        ComponentSetup.Current?.Own(subscriber, target);
         return subscriber;
     }
 
@@ -327,7 +329,7 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
         // A subscriber may unsubscribe while being notified, which replaces the array, so iterate the array this change started with.
         foreach (var subscriber in _subscribers)
         {
-            if (!subscriber.Notify(change))
+            if (!subscriber.IsDisposed && !subscriber.Notify(change))
                 Remove(subscriber);
         }
     }
@@ -369,8 +371,15 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
         /// <returns><see langword="true"/> if the target is still alive.</returns>
         public abstract bool Notify(in CollectionChange<T> change);
 
+        /// <summary>Gets whether the subscription was disposed, so a notification already under way skips it.</summary>
+        public bool IsDisposed { get; private set; }
+
         /// <inheritdoc/>
-        public void Dispose() => collection.Remove(this);
+        public void Dispose()
+        {
+            IsDisposed = true;
+            collection.Remove(this);
+        }
     }
 
     /// <summary>A subscription that delivers changes to a weakly held target.</summary>

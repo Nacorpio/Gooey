@@ -76,6 +76,10 @@ public readonly struct Box : IEquatable<Box>
     /// <inheritdoc cref="Element.AddText"/>
     public Text AddText(Point origin, string content, Font font, Color color) => _window.AddTextTo(_id, origin, content, font, color);
 
+    /// <summary>Mounts a Component inside the Box.</summary>
+    /// <inheritdoc cref="Element.Mount"/>
+    public Element Mount<TProps>(Component<TProps> component, TProps props) => _window.MountIn(_id, component, props);
+
     /// <summary>Removes the Box and every Element below it.</summary>
     /// <inheritdoc cref="Element.Remove"/>
     public void Remove() => _window.RemoveElement(_id);
