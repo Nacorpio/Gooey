@@ -9,9 +9,9 @@ using Gooey.Testing;
 /// <summary>Tests font fallback with the fonts of Windows: what the default chain finds, what WARP draws, and what reshaping allocates.</summary>
 /// <remarks>
 /// <para>
-/// The tests rely on Segoe UI, Segoe UI Symbol, Segoe UI Emoji, Microsoft YaHei and Malgun Gothic, which belong to the
-/// base installation of Windows, not to its optional font features. The golden image uses Segoe UI, Microsoft YaHei and
-/// Segoe UI Symbol only.
+/// The tests rely on Segoe UI, Segoe UI Symbol, Microsoft YaHei and Malgun Gothic, which belong to the base
+/// installation of Windows, not to its optional font features. The golden image uses Segoe UI, Microsoft YaHei and
+/// Segoe UI Symbol only, and sets a chain of the last two, so no other installed font can change it.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows10.0.19045")]
