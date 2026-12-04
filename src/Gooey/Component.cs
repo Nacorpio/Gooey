@@ -24,7 +24,7 @@ namespace Gooey;
 /// static Element Badge(ComponentSetup setup, string label)
 /// {
 ///     var box = setup.AddBox(new Rect(8f, 8f, 80f, 24f), Color.White, cornerRadius: 12f);
-///     box.AddText(new Point(16f, 10f), label, new Font("Segoe UI", 14f), Color.Black);
+///     box.AddText(new Point(8f, 2f), label, new Font("Segoe UI", 14f), Color.Black); // Placed from the Box.
 ///
 ///     return box;
 /// }

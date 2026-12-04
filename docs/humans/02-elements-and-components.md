@@ -46,7 +46,7 @@ A window holds a tree of Elements. The primitives are Box, Text and Group, which
 
 ```csharp
 var card = window.AddBox(new Rect(8f, 8f, 200f, 80f), Color.White, cornerRadius: 8f);
-card.AddText(new Point(16f, 16f), "Hello", new Font("Segoe UI", 16f), Color.Black);
+card.AddText(new Point(8f, 8f), "Hello", new Font("Segoe UI", 16f), Color.Black); // (16, 16) within the window
 
 Element element = card; // a handle to any kind of Element
 element.MoveToEnd();    // draws the card and the Text over the siblings of the card
@@ -60,11 +60,40 @@ second.MoveToEnd();
 ```
 
 - Elements draw in tree order: a parent before its children, and earlier siblings before later ones.
-- Positions do not depend on the parent. Every Element is placed from the top-left corner of the client area until layout arrives.
+- An Element is placed from the top-left corner of its parent (see below).
 - Removing an Element removes its whole subtree. Using a handle to a removed Element throws `InvalidOperationException`, even after a new Element reuses its storage.
 - Any number of additions, moves and removals before a frame present one frame. A move changes the order only among siblings, and runs no Component again.
 
 The store keeps the tree as index columns (parent, first child, siblings), and puts the index of a removed Element on a free list for the next one.
+
+## Positions
+
+An Element's position is measured from the top-left corner of its parent, and a child of the window is placed from the client area. So moving a parent moves everything inside it (`docs/specs/core-framework/issues/24-position-elements-relative-to-their-parent.md`).
+
+```mermaid
+flowchart TD
+    W["Window<br/>client area"] --> C["card, a Box<br/>position (100, 40)<br/>within the window (100, 40)"]
+    C --> G["toolbar, a Group<br/>position (8, 8)<br/>within the window (108, 48)"]
+    G --> B["button, a Box<br/>position (32, 0)<br/>within the window (140, 48)"]
+```
+
+```csharp
+var card = window.AddBox(new Rect(100f, 40f, 240f, 120f), Color.White);
+var toolbar = card.AddGroup();            // At the corner of the card.
+toolbar.Position = new Point(8f, 8f);
+var button = toolbar.AddBox(new Rect(32f, 0f, 24f, 24f), Color.Black);
+
+Point before = button.WindowPosition;     // (140, 48)
+card.Bounds = card.Bounds with { X = 300f };
+Point after = button.WindowPosition;      // (340, 48)
+Rect local = button.Bounds;               // Still at (32, 0) of the toolbar.
+```
+
+- A Box has its position in `Bounds`, a Text in `Origin`, and every Element handle, a Group too, has `Position`. A new Group is at (0, 0) of its parent.
+- `WindowPosition` is where the top-left corner of an Element is within the window. It is correct as soon as something changes, before a frame draws it, and reading it allocates nothing: it adds up the positions of the Element and its ancestors.
+- Moving a parent runs no Component again and shapes no Text again. The next frame redraws where the moved Elements were and where they are now (see `03-rendering.md`). Resizing a parent moves nothing inside it.
+- A parent does not clip: a child with a negative position, or one beyond the size of its parent, is drawn all the same.
+- Positions are in physical pixels, x growing to the right and y downwards. Layout, with its logical start and end directions, arrives in M3.
 
 ## Writing a Component
 
@@ -78,7 +107,7 @@ public static class MessageBubble
     public static Element Create(ComponentSetup setup, MessageBubbleProps props)
     {
         var bubble = setup.AddBox(new Rect(8f, 8f, 240f, 64f), Color.White, cornerRadius: 12f);
-        bubble.AddText(new Point(20f, 20f), props.Text, new Font("Segoe UI", 14f), Color.Black);
+        bubble.AddText(new Point(12f, 12f), props.Text, new Font("Segoe UI", 14f), Color.Black); // Placed from the bubble.
         props.Children(bubble); // the caller's children, where this Component wants them
 
         return bubble;

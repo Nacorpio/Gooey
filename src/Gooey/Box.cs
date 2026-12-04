@@ -38,7 +38,10 @@ public readonly partial struct Box : IEquatable<Box>
         _id = id;
     }
 
-    /// <summary>Gets or sets the rectangle, in physical pixels from the top-left corner of the client area.</summary>
+    /// <summary>Gets or sets the rectangle, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
+    /// <remarks>
+    /// <para>A new position moves every Element below the Box with it; a new size moves none of them.</para>
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
     [SignalBindable]
     public Rect Bounds
@@ -82,6 +85,10 @@ public readonly partial struct Box : IEquatable<Box>
     /// <summary>Mounts a Component inside the Box.</summary>
     /// <inheritdoc cref="Element.Mount"/>
     public Element Mount<TProps>(Component<TProps> component, TProps props) => _window.MountIn(_id, component, props);
+
+    /// <inheritdoc cref="Element.WindowPosition"/>
+    /// <summary>Gets where the top-left corner of the Box is within the window, in physical pixels from the top-left corner of the client area.</summary>
+    public Point WindowPosition => _window.Elements.WindowPosition(_id);
 
     /// <summary>Gets the ID of the Box within its window.</summary>
     public ElementId Id => _id;

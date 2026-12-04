@@ -103,7 +103,7 @@ public sealed class DamageTrackingTests
         var (gpu, headless) = Open();
         using var window = headless;
         var parent = headless.Window.AddBox(new Rect(10f, 10f, 20f, 20f), Color.Black);
-        parent.AddBox(new Rect(250f, 150f, 20f, 20f), Color.Black);
+        parent.AddBox(new Rect(240f, 140f, 20f, 20f), Color.Black);
         headless.RenderFrames();
 
         parent.Remove();
@@ -133,7 +133,7 @@ public sealed class DamageTrackingTests
         var (gpu, headless) = Open();
         using var window = headless;
         var first = headless.Window.AddBox(new Rect(10f, 10f, 20f, 20f), Color.Black);
-        first.AddBox(new Rect(250f, 150f, 20f, 20f), Color.Black);
+        first.AddBox(new Rect(240f, 140f, 20f, 20f), Color.Black);
         headless.Window.AddBox(new Rect(150f, 80f, 20f, 20f), Color.White);
         headless.RenderFrames();
 

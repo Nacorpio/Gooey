@@ -271,7 +271,7 @@ public sealed class CollectionChildrenTests
         items.Move(1, 0);
         headless.RenderFrames();
 
-        await Assert.That(Draw(gpu.LastFrame)).IsEqualTo("Q20 Q21 Q2 T2 Q1 T1 Q22");
+        await Assert.That(Draw(gpu.LastFrame)).IsEqualTo("Q20 Q41 Q22 T22 Q21 T21 Q42");
     }
 
     /// <summary>Checks that a Component can return the Element that holds the children, and remove them all by being unmounted.</summary>
@@ -566,7 +566,7 @@ public sealed class CollectionChildrenTests
         /// <summary>Forgets what was logged.</summary>
         public void Clear() => _log.Clear();
 
-        /// <summary>Builds the row of an item: a Box with a Text, both at the horizontal position of the item.</summary>
+        /// <summary>Builds the row of an item: a Box at the horizontal position of the item, with a Text in its corner.</summary>
         /// <param name="setup">The setup.</param>
         /// <param name="item">The item.</param>
         /// <returns>The Box.</returns>
@@ -575,7 +575,7 @@ public sealed class CollectionChildrenTests
             _log.Append($"+{item} ");
             setup.OnCleanup(() => _log.Append($"-{item} "));
             var box = setup.AddBox(At(item), Color.Black);
-            box.AddText(new Point(item, 0f), "1", _font, Color.White);
+            box.AddText(new Point(0f, 0f), "1", _font, Color.White);
             Elements[item] = box;
             Mounted?.Invoke(item);
 
