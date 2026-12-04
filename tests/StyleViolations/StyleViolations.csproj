@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A fixture that breaks the code style of AGENTS.md on purpose. It is not in the solution:
+    eng/Test-StyleEnforcement.ps1 builds it and expects the build to fail with each rule below.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

@@ -12,7 +12,7 @@ sequenceDiagram
     participant Text as Text Element
     participant Frame as Next frame
 
-    Worker->>Queue: reply.Value = reply.Value + token
+    Worker->>Queue: reply.Value = text so far
     Note over Queue: writes from other threads wait<br/>for the next frame boundary
     Queue->>Signal: apply at frame start
     Signal->>Text: notify readers (one Element)
@@ -33,11 +33,73 @@ var reply = new Signal<string>("");
 var bubble = MessageBubble.Create(new(reply, Outgoing: false));
 
 // On any thread, many times per second:
+var text = new StringBuilder();
 await foreach (var token in model.StreamAsync(prompt))
-    reply.Value += token;
+    reply.Value = text.Append(token).ToString();
 ```
 
 One streamed token updates one text Element. The Chat List around it does not lay out again.
+
+## Subscribing in code
+
+Elements subscribe to the Signals they read through generated bindings. Other code can subscribe directly:
+
+```csharp
+var unread = new Signal<int>(0);
+using var subscription = unread.Subscribe(badge, static (badge, count) => badge.Show(count));
+
+unread.Value = 3; // Calls badge.Show(3).
+unread.Value = 3; // Equal value: no one is notified.
+```
+
+- A write notifies subscribers only when the new value differs from the current one.
+- The Signal holds `badge` weakly, so a subscription never keeps its target alive; once `badge` is collected, its subscription ends. The callback is `static` and receives the target as a parameter, so it does not capture `badge` either.
+- Disposing the subscription stops its notifications. A subscriber may dispose it while it is being notified.
+- Reading and writing a Signal allocate nothing once subscribers are in place.
+
+## Writes from other threads
+
+The UI thread owns a **Frame Queue**. A Signal created on that thread applies a write from the UI thread at once, and queues a write from any other thread until the frame loop drains the queue at the next frame boundary:
+
+```csharp
+using var frames = new FrameQueue(); // On the UI thread, before the Signals it reads.
+var reply = new Signal<string>("");
+
+_ = Task.Run(async () =>
+{
+    var text = new StringBuilder();
+    await foreach (var token in model.StreamAsync(prompt))
+        reply.Value = text.Append(token).ToString(); // Queued, not applied.
+});
+
+frames.Drain(); // At the frame boundary: applies the queued writes and notifies subscribers.
+```
+
+- Several writes to one Signal between two drains notify its subscribers once, with the last value. A stream of 50 tokens in one frame costs one update.
+- Queued Signals are applied in the order of their first write since the last drain.
+- Queueing and draining allocate nothing once the queue has grown to fit one frame's writes.
+- A Signal created on a thread without a Frame Queue writes directly on every thread. Tests can create a Frame Queue and call `Drain` without opening a window.
+- A `Window` drains the Frame Queue of its UI thread at the start of every frame, and creates one when the thread has none (`window.FrameQueue`). Create Signals after the window, or create the Frame Queue first yourself. A queued write does not yet request a frame on its own: something must invalidate the window.
+
+A background thread keeps its own copy of the state it builds, as `text` does above, and writes the result. Reading `Value` there, as in `reply.Value += token`, returns the value of the last drain, so tokens written since then would be lost. Reads belong on the UI thread.
+
+## Why did it update? Invalidation Causes
+
+Every write that changes a Signal is recorded as an **Invalidation Cause** at the moment it happens, because the reason for an update cannot be worked out afterwards. A test or a tool opens an `InvalidationCauseLog` and reads the causes back in order:
+
+```csharp
+using var log = InvalidationCauseLog.Start(capacity: 1024);
+
+unread.Value = 3;
+
+foreach (var cause in log.ToArray())
+    Console.WriteLine($"#{cause.Sequence}: Signal {cause.SignalId} ({cause.Reason})");
+```
+
+- A log records the writes applied on the thread that started it. Start it on the UI thread: a write queued from another thread is applied there when the Frame Queue is drained, so the log records it at that moment, and writes that other threads apply to their own state stay out of it.
+- The log is a ring buffer allocated when it starts: when it is full, each new cause replaces the oldest one.
+- While no log is open, a write pays one branch for this, and recording allocates nothing either way.
+- A cause names the Signal by its `Id` and says why it changed, but never holds the written value, so message text and field values stay out of diagnostics (ADR-0011).
 
 ## Signal Collections
 
@@ -51,6 +113,32 @@ flowchart LR
     Visible -- yes --> Realize["Lay out and draw one item"]
     Visible -- no --> Nothing["Nothing else happens"]
 ```
+
+Each edit reports one `CollectionChange<T>`: its kind (`Insert`, `Remove`, `Move` or `Replace`), the index it affected, the index a moved item came from, and the items involved.
+
+```csharp
+var messages = new SignalCollection<Message>();
+using var subscription = messages.Subscribe(chatList, static (chatList, change) => chatList.Apply(change));
+
+messages.Add(welcome);          // Insert at 0.
+messages.Insert(0, pinned);     // Insert at 0.
+messages.Move(1, 0);            // Move from 1 to 0.
+messages[1] = pinned with { Read = true }; // Replace at 1.
+messages.RemoveAt(0);           // Remove at 0.
+
+using (messages.BeginBatch())
+{
+    messages.Add(first);
+    messages.Add(second);
+} // Both Inserts are reported here, in order.
+```
+
+- Each change's indices refer to the collection just before that change, so applying the changes in the order they arrive keeps a copy of the list in step.
+- Edits inside a batch are reported together, in order, when the batch ends. Batches can nest; the outermost one reports.
+- Replacing an item with an equal one, or moving an item to its own index, reports nothing.
+- Subscriptions hold their target weakly, like a Signal's, and reporting a change allocates nothing once subscribers are in place.
+- Each edit is an Invalidation Cause carrying the collection's `Id`.
+- Edits from other threads follow the Signal rule: a collection created on the UI thread queues them in the Frame Queue, and the drain applies them in order and reports them together, like a batch. The queue holds the edit, not a change, so each index is checked against the collection as it is at the drain; an edit whose index is out of range by then is discarded. `Add` from another thread appends to the collection as it is at the drain, so it is the safe way to stream items in.
 
 ## The Environment
 

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Smoke</AssemblyName>
+    <RootNamespace>$(ProductName).Smoke</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Trim and AOT analysis warnings fail the publish, so the smoke app proves the packages stay AOT-clean. -->
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Gooey\Gooey.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Platform.Windows\Gooey.Platform.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Rendering.D3D12\Gooey.Rendering.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Generators\Gooey.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

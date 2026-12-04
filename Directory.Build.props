@@ -1,5 +1,9 @@
 <Project>
   <PropertyGroup>
+    <!-- The working name (ADR-0021). Assembly names, root namespaces and package IDs are built from it. -->
+    <ProductName>Gooey</ProductName>
+  </PropertyGroup>
+  <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -7,5 +11,10 @@
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup Condition="$(NETCoreSdkVersion.StartsWith('11.0.100-rc'))">
+    <!-- The ILCompiler of the .NET 11 release candidates has a known advisory, fixed in 11.0.0. CI builds with the released SDK, where this does not apply. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-p3jp-9v83-76w9" />
+  </ItemGroup>
 </Project>
