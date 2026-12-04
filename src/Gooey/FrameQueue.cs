@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Gooey;
 
 /// <summary>Holds the Signal writes made from other threads until the UI thread reaches a frame boundary.</summary>
@@ -5,7 +7,8 @@ namespace Gooey;
 /// <para>A Frame Queue belongs to the thread that creates it, its UI thread. A Signal created on that thread writes directly when written on the UI thread, and queues the write here when written on any other thread. <see cref="Drain"/> applies the queued writes on the UI thread, at a frame boundary, so no write lands in the middle of a frame.</para>
 /// <para>Several writes to the same Signal before a drain are combined: the Signal keeps its place in the queue from its first write, takes the value of its last write, and notifies its subscribers once.</para>
 /// <para>A Signal created on a thread without a Frame Queue writes directly on every thread. Create the Frame Queue on the UI thread before the Signals the UI reads.</para>
-/// <para>Queueing and draining allocate nothing once the queue has grown to the number of Signals written between two drains.</para>
+/// <para>A queued write that throws, for example from a subscriber, does not stop the writes after it. <see cref="Drain"/> applies them all, then throws.</para>
+/// <para>Queueing and draining allocate nothing once the queue has grown to the number of Signals written between two drains, unless a write throws.</para>
 /// </remarks>
 /// <example>
 /// <code language="csharp">
@@ -73,6 +76,8 @@ public sealed class FrameQueue : IDisposable
     /// <summary>Applies the writes queued since the last drain, in order, and notifies their subscribers.</summary>
     /// <remarks>Writes queued while the drain runs are applied by the next drain.</remarks>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or a drain is already running.</exception>
+    /// <exception cref="Exception">One queued write threw. Every other queued write was still applied.</exception>
+    /// <exception cref="AggregateException">More than one queued write threw. Every other queued write was still applied.</exception>
     public void Drain()
     {
         if (!IsOnUiThread)
@@ -91,6 +96,7 @@ public sealed class FrameQueue : IDisposable
             _queuedCount = 0;
         }
 
+        List<Exception>? failures = null;
         _isDraining = true;
         try
         {
@@ -98,13 +104,30 @@ public sealed class FrameQueue : IDisposable
             {
                 var write = writes[i];
                 writes[i] = null!;
-                write.Apply();
+
+                // A write that is skipped stays marked as queued and is never queued again, so one failure must not end the loop.
+                try
+                {
+                    write.Apply();
+                }
+                catch (Exception exception)
+                {
+                    (failures ??= []).Add(exception);
+                }
             }
         }
         finally
         {
             _isDraining = false;
         }
+
+        if (failures is null)
+            return;
+
+        if (failures.Count == 1)
+            ExceptionDispatchInfo.Throw(failures[0]);
+
+        throw new AggregateException("More than one queued write failed.", failures);
     }
 
     /// <summary>Stops this queue from being the Frame Queue of its UI thread for Signals created from now on.</summary>

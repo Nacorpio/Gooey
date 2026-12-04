@@ -180,6 +180,87 @@ public sealed class FrameQueueTests
         await Assert.That(thrown).IsNotNull();
     }
 
+    /// <summary>Checks that the writes queued after one that throws are applied in the same drain.</summary>
+    [Test]
+    public async Task A_write_that_throws_does_not_stop_the_writes_after_it()
+    {
+        using var frames = new FrameQueue();
+        var failing = new Signal<int>(0);
+        var second = new Signal<int>(0);
+        var items = new SignalCollection<int>();
+        var failure = new FormatException("first");
+        using var subscription = failing.Subscribe(failure, static (failure, _) => throw failure);
+        RunOnThread(() =>
+        {
+            failing.Value = 1;
+            second.Value = 1;
+            items.Add(1);
+        });
+
+        var thrown = CatchFrom(frames.Drain);
+
+        await Assert.That(thrown).IsSameReferenceAs(failure);
+        await Assert.That(second.Value).IsEqualTo(1);
+        await Assert.That(items.Count).IsEqualTo(1);
+    }
+
+    /// <summary>Checks that a drain in which several writes throw throws all of their exceptions together, in order.</summary>
+    [Test]
+    public async Task Several_writes_that_throw_are_reported_together()
+    {
+        using var frames = new FrameQueue();
+        var first = new Signal<int>(0);
+        var second = new Signal<int>(0);
+        var firstFailure = new FormatException("first");
+        var secondFailure = new FormatException("second");
+        using var firstSubscription = first.Subscribe(firstFailure, static (failure, _) => throw failure);
+        using var secondSubscription = second.Subscribe(secondFailure, static (failure, _) => throw failure);
+        RunOnThread(() =>
+        {
+            first.Value = 1;
+            second.Value = 1;
+        });
+
+        var thrown = CatchFrom(frames.Drain);
+
+        var inner = (thrown as AggregateException)?.InnerExceptions;
+        await Assert.That(inner?.Count).IsEqualTo(2);
+        await Assert.That(inner![0]).IsSameReferenceAs(firstFailure);
+        await Assert.That(inner[1]).IsSameReferenceAs(secondFailure);
+    }
+
+    /// <summary>Checks that Signals and Signal Collections written after a drain that threw are queued again.</summary>
+    [Test]
+    public async Task Writes_made_after_a_drain_that_threw_are_applied_by_the_next_drain()
+    {
+        using var frames = new FrameQueue();
+        var failing = new Signal<int>(0);
+        var second = new Signal<int>(0);
+        var items = new SignalCollection<int>();
+        var failure = new FormatException("first");
+        var subscription = failing.Subscribe(failure, static (failure, _) => throw failure);
+        RunOnThread(() =>
+        {
+            failing.Value = 1;
+            second.Value = 1;
+            items.Add(1);
+        });
+        CatchFrom(frames.Drain);
+        subscription.Dispose();
+        RunOnThread(() =>
+        {
+            failing.Value = 2;
+            second.Value = 2;
+            items.Add(2);
+        });
+
+        frames.Drain();
+
+        await Assert.That(failing.Value).IsEqualTo(2);
+        await Assert.That(second.Value).IsEqualTo(2);
+        await Assert.That(string.Join(",", items)).IsEqualTo("1,2");
+    }
+
     /// <summary>Checks that queueing writes on another thread and draining them allocate nothing once warmed up.</summary>
     [Test]
     public async Task Steady_state_queueing_and_draining_allocate_nothing()
@@ -220,6 +301,22 @@ public sealed class FrameQueueTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         frames.Drain();
         return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    /// <summary>Runs an action on this thread and catches what it throws.</summary>
+    /// <param name="action">The action to run.</param>
+    /// <returns>The exception, or <see langword="null"/> if the action threw none.</returns>
+    private static Exception? CatchFrom(Action action)
+    {
+        try
+        {
+            action();
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
     }
 
     /// <summary>Runs an action on a new thread and waits for it to finish.</summary>
