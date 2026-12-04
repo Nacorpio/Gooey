@@ -11,6 +11,11 @@ namespace Gooey;
 /// member of its handles that reads or changes it throws <see cref="InvalidOperationException"/>.
 /// </para>
 /// <para>
+/// Characters the font lacks, such as Chinese characters and symbols in a Latin font, are drawn from fallback fonts
+/// that <see cref="Window.FontFallback"/> chooses. They share the baseline of the line, which grows to the tallest
+/// ascender and the deepest descender of the fonts it uses, and each stretch of one font is a Glyph Run of its own.
+/// </para>
+/// <para>
 /// The text is shaped once, before the next frame, when <see cref="Content"/> or <see cref="Font"/> changes; changing
 /// <see cref="Color"/> or <see cref="Origin"/> reuses the shaped glyphs, and no other Text is shaped again. Changing a
 /// property to a new value presents one frame; setting the value it already has presents none. A Text may only be
@@ -88,7 +93,7 @@ public readonly partial struct Text : IEquatable<Text>
         }
     }
 
-    /// <summary>Gets the rectangle of the line: its origin, the advance of its glyphs, and the height from ascender to descender.</summary>
+    /// <summary>Gets the rectangle of the line: its origin, the advance of its glyphs, and the height from the tallest ascender to the deepest descender of its font and the fallback fonts it uses.</summary>
     /// <exception cref="InvalidOperationException">The text or font changed since the last frame, and the property is read from a thread other than the UI thread.</exception>
     public Rect Bounds => _window.GetShapedBounds(_id);
 

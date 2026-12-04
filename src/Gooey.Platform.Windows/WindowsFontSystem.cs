@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
+using System.Text;
 using Gooey.Rendering;
 using HarfBuzzSharp;
 using TerraFX.Interop.DirectX;
@@ -72,14 +73,22 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
     }
 
     /// <inheritdoc/>
+    public bool HasGlyph(FontFace face, Rune character)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+
+        lock (_gate)
+            return Find(face).TryGetNominalGlyph(character.Value, out var glyph) && glyph != 0;
+    }
+
+    /// <inheritdoc/>
     public int Shape(FontFace face, float size, ReadOnlySpan<char> text, Span<Glyph> glyphs, out float advance, out Rect ink)
     {
         ArgumentNullException.ThrowIfNull(face);
 
         lock (_gate)
         {
-            if (!_harfBuzzFonts.TryGetValue(face, out var font))
-                throw new ArgumentException("The font face was not found by this font system.", nameof(face));
+            var font = Find(face);
 
             _buffer ??= new HarfBuzzBuffer();
             _buffer.ClearContents();
@@ -126,6 +135,15 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
             return infos.Length;
         }
     }
+
+    /// <summary>Gets the HarfBuzz font of a face this font system found.</summary>
+    /// <param name="face">The font face.</param>
+    /// <returns>The HarfBuzz font.</returns>
+    /// <exception cref="ArgumentException">The face was not found by this font system.</exception>
+    /// <remarks>Call it while holding <see cref="_gate"/>.</remarks>
+    private HarfBuzzFont Find(FontFace face) => _harfBuzzFonts.TryGetValue(face, out var font)
+        ? font
+        : throw new ArgumentException("The font face was not found by this font system.", nameof(face));
 
     /// <summary>Finds the file of the regular face of a family in the system font collection.</summary>
     /// <param name="family">The family name.</param>

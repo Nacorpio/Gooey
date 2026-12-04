@@ -1,6 +1,12 @@
 namespace Gooey.Rendering;
 
-/// <summary>One entry of a frame's text draw list: the shaped glyphs of one Text, in one font face, size and color.</summary>
+/// <summary>One entry of a frame's text draw list: shaped glyphs of one Text in one font face, size and color.</summary>
+/// <remarks>
+/// <para>
+/// A Text whose font has all its characters is one run. One that fallback fonts draw part of is a run for each stretch
+/// of one face, with adjacent glyphs, the same <paramref name="QuadIndex"/> and baseline, and left to right.
+/// </para>
+/// </remarks>
 /// <param name="Face">The font face the glyphs index into.</param>
 /// <param name="Size">The em size, in physical pixels.</param>
 /// <param name="Color">The text color, blended over what is below it in linear light.</param>
