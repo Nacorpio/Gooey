@@ -24,6 +24,9 @@ public interface IPlatform
     /// <summary>Gets the fonts of the operating system and the shaper that Text Elements are shaped with.</summary>
     public IFontSystem Fonts { get; }
 
+    /// <summary>Gets the time source that Animation Clocks read, and that the windows of this platform measure their delays on. The default is <see cref="TimeProvider.System"/>.</summary>
+    public TimeProvider Time => TimeProvider.System;
+
     /// <summary>Creates a hidden window on the calling thread.</summary>
     /// <param name="options">The title and client size of the window.</param>
     /// <param name="events">The receiver of the window's events.</param>

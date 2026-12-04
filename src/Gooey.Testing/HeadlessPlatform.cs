@@ -3,12 +3,16 @@ using Gooey.Platform.Windows;
 
 namespace Gooey.Testing;
 
-/// <summary>A platform with no operating system windows, which runs requested frames only when a test asks.</summary>
+/// <summary>A platform with no operating system windows, which runs frames when a test asks, or while it <see cref="Run"/>s.</summary>
 /// <remarks>
 /// <para>
 /// Its windows are never visible and hand GPU backends a <see cref="NativeSurfaceKind.None"/> surface, which a backend
 /// renders offscreen. Frames run on the thread that calls <see cref="RunPendingFrames"/> or <see cref="DispatchPending"/>,
 /// which must be the thread that created the windows.
+/// </para>
+/// <para>
+/// A delayed request of a window, such as for a wake-up of its Animation Clock, is due by the platform's
+/// <see cref="Time"/>. Calling <see cref="RunPendingFrames"/> runs the frames that are due and never waits.
 /// </para>
 /// </remarks>
 /// <example>
@@ -21,8 +25,11 @@ namespace Gooey.Testing;
 /// </example>
 public sealed class HeadlessPlatform : IPlatform
 {
-    /// <summary>The windows that are open.</summary>
-    private readonly List<HeadlessPlatformWindow> _windows = [];
+    /// <summary>Signaled when a window requests a frame, which may happen on any thread.</summary>
+    private readonly AutoResetEvent _requested = new(false);
+
+    /// <summary>The windows that are open. The array is replaced when a window opens or closes, so frames can run while it does.</summary>
+    private HeadlessPlatformWindow[] _windows = [];
 
     /// <summary>Gets or sets the fonts Text Elements are found and shaped with. The default is the fonts of Windows, <see cref="WindowsFontSystem.Shared"/>.</summary>
     /// <exception cref="PlatformNotSupportedException">The property is read without a value on an operating system older than Windows 10 22H2.</exception>
@@ -35,22 +42,48 @@ public sealed class HeadlessPlatform : IPlatform
     }
 
     /// <inheritdoc/>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>Gets the time until the earliest delayed request of a window is due, zero when one is due now, or <see langword="null"/> when no window waits for one.</summary>
+    public TimeSpan? TimeUntilNextWake
+    {
+        get
+        {
+            TimeSpan? earliest = null;
+            foreach (var window in _windows)
+            {
+                if (window.TimeUntilWake is { } time && (earliest is null || time < earliest))
+                    earliest = time;
+            }
+
+            return earliest;
+        }
+    }
+
+    /// <inheritdoc/>
     public IPlatformWindow CreateWindow(WindowOptions options, IPlatformWindowEvents events)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(events);
 
         var window = new HeadlessPlatformWindow(this, options.Size, events);
-        _windows.Add(window);
+        _windows = [.. _windows, window];
 
         return window;
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// <para>
+    /// Between frames the thread sleeps until a window requests one or the earliest delayed request is due. With a
+    /// <see cref="ManualTimeProvider"/>, advancing the time does not end the sleep, so call
+    /// <see cref="RunPendingFrames"/> instead.
+    /// </para>
+    /// </remarks>
     public void Run()
     {
         while (DispatchPending())
-            Thread.Yield();
+            Sleep();
     }
 
     /// <inheritdoc/>
@@ -58,7 +91,7 @@ public sealed class HeadlessPlatform : IPlatform
     {
         RunPendingFrames();
 
-        return _windows.Count > 0;
+        return _windows.Length > 0;
     }
 
     /// <inheritdoc/>
@@ -69,14 +102,27 @@ public sealed class HeadlessPlatform : IPlatform
         handle.WaitOne();
     }
 
-    /// <summary>Runs one frame for each window that requested one.</summary>
+    /// <summary>Runs one frame for each window that requested one, or whose delayed request is due.</summary>
     public void RunPendingFrames()
     {
-        foreach (var window in _windows.ToArray())
+        foreach (var window in _windows)
             window.RunPendingFrame();
     }
 
     /// <summary>Forgets a window that has closed.</summary>
     /// <param name="window">The window that closed.</param>
-    internal void Remove(HeadlessPlatformWindow window) => _windows.Remove(window);
+    internal void Remove(HeadlessPlatformWindow window) => _windows = [.. _windows.Where(other => other != window)];
+
+    /// <summary>Ends the sleep of <see cref="Run"/>. It may be called from any thread.</summary>
+    internal void Wake() => _requested.Set();
+
+    /// <summary>Blocks until a window requests a frame or the earliest delayed request is due.</summary>
+    private void Sleep()
+    {
+        var milliseconds = Timeout.Infinite;
+        if (TimeUntilNextWake is { } time)
+            milliseconds = (int)Math.Min(Math.Ceiling(time.TotalMilliseconds), int.MaxValue);
+
+        _requested.WaitOne(milliseconds);
+    }
 }

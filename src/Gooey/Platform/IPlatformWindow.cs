@@ -26,6 +26,18 @@ public interface IPlatformWindow : IDisposable
     /// </remarks>
     public void RequestFrame();
 
+    /// <summary>Asks the platform to call <see cref="IPlatformWindowEvents.OnFrameRequested"/> on the UI thread once a time has passed.</summary>
+    /// <remarks>
+    /// <para>
+    /// A window has one delayed request, which each call replaces. It is separate from <see cref="RequestFrame"/>: a
+    /// frame that runs earlier does not cancel it. The platform waits for it together with its messages and input,
+    /// without polling. It may call a little early, because the window checks its own clock, but it should not call
+    /// much later than asked.
+    /// </para>
+    /// </remarks>
+    /// <param name="delay">The time from now, which may be zero, or <see cref="Timeout.InfiniteTimeSpan"/> to cancel the request.</param>
+    public void RequestFrameAfter(TimeSpan delay);
+
     /// <summary>Changes the size of the client area.</summary>
     /// <param name="size">The new client size, in physical pixels.</param>
     public void Resize(PixelSize size);

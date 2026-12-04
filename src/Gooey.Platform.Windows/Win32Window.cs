@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
@@ -9,6 +10,9 @@ internal sealed unsafe class Win32Window : IPlatformWindow
 {
     /// <summary>The window style of a normal resizable top-level window.</summary>
     private const uint Style = WS.WS_OVERLAPPEDWINDOW;
+
+    /// <summary>The ID of the window's timer for its delayed request.</summary>
+    private const nuint WakeTimerId = 1;
 
     /// <summary>The receiver of the window's events.</summary>
     private readonly IPlatformWindowEvents _events;
@@ -59,6 +63,9 @@ internal sealed unsafe class Win32Window : IPlatformWindow
     /// <summary>Gets the window handle.</summary>
     public HWND Handle { get; }
 
+    /// <summary>Gets the <see cref="Stopwatch"/> timestamp at which the delayed request is due, or <see cref="long.MaxValue"/> when there is none.</summary>
+    public long WakeAt { get; private set; } = long.MaxValue;
+
     /// <inheritdoc/>
     public PixelSize ClientSize
     {
@@ -82,6 +89,36 @@ internal sealed unsafe class Win32Window : IPlatformWindow
     {
         if (Interlocked.Exchange(ref _frameRequested, 1) == 0)
             PostMessageW(Handle, Win32Platform.FrameRequestMessage, 0, 0);
+    }
+
+    /// <inheritdoc/>
+    public void RequestFrameAfter(TimeSpan delay)
+    {
+        if (_destroyed)
+            return;
+
+        if (delay == Timeout.InfiniteTimeSpan)
+        {
+            StopWaiting();
+            return;
+        }
+
+        var counts = Math.Ceiling(delay.Ticks * ((double)Stopwatch.Frequency / TimeSpan.TicksPerSecond));
+        WakeAt = Stopwatch.GetTimestamp() + (long)counts;
+
+        // The message loop of the platform waits for WakeAt precisely. A modal loop of Windows, such as the one that runs
+        // while the window is dragged or resized, only handles messages, so the window also asks for a timer message.
+        var milliseconds = (uint)Math.Clamp(Math.Ceiling(delay.TotalMilliseconds), USER_TIMER_MINIMUM, int.MaxValue);
+        if (SetTimer(Handle, WakeTimerId, milliseconds, null) == 0)
+            throw new InvalidOperationException($"SetTimer failed with error {Marshal.GetLastSystemError()}.");
+    }
+
+    /// <summary>Asks for a frame if the delayed request is due.</summary>
+    /// <param name="timestamp">The current <see cref="Stopwatch"/> timestamp.</param>
+    public void RequestDueFrame(long timestamp)
+    {
+        if (timestamp >= WakeAt)
+            EndWait();
     }
 
     /// <inheritdoc/>
@@ -121,6 +158,10 @@ internal sealed unsafe class Win32Window : IPlatformWindow
                     _events.OnFrameRequested();
                 return true;
 
+            case WM.WM_TIMER when wParam == WakeTimerId:
+                EndWait();
+                return true;
+
             case WM.WM_SIZE:
                 if (_created && wParam != SIZE_MINIMIZED)
                     _events.OnResized(new PixelSize((int)(lParam & 0xFFFF), (int)((lParam >> 16) & 0xFFFF)));
@@ -139,7 +180,8 @@ internal sealed unsafe class Win32Window : IPlatformWindow
 
             case WM.WM_DESTROY:
                 _destroyed = true;
-                Platform.OnWindowDestroyed();
+                StopWaiting();
+                Platform.OnWindowDestroyed(this);
                 _events.OnClosed();
                 return true;
 
@@ -151,6 +193,23 @@ internal sealed unsafe class Win32Window : IPlatformWindow
             default:
                 return false;
         }
+    }
+
+    /// <summary>Ends the wait for the delayed request and asks for its frame.</summary>
+    private void EndWait()
+    {
+        StopWaiting();
+        RequestFrame();
+    }
+
+    /// <summary>Forgets the delayed request and stops its timer.</summary>
+    private void StopWaiting()
+    {
+        if (WakeAt == long.MaxValue)
+            return;
+
+        WakeAt = long.MaxValue;
+        KillTimer(Handle, WakeTimerId);
     }
 
     /// <summary>Sizes the window so its client area has the given size at the window's current DPI.</summary>

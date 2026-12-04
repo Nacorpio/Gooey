@@ -1,4 +1,5 @@
-﻿using System.Runtime.ExceptionServices;
+﻿using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using TerraFX.Interop.Windows;
@@ -13,6 +14,11 @@ namespace Gooey.Platform.Windows;
 /// <para>
 /// The thread that creates the platform is the UI thread; windows must be created and the message loop run on it.
 /// The process is made per-monitor DPI aware, so window sizes are in physical pixels.
+/// </para>
+/// <para>
+/// <see cref="Run"/> sleeps until a message or input arrives, or until the earliest delayed request of a window is due,
+/// such as for a wake-up of its Animation Clock, which it waits for with a high-resolution timer. An app that runs a
+/// message loop of its own receives those requests as timer messages, with the precision of Windows timers.
 /// </para>
 /// </remarks>
 /// <example>
@@ -30,8 +36,11 @@ public sealed unsafe class Win32Platform : IPlatform
     /// <summary>The message a window posts to itself to run a requested frame.</summary>
     internal const uint FrameRequestMessage = WM.WM_APP + 1;
 
-    /// <summary>The number of windows that are open.</summary>
-    private int _openWindows;
+    /// <summary>The windows that are open. The array is replaced when a window opens or closes.</summary>
+    private Win32Window[] _windows = [];
+
+    /// <summary>The timer <see cref="Run"/> sleeps on until a delayed request is due, or a null handle while none was needed.</summary>
+    private HANDLE _wakeTimer;
 
     /// <summary>An exception thrown inside the window procedure, rethrown once the message that caused it is dispatched.</summary>
     private ExceptionDispatchInfo? _pendingException;
@@ -66,7 +75,7 @@ public sealed unsafe class Win32Platform : IPlatform
         ArgumentNullException.ThrowIfNull(events);
 
         var window = new Win32Window(this, options, events);
-        _openWindows++;
+        _windows = [.. _windows, window];
 
         return window;
     }
@@ -78,12 +87,15 @@ public sealed unsafe class Win32Platform : IPlatform
     public void Run()
     {
         while (DispatchPending())
-            MsgWaitForMultipleObjectsEx(0, null, INFINITE, QS.QS_ALLINPUT, MWMO.MWMO_INPUTAVAILABLE);
+            Sleep();
     }
 
     /// <inheritdoc/>
     public bool DispatchPending()
     {
+        // Asked once per call, so a window that is always due cannot keep the messages and input behind it waiting.
+        RequestDueFrames();
+
         MSG message;
         while (PeekMessageW(&message, HWND.NULL, 0, 0, PM.PM_REMOVE))
         {
@@ -92,7 +104,7 @@ public sealed unsafe class Win32Platform : IPlatform
             RethrowPendingException();
         }
 
-        return _openWindows > 0;
+        return _windows.Length > 0;
     }
 
     /// <inheritdoc/>
@@ -116,8 +128,67 @@ public sealed unsafe class Win32Platform : IPlatform
         }
     }
 
-    /// <summary>Forgets a window that has been destroyed.</summary>
-    internal void OnWindowDestroyed() => _openWindows--;
+    /// <summary>Forgets a window that has been destroyed, and releases the timer with the last one.</summary>
+    /// <param name="window">The window that was destroyed.</param>
+    internal void OnWindowDestroyed(Win32Window window)
+    {
+        _windows = [.. _windows.Where(other => other != window)];
+        if (_windows.Length > 0 || _wakeTimer == HANDLE.NULL)
+            return;
+
+        CloseHandle(_wakeTimer);
+        _wakeTimer = HANDLE.NULL;
+    }
+
+    /// <summary>Asks for the frame of each window whose delayed request is due.</summary>
+    private void RequestDueFrames()
+    {
+        if (_windows.Length == 0)
+            return;
+
+        var now = Stopwatch.GetTimestamp();
+        foreach (var window in _windows)
+            window.RequestDueFrame(now);
+    }
+
+    /// <summary>Blocks until a message or input arrives, or the earliest delayed request of a window is due.</summary>
+    private void Sleep()
+    {
+        var earliest = long.MaxValue;
+        foreach (var window in _windows)
+            earliest = Math.Min(earliest, window.WakeAt);
+
+        if (earliest == long.MaxValue)
+        {
+            MsgWaitForMultipleObjectsEx(0, null, INFINITE, QS.QS_ALLINPUT, MWMO.MWMO_INPUTAVAILABLE);
+            return;
+        }
+
+        var timer = SetWakeTimer(Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), earliest));
+        MsgWaitForMultipleObjectsEx(1, &timer, INFINITE, QS.QS_ALLINPUT, MWMO.MWMO_INPUTAVAILABLE);
+    }
+
+    /// <summary>Sets the timer of the message loop, creating it the first time.</summary>
+    /// <param name="delay">The time until it is signaled; it is signaled at once when this is not positive.</param>
+    /// <returns>The handle of the timer.</returns>
+    /// <exception cref="InvalidOperationException">The operating system could not create or set the timer.</exception>
+    private HANDLE SetWakeTimer(TimeSpan delay)
+    {
+        if (_wakeTimer == HANDLE.NULL)
+        {
+            _wakeTimer = CreateWaitableTimerExW(null, null, CREATE.CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+            if (_wakeTimer == HANDLE.NULL)
+                throw new InvalidOperationException($"CreateWaitableTimerExW failed with error {Marshal.GetLastSystemError()}.");
+        }
+
+        // A negative due time counts from now, in units of 100 nanoseconds, which are the ticks of a TimeSpan.
+        LARGE_INTEGER due;
+        due.QuadPart = -Math.Max(delay.Ticks, 1);
+        if (!SetWaitableTimer(_wakeTimer, &due, 0, null, null, false))
+            throw new InvalidOperationException($"SetWaitableTimer failed with error {Marshal.GetLastSystemError()}.");
+
+        return _wakeTimer;
+    }
 
     /// <summary>Rethrows an exception the window procedure caught, on the UI thread outside native code.</summary>
     private void RethrowPendingException()

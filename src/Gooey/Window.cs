@@ -135,6 +135,7 @@ public sealed partial class Window : IDisposable
         _uiThreadId = System.Environment.CurrentManagedThreadId;
         _ownsFrameQueue = FrameQueue.Current is null;
         FrameQueue = FrameQueue.Current ?? new FrameQueue();
+        AnimationClock = new AnimationClock(this, platform.Time);
         Environment = CreateEnvironment(options.Environment);
         Elements.SetEnvironment(ElementId.Root, Environment);
         _platformWindow = platform.CreateWindow(options, new Events(this));
@@ -558,7 +559,8 @@ public sealed partial class Window : IDisposable
             return;
 
         _invalid = true;
-        _platformWindow.RequestFrame();
+        if (!_isWaking)
+            _platformWindow.RequestFrame();
     }
 
     /// <summary>Changes the size of the client area.</summary>
@@ -612,8 +614,8 @@ public sealed partial class Window : IDisposable
             FrameQueue.Dispose();
     }
 
-    /// <summary>Applies the Signal writes queued since the last frame, then presents a frame if something changed, even when applying a write threw.</summary>
-    /// <exception cref="Exception">A queued write threw. The changes that were made are still presented.</exception>
+    /// <summary>Applies the queued Signal writes and runs the due Wake-ups, then presents a frame if something changed, even when one of them threw.</summary>
+    /// <exception cref="Exception">A queued write or a Wake-up threw. The changes that were made are still presented.</exception>
     private void RunFrame()
     {
         if (IsClosed)
@@ -622,11 +624,11 @@ public sealed partial class Window : IDisposable
         // The platform has already cleared its frame request, and Invalidate makes no other while the window is invalid, so this frame must be built now.
         try
         {
-            FrameQueue.Drain();
+            Update();
         }
         finally
         {
-            if (_invalid)
+            if (_invalid && !IsClosed)
                 BuildFrame();
         }
     }

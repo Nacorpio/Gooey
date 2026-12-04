@@ -187,8 +187,12 @@ A Token for motion: a duration, an easing or a Spring setting.
 _Avoid_: Animation preset, timing variable
 
 **Animation Clock**:
-The time source of a window's Animations, which can be paused, slowed or stepped by hand.
+The time source of a window's Animations and Wake-ups, which can be paused, slowed or stepped by hand.
 _Avoid_: Timer, ticker
+
+**Wake-up**:
+A request to an Animation Clock to run work on the UI thread at a time, at the start of a frame, without switching the window to the Continuous Render Mode.
+_Avoid_: Timer, interval, timeout, callback timer
 
 ### Media
 

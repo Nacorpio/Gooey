@@ -24,7 +24,7 @@ flowchart LR
         Tasks["Background tasks"]
     end
     subgraph UI["UI thread, once per frame"]
-        Drain["Drain queue"] --> Route["Route input"] --> Animate["Advance Animations"] --> Layout["Layout"] --> Record["Record draw data"]
+        Drain["Drain queue"] --> Wake["Run due Wake-ups"] --> Route["Route input"] --> Animate["Advance Animations"] --> Layout["Layout"] --> Record["Record draw data"]
     end
     subgraph RenderThread["Render thread"]
         Compositor["Transform, opacity and clip Animations"] --> Present["Submit and present"]
@@ -69,6 +69,73 @@ platform.Run();
 - When the UI thread waits for the render thread (`window.Flush()`, closing the window), it waits through `IPlatform.Wait`, which keeps handling the messages a swap chain sends to its window, so the two threads cannot deadlock.
 - `window.Timeline` counts presented frames and keeps, per frame, the time and bytes allocated on each thread, and the `Stopwatch` timestamp at which presenting finished. The NativeAOT smoke app times its cold start from the first frame's timestamp (see `03-rendering.md`).
 - Each frame starts by draining `window.FrameQueue`, so Signal writes from other threads land before the frame is built, never in the middle of it. The first write to enter an empty queue requests a frame; if the drain changes nothing, no frame is presented.
+- Right after the drain, the frame runs the Wake-ups of `window.AnimationClock` that are due (see below).
+
+## Wake-ups
+
+Timed work, such as a blinking caret, the frames of an animated image or "5 min ago" turning into "6 min ago", needs no Continuous mode. A Component asks its window's **Animation Clock** for a **Wake-up** at a given time, and the window sleeps until the earliest one (ADR-0007, ADR-0009). Each window has one clock, which Components read from the Environment.
+
+```csharp
+static Element Caret(ComponentSetup setup, Rect bounds)
+{
+    var caret = setup.AddBox(bounds, Color.Black);
+    var clock = setup.Environment.Get<AnimationClock>();
+    clock.Schedule(TimeSpan.FromMilliseconds(530), caret, static (caret, wakeUp) =>
+    {
+        caret.Fill = caret.Fill == Color.Black ? Color.White : Color.Black;
+        wakeUp.ScheduleAt(wakeUp.Due + TimeSpan.FromMilliseconds(530));
+    });
+
+    return caret; // Unmounting the Component disposes the Wake-up.
+}
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Component
+    participant Clock as AnimationClock
+    participant OS as IPlatformWindow
+    participant UI as Window
+    C->>Clock: Schedule(530 ms)
+    Clock->>OS: RequestFrameAfter(530 ms)
+    Note over OS: sleeps, together with messages and input
+    OS->>UI: OnFrameRequested()
+    UI->>UI: drain the Frame Queue
+    UI->>Clock: run the due Wake-ups
+    Clock->>C: caret changes, schedules itself again
+    Clock->>OS: RequestFrameAfter(the rest until the earliest)
+    UI->>UI: build a frame only if something changed
+```
+
+- A Wake-up runs on the UI thread at the start of the first frame at which its time has come, never before. A platform may call early; the clock checks its own time and asks for the rest.
+- A Wake-up that changes nothing presents no frame, and a window with no Wake-up and no change presents none at all.
+- `Cancel` takes a scheduled run back; `Dispose` ends the Wake-up. A Wake-up created while a Component runs is disposed when the Component is unmounted, so create it there and schedule it again whenever needed.
+- Scheduling an existing Wake-up again allocates nothing. Repeat from `wakeUp.Due`, not from the current time, so the rhythm does not drift. A Wake-up runs at most once a frame, so one that fell behind catches up one run a frame; work that would rather skip compares `Due` with `clock.Now`.
+- `Pause`, `Resume`, `Step` and `Rate` stop, step and slow the clock. `Rate` scales time against the platform's time source; it does not scale `Step`.
+
+### The wait behind the platform
+
+The wait is part of the platform interface (ADR-0016): `IPlatformWindow.RequestFrameAfter` replaces a window's one delayed request, and `IPlatform.Time` is the `TimeProvider` the clock reads.
+
+| Platform | How it waits |
+| --- | --- |
+| `Win32Platform.Run` | `MsgWaitForMultipleObjectsEx` on messages, input and a high-resolution waitable timer set to the earliest request, without polling. |
+| A modal loop of Windows (dragging or resizing a window), or an app's own message loop | A `WM_TIMER` message per window, with the coarser precision of Windows timers (about 16 ms). |
+| `HeadlessPlatform` | `RunPendingFrames` runs what is due and never waits; `Run` sleeps until a request or the earliest delayed one; `TimeUntilNextWake` tells a test what the platform waits for. |
+
+A test needs no real time:
+
+```csharp
+using var headless = new HeadlessWindow(new RecordingGpuBackend(), new PixelSize(320, 200));
+headless.Window.Mount(Caret, new Rect(8f, 8f, 2f, 16f));
+headless.RenderFrames();
+
+headless.Window.AnimationClock.Pause();
+headless.Window.AnimationClock.Step(TimeSpan.FromMilliseconds(530));
+headless.RenderFrames(); // The caret blinks and one frame is presented.
+```
+
+A `ManualTimeProvider`, passed to `HeadlessWindow`, controls the platform's time source instead, which also makes `Rate` deterministic.
 
 ## Testing a window headlessly
 

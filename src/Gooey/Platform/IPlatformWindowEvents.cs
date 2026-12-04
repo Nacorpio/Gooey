@@ -7,7 +7,7 @@ public interface IPlatformWindowEvents
     /// <param name="size">The new client size, in physical pixels.</param>
     public void OnResized(PixelSize size);
 
-    /// <summary>Called once after one or more calls to <see cref="IPlatformWindow.RequestFrame"/>.</summary>
+    /// <summary>Called once after one or more calls to <see cref="IPlatformWindow.RequestFrame"/>, and when the time of <see cref="IPlatformWindow.RequestFrameAfter"/> has passed.</summary>
     public void OnFrameRequested();
 
     /// <summary>Called when the window has closed, while its native surface still exists.</summary>

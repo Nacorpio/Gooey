@@ -110,7 +110,7 @@ sequenceDiagram
 - A Component that throws while it runs leaves no Elements and no subscriptions behind.
 - `MountEach` mounts one child Component for each item of a Signal Collection (see `05-state-and-signals.md`).
 
-A Component binds Signals to the Elements it builds (see `05-state-and-signals.md`), and those Bindings end at unmount. Styles are not built yet.
+A Component binds Signals to the Elements it builds (see `05-state-and-signals.md`), and those Bindings end at unmount, as do the Wake-ups it creates for timed work (see `07-frame-loop.md`). Styles are not built yet.
 
 ## The Environment
 
@@ -164,6 +164,7 @@ flowchart TD
 | --- | --- |
 | `CommandRegistry` | A registry of the window's own |
 | `FrameQueue` | The Frame Queue the window drains at each frame |
+| `AnimationClock` | The Animation Clock of the window, for Wake-ups (see `07-frame-loop.md`) |
 | `Window` | The window itself |
 
 A value the app provides for one of these types replaces the window's, for example one `CommandRegistry` shared between windows. Code outside a Component reads the same values from `window.Environment`:

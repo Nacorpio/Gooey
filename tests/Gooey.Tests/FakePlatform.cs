@@ -96,6 +96,19 @@ public sealed class FakePlatformWindow(FakePlatform platform, PixelSize size, IP
         Interlocked.Exchange(ref _frameRequested, 1);
     }
 
+    /// <summary>Gets the delay of the delayed request made last, or <see cref="Timeout.InfiniteTimeSpan"/> when there is none.</summary>
+    public TimeSpan Delay { get; private set; } = Timeout.InfiniteTimeSpan;
+
+    /// <inheritdoc/>
+    public void RequestFrameAfter(TimeSpan delay) => Delay = delay;
+
+    /// <summary>Acts as if the time of the delayed request had passed, which asks for a frame.</summary>
+    public void ElapseDelay()
+    {
+        Delay = Timeout.InfiniteTimeSpan;
+        RequestFrame();
+    }
+
     /// <inheritdoc/>
     public void Resize(PixelSize size)
     {
