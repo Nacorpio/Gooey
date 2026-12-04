@@ -61,6 +61,8 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -69,6 +71,29 @@ jobs:
       - name: Publish the NativeAOT smoke app
         run: dotnet publish samples/Gooey.Smoke/Gooey.Smoke.csproj --configuration Release --runtime win-x64 --output artifacts/smoke
 
-      - name: Measure cold start to first frame against the baseline
+      # The base is the previous tip on master, the target branch of a pull request, and where a branch left master otherwise.
+      - name: Publish the NativeAOT smoke app of the base commit
         shell: pwsh
-        run: ./eng/Measure-ColdStart.ps1 -Executable artifacts/smoke/Gooey.Smoke.exe -Runner github-windows-2025
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $base = 'HEAD^1'
+          }
+          elseif ($env:GITHUB_REF -eq 'refs/heads/master') {
+            git cat-file -e "$($env:BEFORE)^{commit}" 2>$null
+            $base = if ($LASTEXITCODE -eq 0) { $env:BEFORE } else { 'HEAD^1' }
+          }
+          else {
+            $base = git merge-base HEAD origin/master
+          }
+
+          git worktree add --detach "$env:RUNNER_TEMP/base" $base
+          if ($LASTEXITCODE -ne 0) { throw "Could not check out the base commit '$base'." }
+
+          dotnet publish "$env:RUNNER_TEMP/base/samples/Gooey.Smoke/Gooey.Smoke.csproj" --configuration Release --runtime win-x64 --output artifacts/base-smoke
+          if ($LASTEXITCODE -ne 0) { throw "Publishing the base commit failed." }
+
+      - name: Measure cold start to first frame against the base commit
+        shell: pwsh
+        run: ./eng/Measure-ColdStart.ps1 -Executable artifacts/smoke/Gooey.Smoke.exe -BaseExecutable artifacts/base-smoke/Gooey.Smoke.exe -Runner github-windows-2025
