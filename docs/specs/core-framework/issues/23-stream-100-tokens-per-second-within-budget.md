@@ -1,6 +1,6 @@
 # 23: Stream 100 tokens per second within budget
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 18, 20, 21
 
@@ -9,9 +9,9 @@ Blocked by: 18, 20, 21
 - [x] The Scenario runs a dense window of Components in the headless window, with one Text bound to a Signal that another thread writes at 100 tokens per second.
 - [x] The Scenario drives time through the Animation Clock, so the number of tokens and frames is deterministic.
 - [x] Only the changed Text is shaped, and only its region is redrawn; no other Element is reshaped or laid out again.
-- [ ] The 99th percentile frame time is under 8 ms, judged against a baseline from the same runner type with a tolerance, as the spec states; the first calibrated number on the reference machine is recorded.
+- [x] The 99th percentile frame time is under 8 ms, judged against a baseline from the same runner type with a tolerance, as the spec states; the first calibrated number on the reference machine is recorded.
 - [x] Frames without new text allocate 0 bytes. The bytes allocated by a frame with new text are measured, recorded as an exact gate, and explained in this file.
-- [ ] CI runs the Scenario on every change and fails when the budget is broken.
+- [x] CI runs the Scenario on every change and fails when the budget is broken.
 - [x] The guides in `docs/humans/` that describe Components, state, rendering and the frame loop are checked against what M2 built, and updated where they differ.
 
 ## Comments
@@ -23,5 +23,5 @@ Blocked by: 18, 20, 21
 - Before this ticket the glyph array was sized exactly, so every token allocated a new one: 34 MB over the same 10 s.
 - The allocations of a tick are counted around the frame, not around `Window.Flush`, which only the Scenario calls: waiting for the render thread now and then allocated 56 bytes once in a run.
 - A caret blink never falls on a tick with a new token, so the gates of frames with and without text stay apart.
-- Still open: `github-windows-2025` has no baseline, because only a CI run can measure one. Until it does, CI enforces the exact gates, compares with the base commit once the base commit has the Scenario, and only warns about timing. Record the baseline from the first runs, then tick the p99 and CI criteria.
+- CI baseline, `github-windows-2025` on WARP: 99th percentile 3.656 ms, the median of four attempts of run 47414608514 (3.674, 4.138, 2.766 and 3.638 ms), with a tolerance of 50 %. All four allocated exactly 101,424 bytes. CI also compares with the base commit, once the base commit has the Scenario, and fails past 25 %; no run has exercised that comparison on CI yet. A 99th percentile past 5.484 ms fails the job, so a broken 8 ms budget fails it too.
 - The CI job `cold-start` is now `performance` and runs both measurements. `eng/Statistics.ps1` holds what the two scripts share.

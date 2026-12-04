@@ -55,6 +55,17 @@
           "sdk": ".NET SDK 11.0.100-rc.1.26425.128"
         },
         "notes": "The median of the medians of six sets of 11 runs: 2.26, 2.73, 3.37, 2.35, 2.48 and 2.44 ms. Another set, run right after a publish, measured 8.81 ms, over the budget, and is left out. The processor was 43 % busy just after the last sets. A 99th percentile of a few milliseconds moves much more between runs than a median does, so this baseline has a wider tolerance than the default. CI does not run this baseline; it is measured by hand with eng/Measure-TokenStream.ps1 -Runner reference."
+      },
+      "github-windows-2025": {
+        "milliseconds": 3.656,
+        "tolerance": 0.5,
+        "recorded": "2026-12-04",
+        "commit": "edd44a5",
+        "adapter": "WARP",
+        "machine": {
+          "runner": "GitHub-hosted windows-2025, image win25-vs2026 20261129.326.1, no GPU, so Direct3D 12 falls back to the WARP software adapter"
+        },
+        "notes": "The median of the medians of four attempts of run 47414608514: 3.674, 4.138, 2.766 and 3.638 ms. The fastest and the slowest differ by about 50 % on the same commit and image, so the tolerance is wider than the default."
       }
     }
   }
