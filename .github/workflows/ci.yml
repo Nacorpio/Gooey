@@ -56,9 +56,9 @@ jobs:
         shell: pwsh
         run: ./eng/Test-HotReloadTrimmed.ps1
 
-  # Cold start to first frame (ADR-0012) runs in its own job, so a failing test does not hide it, on a fixed runner image,
-  # because the baseline in eng/performance-baselines.json holds only for the runner type it was recorded on.
-  cold-start:
+  # The performance budgets (ADR-0012) run in their own job, so a failing test does not hide them, on a fixed runner image,
+  # because a baseline in eng/performance-baselines.json holds only for the runner type it was recorded on.
+  performance:
     runs-on: windows-2025
     env:
       DOTNET_NOLOGO: true
@@ -101,3 +101,23 @@ jobs:
       - name: Measure cold start to first frame against the base commit
         shell: pwsh
         run: ./eng/Measure-ColdStart.ps1 -Executable artifacts/smoke/Gooey.Smoke.exe -BaseExecutable artifacts/base-smoke/Gooey.Smoke.exe -Runner github-windows-2025
+
+      # Each budget is judged even when the one before it failed.
+      - name: Publish the Scenarios app
+        if: success() || failure()
+        run: dotnet publish scenarios/Gooey.Scenarios/Gooey.Scenarios.csproj --configuration Release --runtime win-x64 --output artifacts/scenarios
+
+      # A base commit from before the Scenarios existed has nothing to compare with.
+      - name: Measure the token stream Scenario against the base commit
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          $arguments = @{ Executable = 'artifacts/scenarios/Gooey.Scenarios.exe'; Runner = 'github-windows-2025' }
+          $project = "$env:RUNNER_TEMP/base/scenarios/Gooey.Scenarios/Gooey.Scenarios.csproj"
+          if (Test-Path $project) {
+            dotnet publish $project --configuration Release --runtime win-x64 --output artifacts/base-scenarios
+            if ($LASTEXITCODE -ne 0) { throw "Publishing the Scenarios of the base commit failed." }
+            $arguments.BaseExecutable = 'artifacts/base-scenarios/Gooey.Scenarios.exe'
+          }
+
+          ./eng/Measure-TokenStream.ps1 @arguments
