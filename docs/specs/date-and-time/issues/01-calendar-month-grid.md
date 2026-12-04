@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: components Wave 1, and core-framework M2 (Animation Clock), not yet ticketed
+Blocked by: components Wave 1, and core-framework 17 (the Environment) and 21 (Animation Clock wake-ups)
 
 **What to build:** an app shows a Calendar, and a user selects a date with the mouse or the keyboard.
 

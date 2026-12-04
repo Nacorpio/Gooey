@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework 10 (window), and core-framework M2 (the Environment), not yet ticketed
+Blocked by: core-framework 10 (window) and 17 (the Environment)
 
 **What to build:** an app shows progress on its taskbar button, for example during a long Agent session or a file transfer, and the progress stays visible while the window is minimized. This ticket also sets the pattern every Desktop Integration feature follows: a platform-neutral service in the core, read from the Environment, implemented for Windows, with a no-op elsewhere.
 

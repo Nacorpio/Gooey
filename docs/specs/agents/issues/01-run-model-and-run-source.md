@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: components Wave 1, and core-framework M2 (Signals and the frame loop), not yet ticketed
+Blocked by: components Wave 1, and core-framework 03 (Signal writes from any thread) and 10 (window)
 
 **What to build:** an app reports its Agents' work through `IAgentRunSource`, and Gooey holds it as Agent Runs and Spans that views can read.
 

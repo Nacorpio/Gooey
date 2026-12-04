@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: components Wave 1, core M2 (Animation Clock)
+Blocked by: components Wave 1, and core-framework 21 (Animation Clock wake-ups)
 
 **What to build:** numbers that move smoothly to their new value without jittering.
 

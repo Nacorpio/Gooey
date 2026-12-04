@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework M2 (Function Components) and track B (Commands, source generator), components 07 (Label) and 08 (Stack)
+Blocked by: core-framework 16 (function Components) and track B (Commands, source generator), components 07 (Label) and 08 (Stack)
 
 **What to build:** the thinnest path from an opted-in Component to a rendered UI Document: attribute, generated schema piece, Vocabulary, parse, render.
 

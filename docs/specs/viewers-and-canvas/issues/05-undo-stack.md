@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core M2 (Commands, Environment), not yet ticketed
+Blocked by: core-framework 06 (Command registry) and 17 (the Environment)
 
 **What to build:** every editor in a document shares one undo history.
 

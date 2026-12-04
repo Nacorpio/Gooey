@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework M2 (Signals), not yet ticketed
+Blocked by: core-framework 02 (Signals)
 
 **What to build:** an app declares settings as a typed record with attributes and reads each setting as a Signal.
 
