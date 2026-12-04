@@ -54,11 +54,22 @@ public sealed class ComponentSetup
     /// <summary>Creates the setup of a Component that is about to run.</summary>
     /// <param name="window">The window the Component is mounted in.</param>
     /// <param name="parent">The Element the Component is mounted in.</param>
-    internal ComponentSetup(Window window, ElementId parent)
+    /// <param name="environment">The Environment where the Component is mounted.</param>
+    internal ComponentSetup(Window window, ElementId parent, EnvironmentValues environment)
     {
         _window = window;
         _parent = parent;
+        Environment = environment;
     }
+
+    /// <summary>Gets the Environment of the Component: the values of where it is mounted, and those it has provided.</summary>
+    /// <remarks>
+    /// <para>
+    /// A Component that needs a value after it has run keeps the value, or keeps what this property gets, which does not
+    /// change and can be read at any time.
+    /// </para>
+    /// </remarks>
+    public EnvironmentValues Environment { get; private set; }
 
     /// <summary>Gets or sets the setup of the Component running on this thread, if any.</summary>
     internal static ComponentSetup? Current
@@ -80,7 +91,7 @@ public sealed class ComponentSetup
         VerifyRunning();
 
         var box = _window.AddBoxTo(_parent, bounds, fill, cornerRadius);
-        Track(box);
+        Adopt(box);
 
         return box;
     }
@@ -92,7 +103,7 @@ public sealed class ComponentSetup
         VerifyRunning();
 
         var text = _window.AddTextTo(_parent, origin, content, font, color);
-        Track(text);
+        Adopt(text);
 
         return text;
     }
@@ -103,10 +114,44 @@ public sealed class ComponentSetup
     {
         VerifyRunning();
 
-        var element = _window.MountIn(_parent, component, props);
+        var element = _window.MountIn(_parent, component, props, Environment);
         Track(element);
 
         return element;
+    }
+
+    /// <summary>Provides a value to the Component's subtree: this setup from now on, and every Component mounted inside the Component's Element, while it runs or later.</summary>
+    /// <typeparam name="T">The type the value is read by.</typeparam>
+    /// <param name="value">The value. It hides a value of <typeparamref name="T"/> from above, for this subtree only.</param>
+    /// <remarks>
+    /// <para>
+    /// A Component provides its values before it adds its Element, so everything inside the Element reads the same ones.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// static Element Preview(ComponentSetup setup, Component&lt;Message&gt; bubble)
+    /// {
+    ///     setup.Provide&lt;ISender&gt;(new PretendSender());
+    ///     var box = setup.AddBox(new Rect(0f, 0f, 240f, 80f), Color.White);
+    ///     box.Mount(bubble, Message.Sample); // Reads the PretendSender.
+    ///
+    ///     return box;
+    /// }
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The Component has already added its Element, or has already run.</exception>
+    public void Provide<T>(T value)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        VerifyRunning();
+        if (_added.Count > 0)
+            throw new InvalidOperationException("A Component must provide its values before it adds its Element.");
+
+        Environment = Environment.With(value);
     }
 
     /// <summary>Registers work to run when the Component is unmounted.</summary>
@@ -207,6 +252,14 @@ public sealed class ComponentSetup
         }
 
         Current = running;
+    }
+
+    /// <summary>Gives an Element the setup has just created the Environment of the Component, and remembers it.</summary>
+    /// <param name="element">The Element.</param>
+    private void Adopt(Element element)
+    {
+        _window.Elements.SetEnvironment(element.Id, Environment);
+        Track(element);
     }
 
     /// <summary>Remembers an Element added through the setup.</summary>

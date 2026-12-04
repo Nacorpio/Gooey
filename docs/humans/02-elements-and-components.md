@@ -102,7 +102,90 @@ sequenceDiagram
 - A Signal or Signal Collection subscription made while the Component runs ends at unmount, and its target stays alive until then.
 - A Component that throws while it runs leaves no Elements and no subscriptions behind.
 
-A Component binds Signals to the Elements it builds (see `05-state-and-signals.md`), and those Bindings end at unmount. The Environment and Styles are not built yet.
+A Component binds Signals to the Elements it builds (see `05-state-and-signals.md`), and those Bindings end at unmount. Styles are not built yet.
+
+## The Environment
+
+Values that many Components need, such as services and the Command registry, are read from the **Environment** instead of being passed through every layer of props (ADR-0018). Themes will arrive through the same mechanism.
+
+A value is found by its type. An app provides values when it creates a window, and a Component can provide others to its own subtree.
+
+```csharp
+var environment = EnvironmentValues.Empty
+    .With<IMessageService>(new MessageService());
+
+using var window = new Window(platform, gpu, new WindowOptions("Chat", new PixelSize(800, 600)) { Environment = environment });
+
+static Element Preview(ComponentSetup setup, Message sample)
+{
+    setup.Provide<IMessageService>(new PretendMessageService()); // For this subtree only.
+    var box = setup.AddBox(new Rect(8f, 8f, 240f, 80f), Color.White);
+    box.Mount(MessageBubble, sample);
+
+    return box;
+}
+
+static Element MessageBubble(ComponentSetup setup, Message message)
+{
+    var service = setup.Environment.Get<IMessageService>();             // Fails, naming the type, when nothing provides it.
+    var hasAvatars = setup.Environment.TryGet<IAvatars>(out var avatars); // Asks without failing.
+    // ...
+}
+```
+
+The nearest provider wins, and what a Component provides reaches nothing beside or above it:
+
+```mermaid
+flowchart TD
+    W["Window<br/>IMessageService = MessageService"]
+    W --> A["MessageBubble<br/>reads MessageService"]
+    W --> P["Preview<br/>provides PretendMessageService"]
+    P --> B["MessageBubble<br/>reads PretendMessageService"]
+    W --> C["MessageBubble<br/>reads MessageService"]
+```
+
+- A Component calls `setup.Provide` before it adds its Element; calling it afterwards throws.
+- The values belong to the Component's Element and everything inside it, including children its caller passes in and Components mounted there later, such as with `element.Mount`.
+- A Component that returns a child Component passes its values on to that child.
+- A value is read by exactly the type it was provided as. `With(new MessageService())` is read as `MessageService`, so name the interface, as above, when readers ask for the interface. Two values of one type hide each other, so give values with different meanings different types.
+- `setup.Environment` is an `EnvironmentValues` that never changes. A Component that needs a value after it has run, for example in a callback, keeps the value or keeps `setup.Environment`. Reading allocates nothing.
+
+### What the window provides
+
+| Type | Value |
+| --- | --- |
+| `CommandRegistry` | A registry of the window's own |
+| `FrameQueue` | The Frame Queue the window drains at each frame |
+| `Window` | The window itself |
+
+A value the app provides for one of these types replaces the window's, for example one `CommandRegistry` shared between windows. Code outside a Component reads the same values from `window.Environment`:
+
+```csharp
+window.Environment.Get<CommandRegistry>().Register<SendMessage>(command => composer.Send(command.Text));
+```
+
+### Values that change
+
+The Environment itself does not change. A value that changes over time is provided as a **Signal**: every reader gets the same Signal and subscribes the Elements that show it, so a write updates those Elements and nothing else. No Component runs again.
+
+```csharp
+public sealed record Accent(Signal<Color> Color); // A type of its own, so another Signal<Color> does not hide it.
+
+using var frames = new FrameQueue(); // Before the Signals, if other threads write them.
+var accent = new Accent(new Signal<Color>(Color.Black));
+var environment = EnvironmentValues.Empty.With(accent);
+
+static Element Dot(ComponentSetup setup, Rect bounds)
+{
+    var color = setup.Environment.Get<Accent>().Color;
+    var box = setup.AddBox(bounds, color.Value, cornerRadius: bounds.Width / 2f);
+    box.BindFill(color);
+
+    return box;
+}
+
+accent.Color.Value = Color.White; // Recolors the dots; presents one frame.
+```
 
 ## How Elements are stored
 
