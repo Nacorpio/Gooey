@@ -38,7 +38,17 @@ Glyphs blend in linear light: they are drawn through an sRGB view of the render 
 
 ## How fast a window opens
 
-ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented frame. The NativeAOT smoke app (`samples/Gooey.Smoke`) opens a window with a Box and a line of text and prints that time; `eng/Measure-ColdStart.ps1` runs it 11 times, takes the median and compares it with the baseline of the runner type in `eng/performance-baselines.json`. CI runs it on every change on its own runner type and fails when the median exceeds that baseline by more than the tolerance.
+ADR-0012 gives a NativeAOT app 150 ms from process start to its first presented frame. The NativeAOT smoke app (`samples/Gooey.Smoke`) opens a window with a Box and a line of text and prints that time; `eng/Measure-ColdStart.ps1` runs it 11 times, takes the median and compares it with the baseline of the runner type in `eng/performance-baselines.json`. CI runs it on every change. GitHub's machines differ too much for one stored number, so CI also builds the base commit, runs both apps in turn on the same machine and fails when the new one is more than 10 % slower. The stored baseline stays as a wider ceiling, which catches many small slowdowns that add up.
+
+```mermaid
+flowchart LR
+    change[New commit] --> publishNew[Publish smoke app]
+    base[Base commit] --> publishBase[Publish smoke app]
+    publishNew --> run[Run both in turn on one machine]
+    publishBase --> run
+    run --> paired{Slower than base?}
+    run --> ceiling{Over the runner's ceiling?}
+```
 
 ```mermaid
 flowchart LR

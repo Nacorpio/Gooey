@@ -19,6 +19,6 @@ Performance is Gooey's main reason to exist, so it is measured on every change i
 
 ## Consequences
 
-- Budgets are calibrated on fixed reference hardware; CI runners are noisy, so regressions are judged against a baseline from the same runner type, and timing gates use a tolerance while allocation gates are exact.
+- Budgets are calibrated on fixed reference hardware; CI runners are noisy, so regressions are judged against a baseline from the same runner type, and timing gates use a tolerance while allocation gates are exact. Where machines of one runner type differ more than that tolerance can hide, as GitHub's do, CI also measures the base commit on the same machine and judges the difference.
 - The same scenarios are run against Avalonia, WPF and an Electron app, and published, because measured comparisons are the main argument for adopting Gooey.
 - A new built-in Component is not finished until it has a scenario benchmark if it can appear many times on screen.

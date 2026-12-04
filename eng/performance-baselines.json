@@ -3,6 +3,7 @@
     "description": "Median time from process start to the first presented frame of the NativeAOT smoke app, over 11 runs after one warm-up run (ADR-0012). Measured by eng/Measure-ColdStart.ps1.",
     "budgetMilliseconds": 150,
     "tolerance": 0.25,
+    "pairedTolerance": 0.1,
     "baselines": {
       "reference": {
         "milliseconds": 380.9,
@@ -22,7 +23,7 @@
       },
       "github-windows-2025": {
         "milliseconds": 64.2,
-        "tolerance": 0.35,
+        "tolerance": 0.5,
         "recorded": "2026-12-04",
         "commit": "1e532a0",
         "adapter": "WARP",
