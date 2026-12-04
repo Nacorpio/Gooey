@@ -152,6 +152,43 @@ public sealed class CollectionChildrenTests
         await Assert.That(headless.Timeline.FramesPresented).IsEqualTo(2);
     }
 
+    /// <summary>Checks that the children of a collection, and those of a Group, read the values the Component above them provided.</summary>
+    [Test]
+    public async Task Children_of_a_collection_and_of_a_group_read_what_the_component_provided()
+    {
+        using var headless = new HeadlessWindow(new RecordingGpuBackend(), new PixelSize(64, 48));
+        var items = new SignalCollection<int>([1]);
+        List<string> read = [];
+        Component<int> row = (setup, item) =>
+        {
+            read.Add(setup.Environment.Get<string>() + item);
+
+            return setup.AddGroup();
+        };
+
+        headless.Window.Mount(
+            (setup, _) =>
+            {
+                setup.Provide("each");
+
+                return setup.MountEach(items, row);
+            },
+            0);
+        headless.Window.Mount(
+            (setup, _) =>
+            {
+                setup.Provide("group");
+                var group = setup.AddGroup();
+                group.Mount(row, 2);
+
+                return group;
+            },
+            0);
+        items.Add(3);
+
+        await Assert.That(string.Join(' ', read)).IsEqualTo("each1 group2 each3");
+    }
+
     /// <summary>Checks that edits made on another thread change nothing until the next frame, which applies them in order.</summary>
     [Test]
     public async Task Edits_from_another_thread_take_effect_at_the_next_frame_in_order()
@@ -174,7 +211,6 @@ public sealed class CollectionChildrenTests
         writer.Start();
         writer.Join();
         var beforeFrame = rows.Log;
-        headless.Window.Invalidate();
         headless.RenderFrames();
 
         await Assert.That(beforeFrame).IsEqualTo("");

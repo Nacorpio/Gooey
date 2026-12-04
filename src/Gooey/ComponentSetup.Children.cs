@@ -10,7 +10,7 @@ public sealed partial class ComponentSetup
         VerifyRunning();
 
         var group = _window.AddGroupTo(_parent);
-        Track(group);
+        Adopt(group);
 
         return group;
     }
@@ -21,7 +21,7 @@ public sealed partial class ComponentSetup
     {
         VerifyRunning();
 
-        var group = _window.MountEachIn(_parent, items, component);
+        var group = _window.MountEachIn(_parent, items, component, Environment);
         Track(group);
 
         return group;

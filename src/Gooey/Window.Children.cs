@@ -28,15 +28,16 @@ public sealed partial class Window
     /// <param name="parent">The parent, or <see cref="ElementId.Root"/> for the window.</param>
     /// <param name="items">The collection.</param>
     /// <param name="component">The Component of one item.</param>
+    /// <param name="environment">The Environment the Group starts with, or <see langword="null"/> for that of the parent.</param>
     /// <returns>The Group that holds the children.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="component"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The parent was removed, a child Component did not add exactly one Element and return it, or the method is called from a thread other than the UI thread.</exception>
-    internal Element MountEachIn<TItem>(ElementId parent, SignalCollection<TItem> items, Component<TItem> component)
+    internal Element MountEachIn<TItem>(ElementId parent, SignalCollection<TItem> items, Component<TItem> component, EnvironmentValues? environment = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(component);
 
-        return MountIn(parent, CollectionChildren<TItem>.Mount, (items, component));
+        return MountIn(parent, CollectionChildren<TItem>.Mount, (items, component), environment);
     }
 
     /// <summary>Moves an Element before one of its siblings, and presents a frame if it changed place.</summary>
