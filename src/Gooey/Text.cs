@@ -7,6 +7,10 @@ namespace Gooey;
 /// the handle, not the Element, so every copy reads and changes the same Text.
 /// </para>
 /// <para>
+/// A Text can hold child Elements. Once it is removed, with <see cref="Remove"/> or with an Element above it, every
+/// member of its handles that reads or changes it throws <see cref="InvalidOperationException"/>.
+/// </para>
+/// <para>
 /// The text is shaped once, before the next frame, when <see cref="Content"/> or <see cref="Font"/> changes; changing
 /// <see cref="Color"/> or <see cref="Origin"/> reuses the shaped glyphs, and no other Text is shaped again. Changing a
 /// property to a new value presents one frame; setting the value it already has presents none. A Text may only be
@@ -84,6 +88,23 @@ public readonly struct Text : IEquatable<Text>
     /// <exception cref="InvalidOperationException">The text or font changed since the last frame, and the property is read from a thread other than the UI thread.</exception>
     public Rect Bounds => _window.GetShapedBounds(_id);
 
+    /// <summary>Adds a Box as the last child of the Text.</summary>
+    /// <inheritdoc cref="Element.AddBox"/>
+    public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f) => _window.AddBoxTo(_id, bounds, fill, cornerRadius);
+
+    /// <summary>Adds a Text as the last child of the Text.</summary>
+    /// <inheritdoc cref="Element.AddText"/>
+    public Text AddText(Point origin, string content, Font font, Color color) => _window.AddTextTo(_id, origin, content, font, color);
+
+    /// <summary>Removes the Text and every Element below it.</summary>
+    /// <inheritdoc cref="Element.Remove"/>
+    public void Remove() => _window.RemoveElement(_id);
+
+    /// <summary>Gets the Text as an Element, for code that works with any kind of Element.</summary>
+    /// <param name="text">The Text.</param>
+    /// <returns>A handle to the same Element.</returns>
+    public static implicit operator Element(Text text) => new(text._window, text._id);
+
     /// <summary>Gets whether two handles refer to the same Text.</summary>
     /// <param name="left">The first handle.</param>
     /// <param name="right">The second handle.</param>
@@ -103,5 +124,5 @@ public readonly struct Text : IEquatable<Text>
     public override bool Equals(object? obj) => obj is Text other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(_window, _id.Value);
+    public override int GetHashCode() => HashCode.Combine(_window, _id);
 }

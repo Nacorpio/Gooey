@@ -38,6 +38,25 @@ classDiagram
 
 Because Behaviors and Visuals never overlap, you can restyle a Button completely and it is still announced as a button by screen readers and still works for Agents (ADR-0004).
 
+## The Element tree, today
+
+A window holds a tree of Elements. The primitives are Box and Text, and either can hold children (`docs/specs/core-framework/issues/15-nest-elements-and-remove-them.md`).
+
+```csharp
+var card = window.AddBox(new Rect(8f, 8f, 200f, 80f), Color.White, cornerRadius: 8f);
+card.AddText(new Point(16f, 16f), "Hello", new Font("Segoe UI", 16f), Color.Black);
+
+Element element = card; // a handle to any kind of Element
+element.Remove();       // removes the card and the Text in it
+```
+
+- Elements draw in tree order: a parent before its children, and earlier siblings before later ones.
+- Positions do not depend on the parent. Every Element is placed from the top-left corner of the client area until layout arrives.
+- Removing an Element removes its whole subtree. Using a handle to a removed Element throws `InvalidOperationException`, even after a new Element reuses its storage.
+- Any number of additions and removals before a frame present one frame.
+
+The store keeps the tree as index columns (parent, first child, siblings), and puts the index of a removed Element on a free list for the next one.
+
 ## Writing a Component
 
 A Component is a function that runs once, builds Elements and subscribes them to Signals. It does not run again when state changes; only the Elements that read a changed Signal update (ADR-0017, ADR-0018).

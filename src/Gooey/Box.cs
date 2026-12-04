@@ -7,6 +7,10 @@ namespace Gooey;
 /// the handle, not the Element, so every copy reads and changes the same Box.
 /// </para>
 /// <para>
+/// A Box can hold child Elements. Once it is removed, with <see cref="Remove"/> or with an Element above it, every
+/// member of its handles that reads or changes it throws <see cref="InvalidOperationException"/>.
+/// </para>
+/// <para>
 /// Changing a property to a new value presents one frame; setting the value it already has presents none. A Box may
 /// only be changed on its window's UI thread.
 /// </para>
@@ -64,6 +68,23 @@ public readonly struct Box : IEquatable<Box>
         }
     }
 
+    /// <summary>Adds a Box as the last child of the Box.</summary>
+    /// <inheritdoc cref="Element.AddBox"/>
+    public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f) => _window.AddBoxTo(_id, bounds, fill, cornerRadius);
+
+    /// <summary>Adds a Text as the last child of the Box.</summary>
+    /// <inheritdoc cref="Element.AddText"/>
+    public Text AddText(Point origin, string content, Font font, Color color) => _window.AddTextTo(_id, origin, content, font, color);
+
+    /// <summary>Removes the Box and every Element below it.</summary>
+    /// <inheritdoc cref="Element.Remove"/>
+    public void Remove() => _window.RemoveElement(_id);
+
+    /// <summary>Gets the Box as an Element, for code that works with any kind of Element.</summary>
+    /// <param name="box">The Box.</param>
+    /// <returns>A handle to the same Element.</returns>
+    public static implicit operator Element(Box box) => new(box._window, box._id);
+
     /// <summary>Gets whether two handles refer to the same Box.</summary>
     /// <param name="left">The first handle.</param>
     /// <param name="right">The second handle.</param>
@@ -83,5 +104,5 @@ public readonly struct Box : IEquatable<Box>
     public override bool Equals(object? obj) => obj is Box other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(_window, _id.Value);
+    public override int GetHashCode() => HashCode.Combine(_window, _id);
 }
