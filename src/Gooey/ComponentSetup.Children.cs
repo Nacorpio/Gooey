@@ -9,6 +9,7 @@ public sealed partial class ComponentSetup
     {
         VerifyRunning();
 
+        using var claim = HotReload.IsSupported ? OfferEmptied() : default;
         var group = _window.AddGroupTo(_parent);
         Adopt(group);
 
@@ -21,6 +22,7 @@ public sealed partial class ComponentSetup
     {
         VerifyRunning();
 
+        using var claim = HotReload.IsSupported ? HandOverEmptied() : default;
         var group = _window.MountEachIn(_parent, items, component, Environment);
         Track(group);
 

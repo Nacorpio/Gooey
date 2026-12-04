@@ -1,6 +1,70 @@
 # 10 Developer tools
 
-Gooey has two developer tools: the **Inspector**, for looking into a running app, and the **Element Reviewer**, for judging a new Component before it ships. Both are planned; their specs are `docs/specs/developer-tools/` and `docs/specs/element-reviewer/`.
+Gooey has **Hot Reload**, which shows a code change in a running app, and two developer tools: the **Inspector**, for looking into a running app, and the **Element Reviewer**, for judging a new Component before it ships. Hot Reload is built. The two tools are planned; their specs are `docs/specs/developer-tools/` and `docs/specs/element-reviewer/`.
+
+## Hot Reload
+
+Edit a Component while a debug build runs, and the window shows the change without a restart, through .NET Hot Reload (ADR-0018). Run the app with `dotnet watch`, or under a debugger in an IDE that supports Hot Reload. The app needs no code for it: Gooey declares a `MetadataUpdateHandler`, which .NET calls after each update.
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant Net as .NET Hot Reload
+    participant HR as HotReload
+    participant W as Window (UI thread)
+    Dev->>Net: save a changed file
+    Net->>Net: replace the changed methods
+    Net->>HR: UpdateApplication(changed types), on any thread
+    HR->>W: queue the update in the Frame Queue
+    W->>W: next frame: ask the Strategy which Components are affected
+    W->>W: unmount them (cleanup runs), mount them again<br/>same props, Environment, place and Element handle
+    W->>W: present the frame
+```
+
+A Component runs only once (see `02-elements-and-components.md`), so new code shows only when the Component is mounted again. Because every Component is mounted again as a whole, its cleanup must undo everything its setup did, which it already must for `Remove`.
+
+### Which Components are affected
+
+| The update changed | Mounted again |
+| --- | --- |
+| A type that declares mounted Components (their lambdas and local functions included) | Those Components; the Components around them do not run |
+| Any other type, such as a helper or a props record, or unknown types | Every Component |
+
+When a Component and one inside it are both affected, the outer one is mounted again, which mounts the inner one once. A Component that returns the Element of a child Component (`return setup.Mount(...)`) is mounted again together with it.
+
+The default rule, `DeclaringTypeHotReloadStrategy`, cannot see calls: if a type declares Components and also holds helpers that Components of other types call, a change to a helper mounts only the Components of that type. Set another `IHotReloadStrategy` to choose differently:
+
+```csharp
+public sealed class Everything : IHotReloadStrategy
+{
+    public Predicate<Delegate> SelectAffected(IReadOnlyList<Type>? updatedTypes, IReadOnlySet<Type> componentTypes) => static _ => true;
+}
+
+HotReload.Strategy = new Everything();
+```
+
+### What survives
+
+| Survives | Is created again or lost |
+| --- | --- |
+| Signals and Signal Collections kept outside the Component: in services, in props, in a Component that is not affected | Signals and other state the Component creates in its setup |
+| The props, and the Environment the Component was mounted in | Elements, subscriptions, Bindings and cleanup of the Component and everything inside it |
+| The `Element` handle the Component returned, and its place among its siblings | Elements and Bindings that other code gave that Element after the Component returned, unless that code runs again |
+| Elements that no Component built, such as ones added with `window.AddBox` | |
+
+Only Components run again. Code that ran once outside them, such as `Main`, does not, so a change there shows after a restart. A method that a Signal subscription or a Binding calls uses the new code from the next call.
+
+### When a Component throws
+
+A Component that throws while it is mounted again leaves an empty Element in its place; the app and the other Components keep running. The failure is raised as `HotReload.Failed`, or written to the standard error stream and the debugger while nothing handles it. The next update tries the Component again, whatever it changed.
+
+```csharp
+HotReload.Failed += failure => log.Error(failure.Exception, "A Component failed after an update.");
+```
+
+### Release builds
+
+Hot Reload follows the `MetadataUpdaterSupport` property of the app's build, which the .NET SDK sets to `false` in every configuration but `Debug`. `HotReload.IsSupported` is then `false`: Gooey keeps no record of mounted Components, and trimming and NativeAOT remove the code. `eng/Test-HotReloadTrimmed.ps1` checks this on the NativeAOT smoke app. Frames cost the same in both builds; a debug build keeps one record for each mounted Component.
 
 ## The Inspector
 

@@ -545,6 +545,18 @@ internal sealed partial class ElementStore
     /// <param name="index">The index of an Element with no children left.</param>
     private void Free(int index)
     {
+        Clear(index);
+        _generation[index]++;
+        _environment[index] = null!;
+        _lastChild[index] = None;
+        _nextSibling[index] = _firstFree;
+        _firstFree = index;
+    }
+
+    /// <summary>Ends the Bindings of an Element and drops what it draws.</summary>
+    /// <param name="index">The index of the Element.</param>
+    private void Clear(int index)
+    {
         while (_binding[index] is { } binding)
             binding.Dispose();
 
@@ -567,11 +579,6 @@ internal sealed partial class ElementStore
         Damage.Add(_covered[index]);
         _covered[index] = default;
         _damaged[index] = false;
-        _generation[index]++;
-        _environment[index] = null!;
-        _lastChild[index] = None;
-        _nextSibling[index] = _firstFree;
-        _firstFree = index;
     }
 
     /// <summary>Adds an Element of a kind as the last child of a parent, reusing a free index or growing the arrays when they are full.</summary>
@@ -582,6 +589,8 @@ internal sealed partial class ElementStore
     private int Append(ElementId parent, ElementKind kind)
     {
         var parentIndex = Index(parent);
+        if (HotReload.IsSupported && TryFillEmptied(parentIndex, kind, out var emptied))
+            return emptied;
 
         var index = _firstFree;
         if (index != None)

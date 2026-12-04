@@ -68,7 +68,7 @@ platform.Run();
 - The render thread creates, uses and releases the GPU surface. The UI thread never touches GPU objects. Before it creates its operating system window, a new window calls `IGpuBackend.Prepare`, so a backend can create its device on a thread-pool thread while the window opens; the render thread then takes that device over and is the only thread that uses it.
 - When the UI thread waits for the render thread (`window.Flush()`, closing the window), it waits through `IPlatform.Wait`, which keeps handling the messages a swap chain sends to its window, so the two threads cannot deadlock.
 - `window.Timeline` counts presented frames and keeps, per frame, the time and bytes allocated on each thread, and the `Stopwatch` timestamp at which presenting finished. The NativeAOT smoke app times its cold start from the first frame's timestamp (see `03-rendering.md`).
-- Each frame starts by draining `window.FrameQueue`, so Signal writes from other threads land before the frame is built, never in the middle of it. The first write to enter an empty queue requests a frame; if the drain changes nothing, no frame is presented.
+- Each frame starts by draining `window.FrameQueue`, so Signal writes from other threads land before the frame is built, never in the middle of it. The first write to enter an empty queue requests a frame; if the drain changes nothing, no frame is presented. A Hot Reload update waits in the same queue, so Components are mounted again at a frame boundary (see `10-developer-tools.md`).
 - Right after the drain, the frame runs the Wake-ups of `window.AnimationClock` that are due (see below).
 
 ## Wake-ups

@@ -38,6 +38,10 @@ _Avoid_: Dirty rectangle, invalid area
 A reusable, named kind of Element that pairs default Behaviors with a default Visual, such as Button or Chat List.
 _Avoid_: Control, template, widget class
 
+**Hot Reload**:
+Applying a code change to a running debug build through .NET, after which Gooey unmounts each affected Component and mounts it again.
+_Avoid_: Live reload, hot swap, refresh
+
 **Behavior**:
 The interaction logic of an Element: it owns the Element's interaction state and responds to Input Events, and it never draws.
 _Avoid_: Handler, controller, logic

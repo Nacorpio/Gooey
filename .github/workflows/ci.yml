@@ -52,6 +52,10 @@ jobs:
           ./artifacts/smoke/Gooey.Smoke.exe
           if ($LASTEXITCODE -ne 0) { throw "The smoke app exited with code $LASTEXITCODE." }
 
+      - name: Check that a NativeAOT publish contains no Hot Reload code
+        shell: pwsh
+        run: ./eng/Test-HotReloadTrimmed.ps1
+
   # Cold start to first frame (ADR-0012) runs in its own job, so a failing test does not hide it, on a fixed runner image,
   # because the baseline in eng/performance-baselines.json holds only for the runner type it was recorded on.
   cold-start:

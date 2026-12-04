@@ -19,7 +19,7 @@ Diagrams use [Mermaid](https://mermaid.js.org/), which GitHub, Visual Studio Cod
 | [07 The frame loop](07-frame-loop.md) | On Demand and Continuous Render Modes, threads, and the zero-allocation rule |
 | [08 Automation and Agents](08-automation-and-agents.md) | The Automation Tree, Commands as agent tools, and UI Documents |
 | [09 Extending Gooey](09-extending-gooey.md) | Every place where you can replace or override Gooey's behavior |
-| [10 Developer tools](10-developer-tools.md) | The Inspector, its Property Grid, and the Element Reviewer |
+| [10 Developer tools](10-developer-tools.md) | Hot Reload, the Inspector and its Property Grid, and the Element Reviewer |
 
 ## Three ideas to keep in mind
 
