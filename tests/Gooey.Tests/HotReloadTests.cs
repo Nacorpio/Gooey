@@ -444,6 +444,50 @@ public sealed class HotReloadTests
         await Assert.That(code.Runs).IsEqualTo(1);
     }
 
+    /// <summary>Checks that reloading repeatedly leaves only the Wake-ups of the Component mounted last.</summary>
+    [Test]
+    public async Task Reloading_repeatedly_leaves_no_extra_wake_ups()
+    {
+        using var headless = new HeadlessWindow(new RecordingGpuBackend(), new PixelSize(64, 48));
+        var clock = headless.Window.AnimationClock;
+        clock.Pause();
+        var code = new Tally();
+        headless.Window.Mount(Alarm.Build, code);
+
+        for (var i = 0; i < 3; i++)
+        {
+            HotReload.UpdateApplication([typeof(Alarm)]);
+            headless.RenderFrames();
+        }
+
+        clock.Step(TimeSpan.FromMilliseconds(100));
+        headless.RenderFrames();
+
+        await Assert.That(code.Runs).IsEqualTo(4);
+        await Assert.That(code.Calls).IsEqualTo(1);
+    }
+
+    /// <summary>Checks that a Component that throws after an update leaves no Wake-up behind, neither the old one nor its own.</summary>
+    [Test]
+    public async Task A_component_that_throws_after_an_update_leaves_no_wake_up()
+    {
+        using var headless = new HeadlessWindow(new RecordingGpuBackend(), new PixelSize(64, 48));
+        using var failures = new Failures();
+        var clock = headless.Window.AnimationClock;
+        clock.Pause();
+        var code = new Tally();
+        headless.Window.Mount(Alarm.Build, code);
+
+        code.IsBroken = true;
+        HotReload.UpdateApplication([typeof(Alarm)]);
+        headless.RenderFrames();
+        clock.Step(TimeSpan.FromMilliseconds(100));
+        headless.RenderFrames();
+
+        await Assert.That(code.Runs).IsEqualTo(2);
+        await Assert.That(code.Calls).IsEqualTo(0);
+    }
+
     /// <summary>Helper: gets the rectangle of a Box at a horizontal position that tells it apart.</summary>
     /// <param name="x">The position.</param>
     /// <returns>The rectangle.</returns>
@@ -529,6 +573,24 @@ public sealed class HotReloadTests
 
         /// <inheritdoc/>
         public void Dispose() => HotReload.Failed -= _reported.Add;
+    }
+
+    /// <summary>A Component that schedules a Wake-up which counts its run, and then throws while its code is broken.</summary>
+    private static class Alarm
+    {
+        /// <summary>Builds the Component.</summary>
+        /// <param name="setup">The setup.</param>
+        /// <param name="code">What counts the runs.</param>
+        /// <returns>The Box of the Component.</returns>
+        public static Element Build(ComponentSetup setup, Tally code)
+        {
+            code.Count(setup);
+            var box = setup.AddBox(At(1f), Color.Black);
+            setup.Environment.Get<AnimationClock>().Schedule(TimeSpan.FromMilliseconds(100), code, static (code, _) => code.Calls++);
+            code.ThrowIfBroken();
+
+            return box;
+        }
     }
 
     /// <summary>A type that declares no Component, as a type with helpers does.</summary>
