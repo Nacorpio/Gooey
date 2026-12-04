@@ -66,6 +66,7 @@ public sealed class Direct3D12Backend : IGpuBackend, IFrameCapture
             {
                 QuadRenderer.CompileShaders();
                 GlyphRenderer.CompileShaders();
+                ImageRenderer.CompileShaders();
             }
             catch (InvalidOperationException)
             {

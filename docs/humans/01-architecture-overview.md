@@ -17,7 +17,7 @@ flowchart TB
         Text["Text<br/>HarfBuzz shaping, run cache"]
         Render["Render recording<br/>quads, glyphs, layers"]
     end
-    Platform["Gooey.Platform.Windows<br/>window, Window Chrome, IME, input"]
+    Platform["Gooey.Platform.Windows<br/>window, Window Chrome, IME, input,<br/>fonts, picture decoding"]
     Gpu["Gooey.Rendering.D3D12<br/>swap chain, pipelines, atlas"]
     Generators["Gooey.Generators<br/>source generators, compile time"]
 
@@ -32,7 +32,7 @@ The core package has no platform or GPU code (ADR-0021). The platform and GPU pa
 | Package | Holds |
 | --- | --- |
 | `Gooey` | Elements, Signals, layout, styling, Commands, the Automation Tree |
-| `Gooey.Platform.Windows` | Win32 windows, Window Chrome hit testing, input and IME |
+| `Gooey.Platform.Windows` | Win32 windows, Window Chrome hit testing, input and IME, fonts and picture decoding |
 | `Gooey.Rendering.D3D12` | The Direct3D 12 backend |
 | `Gooey.Generators` | Source generators for bindings, Commands, schemas and registries |
 | `Gooey.Testing` | Headless windows for tests and Scenarios |

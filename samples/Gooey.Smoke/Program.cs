@@ -4,6 +4,7 @@ using Gooey.Commands;
 using Gooey.Diagnostics;
 using Gooey.Platform;
 using Gooey.Platform.Windows;
+using Gooey.Rendering;
 using Gooey.Rendering.D3D12;
 
 namespace Gooey.Smoke;
@@ -12,10 +13,12 @@ namespace Gooey.Smoke;
 /// <remarks>
 /// <para>
 /// The app invokes a Command by name. Then it opens a window that draws a Box and a line of text on its render thread,
-/// checks that it presents its first frame, one frame for a resize, one for a write to the bound text and none while
-/// idle. Last it runs the message loop while Wake-ups of the window's Animation Clock are scheduled, checks that
-/// Windows wakes it for each in time without polling, and lets the last one close the window. With
-/// <c>--interactive</c> the window stays open until the user closes it.
+/// checks that it presents its first frame, then shows Images of a picture made of its own pixels and of a PNG file it
+/// decodes, and replaces and removes them, checking what each frame uploads and holds. It checks one frame for a
+/// resize, one for a write to the bound text and none while idle. Last it runs the message loop while Wake-ups of the
+/// window's Animation Clock are scheduled, checks that Windows wakes it for each in time without polling, and lets the
+/// last one close the window. With <c>--interactive</c> the window shows the Images and stays open until the user
+/// closes it.
 /// </para>
 /// <para>
 /// The app prints its cold start, the time from process start to its first presented frame, on a line that starts
@@ -43,6 +46,12 @@ public static class Program
     /// <summary>The most a Wake-up may run after its time, in milliseconds, which is generous so a busy CI runner passes.</summary>
     internal const int LatenessLimitMilliseconds = 1000;
 
+    /// <summary>The number of frames presented once the first frame, the Images, a resize and a write to the text have been shown.</summary>
+    internal const int SteadyFrames = 5;
+
+    /// <summary>A PNG file of 8 by 8 pixels in four colors, one of them translucent, in Base64.</summary>
+    private const string SwatchPng = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAI0lEQVR42mP4f4ThPzJm2DcNFdNBwTO3vP/IGAhOIGM6KAAAwFi3MdxUDgsAAAAASUVORK5CYII=";
+
     /// <summary>Runs the smoke app.</summary>
     /// <param name="args">The command line; <c>--interactive</c> keeps the window open.</param>
     /// <returns><c>0</c> when the app ran to a clean exit, <c>1</c> when a check failed.</returns>
@@ -64,6 +73,7 @@ public static class Program
 
         if (args.Contains("--interactive"))
         {
+            AddImages(window);
             platform.Run();
             window.Flush();
 
@@ -76,12 +86,15 @@ public static class Program
         var coldStart = MeasureColdStart(window.Timeline);
         Console.WriteLine(ColdStartPrefix + coldStart.TotalMilliseconds.ToString("F3", CultureInfo.InvariantCulture));
 
+        if (ShowImages(platform, window) is { } imageFailure)
+            return Fail(imageFailure);
+
         window.Resize(new PixelSize(800, 500));
-        if (!WaitForFrames(platform, window, 2))
+        if (!WaitForFrames(platform, window, 4))
             return Fail("The window presented no frame after a resize.");
 
         message.Value = "Gooey binds Signals without reflection ★ 中文";
-        if (!WaitForFrames(platform, window, 3))
+        if (!WaitForFrames(platform, window, SteadyFrames))
             return Fail("The window presented no frame after a write to a bound Signal.");
 
         var idleUntil = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
@@ -92,20 +105,63 @@ public static class Program
         }
 
         window.Flush();
-        if (window.Timeline.FramesPresented != 3)
-            return Fail($"The window presented {window.Timeline.FramesPresented} frames instead of 3.");
+        if (window.Timeline.FramesPresented != SteadyFrames)
+            return Fail($"The window presented {window.Timeline.FramesPresented} frames instead of {SteadyFrames}.");
 
         if (RunWakeUps(platform, window, message) is { } failure)
             return Fail(failure);
 
-        Console.WriteLine("Gooey smoke app invoked a Command, drew a Box and a line of text, bound a Signal, presented 4 frames and none while idle, woke up on time, and ran to a clean exit.");
+        Console.WriteLine("Gooey smoke app invoked a Command, drew a Box, a line of text and Images, bound a Signal, presented 6 frames and none while idle, woke up on time, and ran to a clean exit.");
 
         return 0;
     }
 
+    /// <summary>Adds an Image of a picture made of pixels and two of a decoded PNG file.</summary>
+    /// <param name="window">The window.</param>
+    /// <returns>The Image of the pixels, and the picture of the file.</returns>
+    private static (Image Pixels, Picture Decoded) AddImages(Window window)
+    {
+        var pixels = new Rgba32[64 * 64];
+        for (var i = 0; i < pixels.Length; i++)
+            pixels[i] = new Rgba32((byte)(i % 64 * 4), (byte)(i / 64 * 4), 160, 255);
+
+        var decoded = window.Environment.Get<IPictureDecoder>().Decode(Convert.FromBase64String(SwatchPng));
+        var image = window.AddImage(new Rect(16f, 80f, 96f, 96f), new Picture(new PixelSize(64, 64), pixels), cornerRadius: 16f);
+        window.AddImage(new Rect(128f, 80f, 96f, 96f), decoded, cornerRadius: 48f);
+        window.AddImage(new Rect(240f, 80f, 4f, 4f), decoded);
+
+        return (image, decoded);
+    }
+
+    /// <summary>Shows Images, then replaces the pixels of one picture and removes the Image of the other, and checks what each frame uploads and holds.</summary>
+    /// <param name="platform">The platform whose messages to handle.</param>
+    /// <param name="window">The window, which has presented its first frame.</param>
+    /// <returns>What went wrong, or <see langword="null"/> when both frames did as they should.</returns>
+    private static string? ShowImages(IPlatform platform, Window window)
+    {
+        var (image, decoded) = AddImages(window);
+        if (!WaitForFrames(platform, window, 2))
+            return "The window presented no frame after Images were added.";
+
+        if (!window.Timeline.TryGetLatest(out var shown) || shown.Pictures is not { Uploads: 2, Textures: 2 })
+            return $"Showing two pictures gave {shown.Pictures}.";
+
+        var replacement = new Rgba32[decoded.Size.Width * decoded.Size.Height];
+        Array.Fill(replacement, new Rgba32(255, 255, 255, 255));
+        decoded.SetPixels(replacement);
+        image.Remove();
+        if (!WaitForFrames(platform, window, 3))
+            return "The window presented no frame after the pixels of a picture were replaced.";
+
+        if (!window.Timeline.TryGetLatest(out var changed) || changed.Pictures is not { Uploads: 1, Textures: 1 })
+            return $"Replacing one picture and removing the other gave {changed.Pictures}.";
+
+        return null;
+    }
+
     /// <summary>Runs the message loop of Windows while Wake-ups are scheduled, until the last one closes the window.</summary>
     /// <param name="platform">The platform whose message loop to run.</param>
-    /// <param name="window">The window, which has presented three frames and has nothing left to do.</param>
+    /// <param name="window">The window, which has presented its steady frames and has nothing left to do.</param>
     /// <param name="message">The Signal bound to the text of the window.</param>
     /// <returns>What went wrong, or <see langword="null"/> when every Wake-up ran as it should.</returns>
     private static string? RunWakeUps(IPlatform platform, Window window, Signal<string> message)
@@ -241,9 +297,9 @@ internal sealed class WakeUpCheck(Window window, Signal<string> message)
             return;
         }
 
-        if (window.Timeline.FramesPresented != 3)
+        if (window.Timeline.FramesPresented != Program.SteadyFrames)
         {
-            End($"Wake-ups that changed nothing left {window.Timeline.FramesPresented} frames instead of 3.");
+            End($"Wake-ups that changed nothing left {window.Timeline.FramesPresented} frames instead of {Program.SteadyFrames}.");
             return;
         }
 
@@ -279,9 +335,9 @@ internal sealed class WakeUpCheck(Window window, Signal<string> message)
     private void Finish()
     {
         window.Flush();
-        if (window.Timeline.FramesPresented != 4)
+        if (window.Timeline.FramesPresented != Program.SteadyFrames + 1)
         {
-            End($"The window presented {window.Timeline.FramesPresented} frames instead of 4 after a Wake-up changed the text.");
+            End($"The window presented {window.Timeline.FramesPresented} frames instead of {Program.SteadyFrames + 1} after a Wake-up changed the text.");
             return;
         }
 

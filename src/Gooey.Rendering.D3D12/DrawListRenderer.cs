@@ -3,15 +3,20 @@ using TerraFX.Interop.Windows;
 
 namespace Gooey.Rendering.D3D12;
 
-/// <summary>Redraws regions of a render target from a frame's draw list, back to front: its quads and its Glyph Runs, each run among the quads where its Element is.</summary>
+/// <summary>Redraws regions of a render target from a frame's draw list, back to front: its quads, its Glyph Runs and its Image quads, each where its Element is.</summary>
 /// <remarks>
 /// <para>
-/// Each region is cleared and drawn within a scissor, and only the quads and Glyph Runs that reach a region are
-/// uploaded, so a small redraw of a large draw list costs little. Pixels outside the regions keep what the target held.
+/// Each region is cleared and drawn within a scissor, and only the quads, Glyph Runs and Image quads that reach a region
+/// are uploaded, so a small redraw of a large draw list costs little. Pixels outside the regions keep what the target held.
+/// </para>
+/// <para>
+/// For each frame a surface calls <see cref="BeginFrame"/>, and <see cref="ReleaseRetired"/> once the GPU is idle if it
+/// asks to, then <see cref="Draw"/>, and after submitting the frame <see cref="ReleaseStaging"/> once it has finished if
+/// <see cref="HasStagingToRelease"/> says so. The renderer of Images is created by the first frame that has one.
 /// </para>
 /// <para>
 /// A surface uses one slot per frame in flight and must only draw into a slot whose previous frame the GPU has
-/// finished. Quads are drawn through the plain view of the render target and glyphs through its <c>_SRGB</c> view.
+/// finished. Quads and Images are drawn through the plain view of the render target and glyphs through its <c>_SRGB</c> view.
 /// </para>
 /// </remarks>
 /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
@@ -28,6 +33,57 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
 
     /// <summary>The Glyph Runs that reach a region, each placed among the uploaded quads, reused from frame to frame.</summary>
     private GlyphRun[] _runs = new GlyphRun[32];
+
+    /// <summary>The Image quads that reach a region, each placed among the uploaded quads and kept runs, reused from frame to frame.</summary>
+    private ImageQuad[] _keptImages = [];
+
+    /// <summary>Draws the Image quads, or <see langword="null"/> before a frame had one.</summary>
+    private ImageRenderer? _images;
+
+    /// <summary>The device.</summary>
+    private readonly ID3D12Device* _device = device;
+
+    /// <summary>The format of the render target views quads and Images are drawn into.</summary>
+    private readonly DXGI_FORMAT _format = format;
+
+    /// <summary>The number of frames that may be in flight at once.</summary>
+    private readonly int _slotCount = slotCount;
+
+    /// <summary>Gets what is held of pictures, and what the last frame uploaded of them.</summary>
+    public PictureStatistics Pictures => _images?.Textures.Statistics ?? default;
+
+    /// <summary>Starts a frame, letting go of the textures of pictures it names no more.</summary>
+    /// <param name="slot">The slot whose upload buffers the GPU has finished reading.</param>
+    /// <param name="packet">The frame.</param>
+    /// <returns><see langword="true"/> when <see cref="ReleaseRetired"/> must be called before <see cref="Draw"/>.</returns>
+    public bool BeginFrame(int slot, in FramePacket packet)
+    {
+        if (_images is null)
+        {
+            if (packet.Images.IsEmpty)
+                return false;
+
+            _images = new ImageRenderer(_device, _format, _slotCount);
+        }
+
+        // Room for every Image is made whatever the regions, as for the runs.
+        if (_keptImages.Length < packet.Images.Length)
+            _keptImages = new ImageQuad[Math.Max(packet.Images.Length, _keptImages.Length * 2)];
+
+        return _images.BeginFrame(slot, packet.Images.Span);
+    }
+
+    /// <summary>Releases the textures let go of. The GPU must have finished every frame submitted so far.</summary>
+    public void ReleaseRetired() => _images?.Textures.ReleaseRetired();
+
+    /// <summary>Gets whether upload memory of the frame last drawn is to be released.</summary>
+    /// <param name="slot">The slot of the frame.</param>
+    /// <returns><see langword="true"/> when <see cref="ReleaseStaging"/> should be called once the GPU has finished the frame.</returns>
+    public bool HasStagingToRelease(int slot) => _images?.Textures.HasStagingToRelease(slot) ?? false;
+
+    /// <summary>Releases upload memory that grew large for new textures. The GPU must have finished the frame of the slot.</summary>
+    /// <param name="slot">The slot.</param>
+    public void ReleaseStaging(int slot) => _images?.Textures.ReleaseStaging(slot);
 
     /// <summary>Records the redraw of regions of a frame into a command list.</summary>
     /// <param name="list">The command list, open for recording.</param>
@@ -49,61 +105,100 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
             return;
 
         var everything = regions.Length == 1 && regions[0] == new PixelRect(0, 0, size.Width, size.Height);
-        var (quadCount, runCount) = Upload(slot, packet, regions, everything);
+        var (quadCount, runCount, imageCount) = Upload(slot, packet, regions, everything);
         var runs = new ReadOnlySpan<GlyphRun>(_runs, 0, runCount);
+        var images = new ReadOnlySpan<ImageQuad>(_keptImages, 0, imageCount);
         _glyphs.Prepare(list, slot, runs, packet.Glyphs.Span);
+        if (!images.IsEmpty)
+            _images!.Prepare(list, slot, images);
 
         var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
         foreach (var region in regions)
         {
             var scissor = new RECT(region.X, region.Y, region.Right, region.Bottom);
             list->ClearRenderTargetView(target, color, 1, &scissor);
-            DrawInOrder(list, target, srgbTarget, size, scissor, slot, quadCount, runs);
+            DrawInOrder(list, target, srgbTarget, size, scissor, slot, quadCount, runs, images);
         }
+
+        // The pictures and pixels of the frame are not kept past it.
+        Array.Clear(_keptImages, 0, imageCount);
     }
 
     /// <inheritdoc/>
     public void Dispose()
     {
+        _images?.Dispose();
         _glyphs.Dispose();
         _quads.Dispose();
     }
 
-    /// <summary>Uploads the quads that reach a region, and keeps the Glyph Runs that do.</summary>
+    /// <summary>Uploads the quads that reach a region, and keeps the Glyph Runs and Image quads that do.</summary>
     /// <param name="slot">The slot.</param>
     /// <param name="packet">The frame.</param>
     /// <param name="regions">The regions to redraw.</param>
-    /// <param name="everything">Whether the regions are the whole target, so nothing is left out.</param>
-    /// <returns>The number of quads uploaded and of Glyph Runs kept in <see cref="_runs"/>.</returns>
-    private (int Quads, int Runs) Upload(int slot, in FramePacket packet, ReadOnlySpan<PixelRect> regions, bool everything)
+    /// <param name="everything">Whether the regions are the whole target, so no quad or run is left out.</param>
+    /// <returns>The number of quads uploaded, of Glyph Runs kept in <see cref="_runs"/> and of Image quads kept in <see cref="_keptImages"/>.</returns>
+    private (int Quads, int Runs, int Images) Upload(int slot, in FramePacket packet, ReadOnlySpan<PixelRect> regions, bool everything)
     {
         var quads = packet.Quads.Span;
         var runs = packet.GlyphRuns.Span;
+        var images = packet.Images.Span;
         _quads.Reserve(slot, quads.Length);
-        if (everything)
+        if (everything && images.IsEmpty)
         {
             _quads.Upload(slot, quads);
             runs.CopyTo(_runs);
 
-            return (quads.Length, runs.Length);
+            return (quads.Length, runs.Length, 0);
         }
 
         var next = 0;
         var kept = 0;
+        var run = 0;
         var keptRuns = 0;
-        foreach (var run in runs)
+        var keptImages = 0;
+        foreach (ref readonly var image in images)
         {
-            for (; next < run.QuadIndex; next++)
+            for (; run < image.GlyphRunIndex; run++)
+                keptRuns = KeepRun(slot, runs[run], quads, ref next, ref kept, keptRuns, regions);
+
+            for (; next < image.QuadIndex; next++)
                 kept = UploadIfReached(slot, kept, quads[next], regions);
 
-            if (Reaches(run.Bounds, regions))
-                _runs[keptRuns++] = run with { QuadIndex = kept };
+            // An Image with no area draws nothing, but its rounded edge would still be shaded.
+            if (image.Bounds.Width > 0f && image.Bounds.Height > 0f && Reaches(image.Coverage, regions))
+                _keptImages[keptImages++] = image with { QuadIndex = kept, GlyphRunIndex = keptRuns };
         }
+
+        for (; run < runs.Length; run++)
+            keptRuns = KeepRun(slot, runs[run], quads, ref next, ref kept, keptRuns, regions);
 
         for (; next < quads.Length; next++)
             kept = UploadIfReached(slot, kept, quads[next], regions);
 
-        return (kept, keptRuns);
+        return (kept, keptRuns, keptImages);
+    }
+
+    /// <summary>Uploads the quads before a Glyph Run, and keeps the run if it reaches a region.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="run">The run.</param>
+    /// <param name="quads">The quads of the frame.</param>
+    /// <param name="next">The first quad of the frame not looked at yet.</param>
+    /// <param name="kept">The number of quads uploaded.</param>
+    /// <param name="keptRuns">The number of runs kept so far.</param>
+    /// <param name="regions">The regions to redraw.</param>
+    /// <returns>The number of runs kept now.</returns>
+    private int KeepRun(int slot, in GlyphRun run, ReadOnlySpan<Quad> quads, ref int next, ref int kept, int keptRuns, ReadOnlySpan<PixelRect> regions)
+    {
+        for (; next < run.QuadIndex; next++)
+            kept = UploadIfReached(slot, kept, quads[next], regions);
+
+        if (!Reaches(run.Bounds, regions))
+            return keptRuns;
+
+        _runs[keptRuns] = run with { QuadIndex = kept };
+
+        return keptRuns + 1;
     }
 
     /// <summary>Uploads a quad if it reaches a region.</summary>
@@ -146,12 +241,46 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
     /// <param name="slot">The slot.</param>
     /// <param name="quadCount">The number of quads uploaded.</param>
     /// <param name="runs">The Glyph Runs prepared.</param>
+    /// <param name="images">The Image quads prepared.</param>
     private void DrawInOrder(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, D3D12_CPU_DESCRIPTOR_HANDLE srgbTarget,
-        PixelSize size, RECT scissor, int slot, int quadCount, ReadOnlySpan<GlyphRun> runs)
+        PixelSize size, RECT scissor, int slot, int quadCount, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<ImageQuad> images)
     {
         var drawn = 0;
         var run = 0;
-        while (run < runs.Length)
+        var image = 0;
+        while (image < images.Length)
+        {
+            var quadsBefore = images[image].QuadIndex;
+            var runsBefore = images[image].GlyphRunIndex;
+            DrawThrough(list, target, srgbTarget, size, scissor, slot, runs, ref drawn, ref run, quadsBefore, runsBefore);
+
+            var end = image + 1;
+            while (end < images.Length && images[end].QuadIndex == quadsBefore && images[end].GlyphRunIndex == runsBefore)
+                end++;
+
+            _images!.Draw(list, target, size, scissor, slot, images, image, end - image);
+            image = end;
+        }
+
+        DrawThrough(list, target, srgbTarget, size, scissor, slot, runs, ref drawn, ref run, quadCount, runs.Length);
+    }
+
+    /// <summary>Records the draw calls of the quads and Glyph Runs from those drawn so far up to an end.</summary>
+    /// <param name="list">The command list, open for recording.</param>
+    /// <param name="target">The render target view.</param>
+    /// <param name="srgbTarget">The <c>_SRGB</c> view of the same render target.</param>
+    /// <param name="size">The size of the render target, in physical pixels.</param>
+    /// <param name="scissor">The pixels that may be drawn.</param>
+    /// <param name="slot">The slot.</param>
+    /// <param name="runs">The Glyph Runs prepared.</param>
+    /// <param name="drawn">The number of quads drawn.</param>
+    /// <param name="run">The number of Glyph Runs drawn.</param>
+    /// <param name="quadEnd">The number of quads drawn afterwards.</param>
+    /// <param name="runEnd">The number of Glyph Runs drawn afterwards.</param>
+    private void DrawThrough(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, D3D12_CPU_DESCRIPTOR_HANDLE srgbTarget,
+        PixelSize size, RECT scissor, int slot, ReadOnlySpan<GlyphRun> runs, ref int drawn, ref int run, int quadEnd, int runEnd)
+    {
+        while (run < runEnd)
         {
             var before = runs[run].QuadIndex;
             if (before > drawn)
@@ -162,14 +291,17 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
 
             // Runs with no quad between them are contiguous in the glyph buffer, so they draw as one call.
             var end = run + 1;
-            while (end < runs.Length && runs[end].QuadIndex == before)
+            while (end < runEnd && runs[end].QuadIndex == before)
                 end++;
 
             _glyphs.Draw(list, srgbTarget, size, scissor, slot, run, end - run);
             run = end;
         }
 
-        if (drawn < quadCount)
-            _quads.Draw(list, target, size, scissor, slot, drawn, quadCount - drawn);
+        if (drawn < quadEnd)
+        {
+            _quads.Draw(list, target, size, scissor, slot, drawn, quadEnd - drawn);
+            drawn = quadEnd;
+        }
     }
 }

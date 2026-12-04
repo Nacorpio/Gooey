@@ -22,6 +22,14 @@ _Avoid_: Label, text block, run
 The primitive Element that draws nothing and only holds child Elements, so they can be moved or removed as one. Not to be confused with the Tab Group.
 _Avoid_: Container, fragment, wrapper
 
+**Image**:
+The primitive Element that draws one Picture, scaled to its rectangle with rounded corners, as one textured quad. Not to be confused with the Image Viewer, Image Surface, Vector Image and Animated Image, which are Components.
+_Avoid_: Picture box, bitmap element, img
+
+**Picture**:
+The pixels of one raster image, given by the app or decoded from an encoded file, which any number of Images show and a backend keeps once on the GPU.
+_Avoid_: Bitmap, texture, image source
+
 **Glyph Run**:
 Shaped glyphs of one Text in one font face in a frame's draw list, each a glyph index placed at a pen position on the baseline, drawn from the Glyph Atlas.
 _Avoid_: Text run, shaped string

@@ -3,13 +3,15 @@ namespace Gooey.Rendering;
 /// <summary>Everything the render thread needs to draw one frame, built by the UI thread and never changed after (ADR-0024).</summary>
 /// <remarks>
 /// <para>
-/// <see cref="Quads"/>, <see cref="GlyphRuns"/>, <see cref="Glyphs"/> and <see cref="Damage"/> point into buffers the window owns and reuses
+/// <see cref="Quads"/>, <see cref="GlyphRuns"/>, <see cref="Glyphs"/>, <see cref="Damage"/> and <see cref="Images"/>, with the pixels they
+/// read, point into buffers the window and its pictures own and reuse
 /// once the render thread has finished with the packet. A backend that keeps the draw list after
 /// <see cref="IGpuSurface.Render"/> returns must copy it.
 /// </para>
 /// <para>
-/// Quads and Glyph Runs are drawn back to front as one list: each Glyph Run is drawn after the first
-/// <see cref="GlyphRun.QuadIndex"/> quads and before the rest.
+/// Quads, Glyph Runs and Image quads are drawn back to front as one list: each Glyph Run is drawn after the first
+/// <see cref="GlyphRun.QuadIndex"/> quads and before the rest, and each Image quad after the first
+/// <see cref="ImageQuad.QuadIndex"/> quads and <see cref="ImageQuad.GlyphRunIndex"/> Glyph Runs and before the rest.
 /// </para>
 /// <para>
 /// The draw list is always complete. <see cref="Damage"/> says which parts of it differ from the frame before, so a
@@ -28,6 +30,7 @@ namespace Gooey.Rendering;
 /// <paramref name="Size"/>; a frame with no visible change has none. A surface whose buffers hold nothing, because it
 /// is new, was resized or lost them, draws everything whatever the Damage says.
 /// </param>
+/// <param name="Images">The image draw list: the Image quads, back to front, each placed among the quads and Glyph Runs by its indices.</param>
 public readonly record struct FramePacket(
     long FrameNumber,
     PixelSize Size,
@@ -35,4 +38,5 @@ public readonly record struct FramePacket(
     ReadOnlyMemory<Quad> Quads,
     ReadOnlyMemory<GlyphRun> GlyphRuns = default,
     ReadOnlyMemory<Glyph> Glyphs = default,
-    ReadOnlyMemory<PixelRect> Damage = default);
+    ReadOnlyMemory<PixelRect> Damage = default,
+    ReadOnlyMemory<ImageQuad> Images = default);

@@ -41,6 +41,16 @@ public sealed class HeadlessPlatform : IPlatform
         init;
     }
 
+    /// <summary>Gets or sets the decoder of encoded picture files. The default is that of Windows, <see cref="WindowsPictureDecoder.Shared"/>.</summary>
+    /// <exception cref="PlatformNotSupportedException">The property is read without a value on an operating system older than Windows 10 22H2.</exception>
+    public IPictureDecoder PictureDecoder
+    {
+        get => field ?? (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045)
+            ? WindowsPictureDecoder.Shared
+            : throw new PlatformNotSupportedException("The default picture decoder of a headless platform needs Windows 10 22H2 or later."));
+        init;
+    }
+
     /// <inheritdoc/>
     public TimeProvider Time { get; init; } = TimeProvider.System;
 

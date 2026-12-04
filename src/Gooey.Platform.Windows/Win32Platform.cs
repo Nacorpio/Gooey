@@ -84,6 +84,9 @@ public sealed unsafe class Win32Platform : IPlatform
     public IFontSystem Fonts => WindowsFontSystem.Shared;
 
     /// <inheritdoc/>
+    public IPictureDecoder PictureDecoder => WindowsPictureDecoder.Shared;
+
+    /// <inheritdoc/>
     public void Run()
     {
         while (DispatchPending())

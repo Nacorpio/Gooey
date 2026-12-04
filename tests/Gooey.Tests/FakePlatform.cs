@@ -17,6 +17,11 @@ public sealed class FakePlatform : IPlatform
         : throw new PlatformNotSupportedException("The tests need Windows 10 22H2 or later.");
 
     /// <inheritdoc/>
+    public IPictureDecoder PictureDecoder => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045)
+        ? WindowsPictureDecoder.Shared
+        : throw new PlatformNotSupportedException("The tests need Windows 10 22H2 or later.");
+
+    /// <inheritdoc/>
     public IPlatformWindow CreateWindow(WindowOptions options, IPlatformWindowEvents events)
     {
         ArgumentNullException.ThrowIfNull(events);

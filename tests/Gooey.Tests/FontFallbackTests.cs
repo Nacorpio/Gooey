@@ -21,6 +21,30 @@ public sealed class FontFallbackTests
     /// <summary>The families of the chain the tests set, with one that is not installed first.</summary>
     private static readonly string[] _families = ["Not Installed", "Han", "Symbols"];
 
+    /// <summary>Checks that a mixed line inside another Element is placed from it, keeps its shared baseline, and follows it when it moves.</summary>
+    [Test]
+    public async Task A_nested_mixed_line_is_placed_from_its_parent_and_follows_it()
+    {
+        using var scene = new Scene();
+        var parent = scene.Window.AddGroup();
+        parent.Position = new Point(30f, 20f);
+        parent.AddText(new Point(1f, 2f), "a中", _latin, Color.Black);
+        scene.RenderFrames();
+        var before = Places(scene);
+
+        parent.Position = new Point(100f, 40f);
+        scene.RenderFrames();
+
+        await Assert.That(before).IsEqualTo("31,31 36,31");
+        await Assert.That(Places(scene)).IsEqualTo("101,51 106,51");
+    }
+
+    /// <summary>Helper: lists where each glyph of the last frame is drawn.</summary>
+    /// <param name="scene">The scene.</param>
+    /// <returns>The pen positions, in draw order.</returns>
+    private static string Places(Scene scene) =>
+        string.Join(' ', scene.Gpu.LastFrame.Glyphs.Span.ToArray().Select(static glyph => $"{glyph.X},{glyph.Y}"));
+
     /// <summary>Checks that each stretch of characters the font lacks is drawn from the first fallback font that has them, in a Glyph Run of its own.</summary>
     [Test]
     public async Task Characters_the_font_lacks_are_drawn_from_fallback_fonts()

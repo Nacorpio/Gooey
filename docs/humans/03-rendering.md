@@ -7,17 +7,17 @@ Gooey draws with its own small GPU renderer instead of Skia (ADR-0002, accepted 
 ```mermaid
 flowchart LR
     subgraph UI["UI thread"]
-        Store["Element store<br/>Bounds[], Fill[], Content[], ...<br/>(structs in arrays)"] --> Shape{"Text or font<br/>changed?"}
+        Store["Element store<br/>Bounds[], Fill[], Content[], Picture[], ...<br/>(structs in arrays)"] --> Shape{"Text or font<br/>changed?"}
         Shape -- yes --> HB["HarfBuzz shapes<br/>that Text only,<br/>with fallback fonts for<br/>characters its font lacks"]
         Shape -- no --> Emit
-        HB --> Emit["Write the draw list:<br/>a quad per Box,<br/>a Glyph Run per Text<br/>and font"]
+        HB --> Emit["Write the draw list:<br/>a quad per Box,<br/>a Glyph Run per Text<br/>and font,<br/>an Image quad per Image"]
     end
-    Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs,<br/>Damage"]
+    Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs,<br/>Image quads, Damage"]
     subgraph Render["Render thread"]
         Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>each glyph once"]
-        Atlas --> Buffer["Persistently mapped<br/>upload buffers:<br/>only what reaches the Damage"]
+        Atlas --> Buffer["Persistently mapped<br/>upload buffers:<br/>only what reaches the Damage,<br/>new pictures into textures"]
         Buffer --> Draw["Clear and redraw<br/>each damaged region,<br/>back to front"]
-        Draw --> GPU["Pixel shaders<br/>SDF for rounded corners,<br/>atlas coverage for glyphs"]
+        Draw --> GPU["Pixel shaders<br/>SDF for rounded corners,<br/>atlas coverage for glyphs,<br/>textures for pictures"]
     end
     GPU --> Present["Present"]
 ```
@@ -26,7 +26,7 @@ The UI thread shapes a Text with HarfBuzz (ADR-0020) only when its text or font 
 
 The Element store keeps each position as the app gave it, measured from the parent (see `02-elements-and-components.md`). Writing the draw list walks parents before children, so it places each Element within the window with one addition, to where its parent is. A frame packet holds only window coordinates, and a backend knows nothing of parents.
 
-A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it once at one of four positions within a pixel. Quads and Glyph Runs are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
+A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it once at one of four positions within a pixel. Quads, Glyph Runs and Image quads are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
 
 Glyphs blend in linear light: they are drawn through an sRGB view of the render target, so the GPU decodes the pixels below, blends, and encodes the result. Everything else blends in gamma-encoded sRGB, as browsers do (ADR-0027).
 
@@ -72,6 +72,46 @@ var platform = new HeadlessPlatform { Fonts = new TestFonts() }; // Your IFontSy
 using var window = new Window(platform, new RecordingGpuBackend(), new WindowOptions("Test", new PixelSize(200, 100)));
 ```
 
+## Images
+
+An Image is one textured quad, shaped by the same signed distance function as a Box, so its corners are just as smooth. Image quads travel in their own list of the frame packet. Each one says how many quads and Glyph Runs are drawn before it, so the three lists keep the order of the Elements.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant UI as UI thread
+    participant R as Render thread
+    participant GPU
+    App->>UI: AddImage(bounds, picture)
+    UI->>R: frame packet with an Image quad (picture, version, pixels)
+    R->>GPU: create a texture, copy the pixels once
+    App->>UI: picture.SetPixels(next), from any thread
+    UI->>R: new version, Damage over every Image of the picture
+    R->>GPU: copy into the same texture, no other upload
+    App->>UI: remove the last Image of the picture
+    UI->>R: frame packet that no longer names it
+    R->>GPU: wait for earlier frames, release the texture
+```
+
+- **One texture per picture.** The renderer keys textures by `Picture`. A texture is uploaded when an Image of it first reaches the Damage, and again only when the version of the picture is newer.
+- **Pixels stay put while a frame reads them.** A packet points at the pixels of the version it draws. `SetPixels` writes into another pooled buffer while a packet still holds the old one, so a video can replace pixels at its own pace without tearing and without allocating.
+- **Premultiplied alpha, gamma sRGB.** A Picture stores premultiplied pixels, so filtering never mixes in the color of a transparent pixel. Blending is in gamma-encoded sRGB like Boxes (ADR-0027).
+- **Shrinking stays sharp and calm.** A picture drawn smaller than its size is read with trilinear filtering from smaller levels (mipmaps), which the render thread makes by averaging, only for pictures that are drawn scaled down. At its natural size on whole pixels an Image shows exactly the pixels of the picture.
+- **Cost.** Consecutive Images of one picture are one instanced draw call; each change of picture is another. A window that never shows an Image creates none of the pipeline for it.
+- **Seeing it.** `FrameRecord.Pictures` reports the uploads of a frame and the textures held after it. The recording backend lists every Image quad with its picture, version, pixels and place.
+
+```csharp
+var gpu = new RecordingGpuBackend();
+using var recorded = new HeadlessWindow(gpu, new PixelSize(320, 200));
+recorded.Window.AddImage(new Rect(8f, 8f, 64f, 64f), picture);
+recorded.RenderFrames();
+Debug.Assert(gpu.LastFrame.Images.Span[0].Picture == picture);
+
+var frames = new FrameRecord[1];
+headless.Timeline.CopyRecent(frames); // On a window of Direct3D 12.
+Console.WriteLine($"{frames[0].Pictures.Uploads} uploads, {frames[0].Pictures.TextureBytes} bytes of textures");
+```
+
 ## Why this is fast
 
 - **Few draw calls**: one per run of quads and one per run of Glyph Runs between them, whatever the number of glyphs and fonts.
@@ -101,9 +141,9 @@ flowchart TB
 ```
 
 - **Moving a parent.** An Element that is somewhere else than in the last draw list is damaged, so moving a parent damages where each Element of its subtree was and where it is now, and nothing else. Resizing a parent moves nothing below it and damages only the parent.
-- **What an Element covers.** A Box covers its rectangle and one pixel around it, which its antialiased edge may reach. A Text covers the ink of its glyphs, which HarfBuzz measures when the text is shaped, and two pixels around it; ink may reach outside the line, as stacked accents and swashes do. Each `GlyphRun` carries these pixels in `Bounds`.
+- **What an Element covers.** A Box covers its rectangle and one pixel around it, which its antialiased edge may reach. An Image covers what a Box of its rectangle would. A Text covers the ink of its glyphs, which HarfBuzz measures when the text is shaped, and two pixels around it; ink may reach outside the line, as stacked accents and swashes do. Each `GlyphRun` carries these pixels in `Bounds`.
 - **Merging.** Regions that overlap are always merged, so nothing is blended twice. The default `MergingDamageStrategy` also merges regions when their union adds at most 4,096 unchanged pixels, keeps at most 8, and redraws everything once more than half of the window is damaged.
-- **The draw list stays complete.** The packet still holds every quad and Glyph Run. The renderer uploads and draws only those that reach a region, so the GPU's work follows the Damage. The UI thread still walks every Element to write the draw list.
+- **The draw list stays complete.** The packet still holds every quad, Glyph Run and Image quad. The renderer uploads and draws only those that reach a region, so the GPU's work follows the Damage. The UI thread still walks every Element to write the draw list.
 - **Buffers lag behind.** A swap chain buffer holds an older frame than the previous one, so a surface keeps a `DamageHistory`: each buffer redraws the Damage of every packet since it was last drawn. The swap chain is flip sequential, which keeps buffer contents. A new or resized buffer, and so a lost surface that is created again, is redrawn whole whatever the packet says.
 - **Replaced packets.** When the render thread is busy and a newer packet replaces one it never took, the newer packet takes over its Damage.
 - **Same pixels.** On WARP, tests compare every frame of a series of changes with a full redraw of the same Elements and require identical pixels. The offscreen surface draws into two targets in turn, like the swap chain.

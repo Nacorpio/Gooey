@@ -42,7 +42,7 @@ Because Behaviors and Visuals never overlap, you can restyle a Button completely
 
 ## The Element tree, today
 
-A window holds a tree of Elements. The primitives are Box, Text and Group, which draws nothing and only holds other Elements, and any of them can hold children (`docs/specs/core-framework/issues/15-nest-elements-and-remove-them.md`).
+A window holds a tree of Elements. The primitives are Box, Text, Image (below) and Group, which draws nothing and only holds other Elements, and any of them can hold children (`docs/specs/core-framework/issues/15-nest-elements-and-remove-them.md`).
 
 ```csharp
 var card = window.AddBox(new Rect(8f, 8f, 200f, 80f), Color.White, cornerRadius: 8f);
@@ -90,11 +90,47 @@ Point after = button.WindowPosition;      // (340, 48)
 Rect local = button.Bounds;               // Still at (32, 0) of the toolbar.
 ```
 
-- A Box has its position in `Bounds`, a Text in `Origin`, and every Element handle, a Group too, has `Position`. A new Group is at (0, 0) of its parent.
+- A Box and an Image have their position in `Bounds`, a Text in `Origin`, and every Element handle, a Group too, has `Position`. A new Group is at (0, 0) of its parent.
 - `WindowPosition` is where the top-left corner of an Element is within the window. It is correct as soon as something changes, before a frame draws it, and reading it allocates nothing: it adds up the positions of the Element and its ancestors.
 - Moving a parent runs no Component again and shapes no Text again. The next frame redraws where the moved Elements were and where they are now (see `03-rendering.md`). Resizing a parent moves nothing inside it.
 - A parent does not clip: a child with a negative position, or one beyond the size of its parent, is drawn all the same.
 - Positions are in physical pixels, x growing to the right and y downwards. Layout, with its logical start and end directions, arrives in M3.
+
+## Images
+
+An **Image** draws one **Picture**, scaled to its rectangle, with rounded corners. A Picture holds pixels: the app gives them, or the platform decodes them from an encoded file such as a PNG or a JPEG.
+
+```csharp
+// From pixels, in rows from the top, with straight alpha.
+var picture = new Picture(new PixelSize(64, 64), pixels);
+window.AddImage(new Rect(8f, 8f, 64f, 64f), picture, cornerRadius: 8f);
+
+// From a file, decoded by the platform's IPictureDecoder, which on Windows is the Windows Imaging Component.
+static Element Avatar(ComponentSetup setup, string path)
+{
+    var picture = setup.Environment.Get<IPictureDecoder>().DecodeFile(path);
+
+    return setup.AddImage(new Rect(8f, 8f, 40f, 40f), picture, cornerRadius: 20f);
+}
+
+picture.SetPixels(nextFrame); // Redraws every Image of the picture, in every window.
+```
+
+```mermaid
+flowchart LR
+    File["Encoded file<br/>PNG, JPEG, ..."] -- "IPictureDecoder" --> Picture
+    Pixels["Pixels of the app"] --> Picture
+    Picture --> A["Image"]
+    Picture --> B["Image"]
+    A & B --> Texture["One texture per window,<br/>released with the last Image"]
+```
+
+- Create a Picture once and share it. Every Image of the same Picture object in a window uses one texture. Decoding the same file twice gives two Pictures and two textures.
+- A window releases the GPU memory when its last Image of the Picture is removed or shows another. The Picture keeps its pixels in memory until nothing refers to it.
+- `SetPixels` may be called from any thread, for example by a video decoder. It copies the pixels, so the caller can reuse its array, and it allocates nothing once the Picture has been replaced a few times. The size of a Picture never changes.
+- `Image.Picture`, `Image.Bounds` and `Image.CornerRadius` can be set and bound to Signals like the properties of a Box.
+- Decoding a large file takes time, so decode it away from the UI thread. The decoder works on any thread.
+- A decoder reports bytes it cannot read with `InvalidDataException`. A file with several frames gives its first. Color profiles and orientation tags are not applied.
 
 ## Writing a Component
 
@@ -198,6 +234,7 @@ flowchart TD
 | `CommandRegistry` | A registry of the window's own |
 | `FrameQueue` | The Frame Queue the window drains at each frame |
 | `AnimationClock` | The Animation Clock of the window, for Wake-ups (see `07-frame-loop.md`) |
+| `IPictureDecoder` | The decoder of the platform, for encoded pictures |
 | `Window` | The window itself |
 
 A value the app provides for one of these types replaces the window's, for example one `CommandRegistry` shared between windows. Code outside a Component reads the same values from `window.Environment`:

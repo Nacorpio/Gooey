@@ -9,7 +9,7 @@ namespace Gooey;
 /// into the old array keeps reading it unchanged.
 /// </para>
 /// </remarks>
-internal sealed class DrawListBuffer
+internal sealed partial class DrawListBuffer
 {
     /// <summary>Gets the quads.</summary>
     public Quad[] Quads { get; private set; } = [];

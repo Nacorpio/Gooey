@@ -1,6 +1,6 @@
 namespace Gooey.Rendering;
 
-/// <summary>One pixel of a rendered frame: gamma-encoded sRGB channels and straight alpha, each from <c>0</c> to <c>255</c>.</summary>
+/// <summary>One pixel of a picture or of a rendered frame: gamma-encoded sRGB channels and alpha, which is straight unless said otherwise, each from <c>0</c> to <c>255</c>.</summary>
 /// <param name="R">The red channel.</param>
 /// <param name="G">The green channel.</param>
 /// <param name="B">The blue channel.</param>

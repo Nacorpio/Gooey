@@ -1,6 +1,6 @@
 namespace Gooey.Platform;
 
-/// <summary>The operating system services Gooey needs: windows, fonts and the message loop of the UI thread.</summary>
+/// <summary>The operating system services Gooey needs: windows, fonts, picture decoding and the message loop of the UI thread.</summary>
 /// <remarks>
 /// <para>
 /// Each operating system implements this interface in its own package, such as <c>Gooey.Platform.Windows</c>, so the
@@ -23,6 +23,9 @@ public interface IPlatform
 {
     /// <summary>Gets the fonts of the operating system and the shaper that Text Elements are shaped with.</summary>
     public IFontSystem Fonts { get; }
+
+    /// <summary>Gets the decoder of encoded picture files, which every window of the platform provides in its Environment.</summary>
+    public IPictureDecoder PictureDecoder { get; }
 
     /// <summary>Gets the time source that Animation Clocks read, and that the windows of this platform measure their delays on. The default is <see cref="TimeProvider.System"/>.</summary>
     public TimeProvider Time => TimeProvider.System;
