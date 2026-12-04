@@ -44,6 +44,10 @@ _Avoid_: Skin, template, renderer
 A piece of app state that Elements read; when it changes, only the Elements that read it update. A change made from any thread takes effect at the next frame.
 _Avoid_: Observable, property, state variable, binding
 
+**Binding**:
+A connection that applies each value of a Signal to a property of an Element, until the Element or the Component that made it is gone.
+_Avoid_: Data binding, watcher
+
 **Signal Collection**:
 A list of values held in Signals that reports each insert, removal and move on its own, so long lists such as a Chat List update only the items that changed.
 _Avoid_: Observable collection, reactive list

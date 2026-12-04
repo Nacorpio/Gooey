@@ -40,9 +40,79 @@ await foreach (var token in model.StreamAsync(prompt))
 
 One streamed token updates one text Element. The Chat List around it does not lay out again.
 
+## Binding a Signal to an Element
+
+A **Binding** applies a Signal to one property of an Element. Every settable property of a Box and a Text has a generated `Bind` method:
+
+```csharp
+static Element Bubble(ComponentSetup setup, Signal<string> reply)
+{
+    var box = setup.AddBox(new Rect(8f, 8f, 320f, 48f), Color.White, cornerRadius: 12f);
+    box.AddText(new Point(20f, 22f), "", new Font("Segoe UI", 16f), Color.Black).BindContent(reply);
+
+    return box;
+}
+```
+
+| Element | Methods |
+|---|---|
+| Box | `BindBounds`, `BindFill`, `BindCornerRadius` |
+| Text | `BindContent`, `BindFont`, `BindColor`, `BindOrigin` |
+
+- The property gets the current value at once, so a mounted Component shows it in its first frame.
+- A write updates only the bound Elements. The Component does not run again and nothing is diffed.
+- A write of an equal value presents no frame. Several writes before a frame present one frame with the last value.
+- A Binding ends when its Element is removed, when the Component that was running while it was made is unmounted, or when the `IDisposable` it returned is disposed.
+- Binding the same property twice leaves both Bindings in place; each write sets the property. Dispose the first one to replace it.
+- A write to a bound Signal allocates nothing.
+
+### Your own properties
+
+An app or Extension marks the properties of its own Element handles with `[SignalBindable]`, and the same generator writes the method. Reference `Gooey.Generators` as an analyzer, as for Commands.
+
+```csharp
+public readonly partial struct Meter(Box bar)
+{
+    public Box Bar { get; } = bar;
+
+    [SignalBindable]
+    public float Level
+    {
+        get => Bar.Bounds.Width / 40f;
+        set
+        {
+            var box = Bar;
+            box.Bounds = box.Bounds with { Width = value * 40f };
+        }
+    }
+
+    public static implicit operator Element(Meter meter) => meter.Bar; // The Binding ends with this Element.
+}
+
+meter.BindLevel(level);
+```
+
+The generator reports an error at each property it cannot bind:
+
+| Diagnostic | The property |
+|---|---|
+| `GOOEY0101` | has no set accessor, or only an init-only one |
+| `GOOEY0102` | is static, an indexer or an explicit interface implementation |
+| `GOOEY0103` | is not in a top-level, non-generic partial class or struct (extension blocks included) |
+| `GOOEY0104` | is in a type with no implicit conversion to `Element` |
+| `GOOEY0105` | is in a struct that is not readonly, so a Binding would set a copy |
+| `GOOEY0106` | has a type no Signal can hold: a reference, a ref struct or a pointer |
+
+For something that is no property, call `Element.Bind` directly, which the generated methods call too:
+
+```csharp
+Element element = box;
+element.Bind(online, box, static (box, online) => box.Fill = online ? Color.White : Color.Black);
+```
+
 ## Subscribing in code
 
-Elements subscribe to the Signals they read through generated bindings. Other code can subscribe directly:
+Code that is no Element can subscribe directly:
 
 ```csharp
 var unread = new Signal<int>(0);
@@ -80,7 +150,7 @@ frames.Drain(); // At the frame boundary: applies the queued writes and notifies
 - Queued Signals are applied in the order of their first write since the last drain.
 - Queueing and draining allocate nothing once the queue has grown to fit one frame's writes.
 - A Signal created on a thread without a Frame Queue writes directly on every thread. Tests can create a Frame Queue and call `Drain` without opening a window.
-- A `Window` drains the Frame Queue of its UI thread at the start of every frame, and creates one when the thread has none (`window.FrameQueue`). Create Signals after the window, or create the Frame Queue first yourself. A queued write does not yet request a frame on its own: something must invalidate the window.
+- A `Window` drains the Frame Queue of its UI thread at the start of every frame, and creates one when the thread has none (`window.FrameQueue`). A queued write requests a frame, so an idle window applies it too. Create Signals after the window, or create the Frame Queue first yourself; a bound Signal without one throws when another thread writes it.
 
 A background thread keeps its own copy of the state it builds, as `text` does above, and writes the result. Reading `Value` there, as in `reply.Value += token`, returns the value of the last drain, so tokens written since then would be lost. Reads belong on the UI thread.
 

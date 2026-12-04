@@ -21,7 +21,7 @@ namespace Gooey;
 /// box.Fill = new Color(0.8f, 0.2f, 0.2f);
 /// </code>
 /// </example>
-public readonly struct Box : IEquatable<Box>
+public readonly partial struct Box : IEquatable<Box>
 {
     /// <summary>The window that stores the Box.</summary>
     private readonly Window _window;
@@ -40,6 +40,7 @@ public readonly struct Box : IEquatable<Box>
 
     /// <summary>Gets or sets the rectangle, in physical pixels from the top-left corner of the client area.</summary>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    [SignalBindable]
     public Rect Bounds
     {
         get => _window.Elements.Bounds(_id);
@@ -48,6 +49,7 @@ public readonly struct Box : IEquatable<Box>
 
     /// <summary>Gets or sets the fill color.</summary>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    [SignalBindable]
     public Color Fill
     {
         get => _window.Elements.Fill(_id);
@@ -57,6 +59,7 @@ public readonly struct Box : IEquatable<Box>
     /// <summary>Gets or sets the radius of every corner, in physical pixels, where <c>0</c> draws square corners.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The property is set to a negative value or to not a number.</exception>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    [SignalBindable]
     public float CornerRadius
     {
         get => _window.Elements.CornerRadius(_id);

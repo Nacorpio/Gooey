@@ -106,9 +106,21 @@ public sealed class Signal<T>(T value) : IQueuedWrite
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(onChanged);
 
+        var subscriber = SubscribeUnowned(target, onChanged);
+        ComponentSetup.Current?.Own(subscriber, target);
+        return subscriber;
+    }
+
+    /// <summary>Subscribes a target without giving the subscription to the Component that is running.</summary>
+    /// <typeparam name="TTarget">The type of the object that receives the changes.</typeparam>
+    /// <param name="target">The object that receives the changes. The Signal holds it weakly.</param>
+    /// <param name="onChanged">The method called with the target and the new value after each change.</param>
+    /// <returns>The subscription, which unsubscribes when disposed.</returns>
+    internal IDisposable SubscribeUnowned<TTarget>(TTarget target, Action<TTarget, T> onChanged)
+        where TTarget : class
+    {
         var subscriber = new Subscriber<TTarget>(this, target, onChanged);
         _subscribers = [.. _subscribers, subscriber];
-        ComponentSetup.Current?.Own(subscriber, target);
         return subscriber;
     }
 

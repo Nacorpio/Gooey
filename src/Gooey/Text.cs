@@ -23,7 +23,7 @@ namespace Gooey;
 /// text.Content = "Goodbye";
 /// </code>
 /// </example>
-public readonly struct Text : IEquatable<Text>
+public readonly partial struct Text : IEquatable<Text>
 {
     /// <summary>The window that stores the Text.</summary>
     private readonly Window _window;
@@ -43,6 +43,7 @@ public readonly struct Text : IEquatable<Text>
     /// <summary>Gets or sets the text, drawn as one line.</summary>
     /// <exception cref="ArgumentNullException">The property is set to <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    [SignalBindable]
     public string Content
     {
         get => _window.Elements.Content(_id);
@@ -53,6 +54,7 @@ public readonly struct Text : IEquatable<Text>
     /// <exception cref="ArgumentException">The property is set to a font whose family is empty or not installed.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The property is set to a font whose size is not positive.</exception>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    [SignalBindable]
     public Font Font
     {
         get => _window.Elements.Font(_id);
@@ -61,6 +63,7 @@ public readonly struct Text : IEquatable<Text>
 
     /// <summary>Gets or sets the text color.</summary>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    [SignalBindable]
     public Color Color
     {
         get => _window.Elements.Fill(_id);
@@ -69,6 +72,7 @@ public readonly struct Text : IEquatable<Text>
 
     /// <summary>Gets or sets the top-left corner of the line, in physical pixels from the top-left corner of the client area.</summary>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    [SignalBindable]
     public Point Origin
     {
         get

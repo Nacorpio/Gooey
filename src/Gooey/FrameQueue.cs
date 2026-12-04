@@ -64,6 +64,9 @@ public sealed class FrameQueue : IDisposable
     /// <summary>Gets a value indicating whether the calling thread is the UI thread of this queue.</summary>
     public bool IsOnUiThread => Environment.CurrentManagedThreadId == _uiThreadId;
 
+    /// <summary>Raised on the writing thread, while it holds <see cref="Gate"/>, when a write enters the empty queue. Handlers must not block.</summary>
+    internal event Action? WriteWaiting;
+
     /// <summary>Gets the lock that guards the queue and the queued values of its Signals.</summary>
     internal Lock Gate { get; } = new();
 
@@ -120,6 +123,8 @@ public sealed class FrameQueue : IDisposable
             Array.Resize(ref _queued, _queued.Length * 2);
 
         _queued[_queuedCount++] = write;
+        if (_queuedCount == 1)
+            WriteWaiting?.Invoke();
     }
 }
 
