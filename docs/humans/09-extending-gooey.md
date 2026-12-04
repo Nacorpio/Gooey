@@ -43,7 +43,7 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 
 | Pattern | Where | Why it fits |
 | --- | --- | --- |
-| Strategy | Behaviors, layouts, GPU backends, platform layer, damage merging (`IDamageStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
+| Strategy | Behaviors, layouts, GPU backends, platform layer, damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
 | Chain of responsibility | Interceptors, then Behaviors | Each link can handle an Input Event or pass it on, in a fixed and inspectable order |
 | Command | Commands and the Command registry | One intent, many triggers: keys, buttons, palette, Agents |
 | Observer | Signals | Only readers of a changed value update |
@@ -54,6 +54,14 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 | Object pool and ring buffer | GPU upload buffers, Frame Timeline, text run cache | Reuse instead of allocate |
 
 Patterns that would put a virtual call or an allocation on every Element in every frame, such as deep inheritance hierarchies or a visitor over objects, are avoided in hot paths.
+
+## Example: replacing the Fallback Chain
+
+The fonts that draw the characters a Text's font lacks are chosen by a Strategy, `window.FontFallback` (see `03-rendering.md`). A list is usually enough:
+
+```csharp
+window.FontFallback = new FontFallbackChain(["Yu Gothic", .. FontFallbackChain.Default.Families]);
+```
 
 ## Example: replacing a Behavior
 

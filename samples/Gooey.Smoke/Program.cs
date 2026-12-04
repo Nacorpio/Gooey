@@ -80,7 +80,7 @@ public static class Program
         if (!WaitForFrames(platform, window, 2))
             return Fail("The window presented no frame after a resize.");
 
-        message.Value = "Gooey binds Signals without reflection";
+        message.Value = "Gooey binds Signals without reflection ★ 中文";
         if (!WaitForFrames(platform, window, 3))
             return Fail("The window presented no frame after a write to a bound Signal.");
 

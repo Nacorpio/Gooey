@@ -50,6 +50,9 @@ public sealed partial class Window : IDisposable
     /// <summary>The fonts Text Elements are found and shaped with.</summary>
     private readonly IFontSystem _fonts;
 
+    /// <summary>Shapes Text Elements, with fallback fonts where their own lack characters.</summary>
+    private readonly TextShaper _shaper;
+
     /// <summary>The GPU backend the render thread creates its surface with.</summary>
     private readonly IGpuBackend _gpu;
 
@@ -131,6 +134,7 @@ public sealed partial class Window : IDisposable
 
         _platform = platform;
         _fonts = platform.Fonts;
+        _shaper = new TextShaper(_fonts);
         _gpu = gpu;
         _uiThreadId = System.Environment.CurrentManagedThreadId;
         _ownsFrameQueue = FrameQueue.Current is null;
@@ -482,7 +486,7 @@ public sealed partial class Window : IDisposable
         if (Elements.NeedsShaping(id))
         {
             VerifyUiThread();
-            Elements.Shape(id, _fonts);
+            Elements.Shape(id, _shaper);
         }
 
         return Elements.Bounds(id);
@@ -522,7 +526,7 @@ public sealed partial class Window : IDisposable
     private void ReserveDrawLists()
     {
         foreach (var drawList in _drawLists)
-            drawList.Reserve(Elements.BoxCount, Elements.TextCount, Elements.GlyphCount);
+            drawList.Reserve(Elements.BoxCount, Elements.GlyphRunCount, Elements.GlyphCount);
     }
 
     /// <summary>Makes room in every draw list buffer for the most regions the <see cref="DamageStrategy"/> keeps.</summary>
@@ -648,7 +652,7 @@ public sealed partial class Window : IDisposable
         var startBytes = GC.GetAllocatedBytesForCurrentThread();
 
         _invalid = false;
-        var shaped = Elements.ShapeChangedTexts(_fonts);
+        var shaped = Elements.ShapeChangedTexts(_shaper);
         ReserveDrawLists();
 
         int buffer;
@@ -707,7 +711,7 @@ public sealed partial class Window : IDisposable
             _size,
             Background,
             new ReadOnlyMemory<Quad>(drawList.Quads, 0, Elements.BoxCount),
-            new ReadOnlyMemory<GlyphRun>(drawList.GlyphRuns, 0, Elements.TextCount),
+            new ReadOnlyMemory<GlyphRun>(drawList.GlyphRuns, 0, Elements.GlyphRunCount),
             new ReadOnlyMemory<Glyph>(drawList.Glyphs, 0, Elements.GlyphCount));
     }
 
