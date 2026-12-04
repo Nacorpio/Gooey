@@ -247,15 +247,98 @@ public sealed class Window : IDisposable
         return new Text(this, id);
     }
 
-    /// <summary>Removes an Element and every Element below it, and presents a frame.</summary>
+    /// <summary>Mounts a Component in the window, which runs it once.</summary>
+    /// <inheritdoc cref="Element.Mount"/>
+    public Element Mount<TProps>(Component<TProps> component, TProps props) => MountIn(ElementId.Root, component, props);
+
+    /// <summary>Runs a Component with a setup that adds its Elements to a parent.</summary>
+    /// <typeparam name="TProps">The type of the props.</typeparam>
+    /// <param name="parent">The parent, or <see cref="ElementId.Root"/> for the window.</param>
+    /// <param name="component">The Component.</param>
+    /// <param name="props">The props it is given.</param>
+    /// <returns>The Element the Component built.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="component"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The parent was removed, the Component did not add exactly one Element and return it, or the method is called from a thread other than the UI thread.</exception>
+    /// <exception cref="AggregateException">The Component threw, and so did the cleanup of what it had built.</exception>
+    internal Element MountIn<TProps>(ElementId parent, Component<TProps> component, TProps props)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+
+        VerifyUiThread();
+        Elements.VerifyAlive(parent);
+
+        var setup = new ComponentSetup(this, parent);
+        var outer = ComponentSetup.Current;
+        ComponentSetup.Current = setup;
+        try
+        {
+            var element = component(setup, props);
+            var root = setup.VerifyRoot(element);
+            if (setup.NeedsCleanup)
+                Elements.AttachSetup(root, setup);
+
+            return element;
+        }
+        catch (Exception exception)
+        {
+            List<Exception>? failures = null;
+            setup.Undo(ref failures);
+            if (failures is null)
+                throw;
+
+            throw new AggregateException("A Component failed, and so did its cleanup.", [exception, .. failures]);
+        }
+        finally
+        {
+            setup.Finish();
+            ComponentSetup.Current = outer;
+        }
+    }
+
+    /// <summary>Unmounts the Components of an Element and below it, removes them all, and presents a frame.</summary>
     /// <param name="id">The Element.</param>
     /// <exception cref="InvalidOperationException">The Element was already removed, or the method is called from a thread other than the UI thread.</exception>
+    /// <exception cref="Exception">A cleanup threw. Every other cleanup still ran, and the Elements were removed.</exception>
     internal void RemoveElement(ElementId id)
     {
         VerifyUiThread();
+        Elements.VerifyAlive(id);
 
-        Elements.Remove(id);
-        Invalidate();
+        // Cleanup runs while the Elements still exist. It may mount Components below them or remove them itself, so look again until none are left.
+        List<Exception>? failures = null;
+        Unmount(id, ref failures);
+        if (Elements.IsAlive(id))
+        {
+            Elements.Remove(id);
+            Invalidate();
+        }
+
+        Rethrow(failures);
+    }
+
+    /// <summary>Runs the cleanup of the Components of an Element and below it, children before parents.</summary>
+    /// <param name="id">The Element, or <see cref="ElementId.Root"/> for every Element.</param>
+    /// <param name="failures">Collects the exceptions the cleanup throws.</param>
+    private void Unmount(ElementId id, ref List<Exception>? failures)
+    {
+        while (Elements.IsAlive(id) && Elements.TakeSetups(id) is { } setups)
+        {
+            foreach (var setup in setups)
+                setup.CleanUp(ref failures);
+        }
+    }
+
+    /// <summary>Throws what cleanup threw, if anything.</summary>
+    /// <param name="failures">The exceptions, or <see langword="null"/> when there were none.</param>
+    private static void Rethrow(List<Exception>? failures)
+    {
+        if (failures is null)
+            return;
+
+        if (failures.Count == 1)
+            ExceptionDispatchInfo.Throw(failures[0]);
+
+        throw new AggregateException("More than one cleanup failed.", failures);
     }
 
     /// <summary>Changes one value of an Element, and presents a frame if the value is new.</summary>
@@ -521,6 +604,10 @@ public sealed class Window : IDisposable
             _platform.Wait(_frameDone);
 
         _renderThread.Join();
+
+        List<Exception>? failures = null;
+        Unmount(ElementId.Root, ref failures);
+        Rethrow(failures);
     }
 
     /// <summary>Gets whether the render thread has released its surface and ended its loop.</summary>

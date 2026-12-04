@@ -45,6 +45,12 @@ internal sealed class ElementStore
     /// <summary>The sibling after each Element, and the next free index of each free index.</summary>
     private int[] _nextSibling = new int[InitialCapacity];
 
+    /// <summary>The setup of the Component each Element was returned by, if unmounting it has anything to do.</summary>
+    private ComponentSetup?[] _setup = new ComponentSetup?[InitialCapacity];
+
+    /// <summary>The number of Elements with a setup.</summary>
+    private int _setupCount;
+
     /// <summary>The first index on the free list.</summary>
     private int _firstFree;
 
@@ -163,6 +169,62 @@ internal sealed class ElementStore
         }
 
         Free(top);
+    }
+
+    /// <summary>Gets whether an Element is still in the tree.</summary>
+    /// <param name="id">The Element.</param>
+    /// <returns><see langword="true"/> until the Element is removed.</returns>
+    public bool IsAlive(ElementId id) => _generation[id.Index] == id.Generation;
+
+    /// <summary>Keeps the setup of the Component that returned an Element, after those of Components it wraps.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="setup">The setup.</param>
+    /// <exception cref="InvalidOperationException">The Element was removed.</exception>
+    public void AttachSetup(ElementId id, ComponentSetup setup)
+    {
+        var index = Index(id);
+        if (_setup[index] is not { } last)
+        {
+            _setup[index] = setup;
+            _setupCount++;
+            return;
+        }
+
+        while (last.Outer is not null)
+            last = last.Outer;
+
+        last.Outer = setup;
+    }
+
+    /// <summary>Detaches the setups of an Element and of every Element below it.</summary>
+    /// <param name="id">The Element, or <see cref="ElementId.Root"/> for every Element.</param>
+    /// <returns>The setups, children before parents and earlier siblings first, or <see langword="null"/> when there are none.</returns>
+    /// <exception cref="InvalidOperationException">The Element was removed.</exception>
+    public List<ComponentSetup>? TakeSetups(ElementId id)
+    {
+        var top = Index(id);
+        if (_setupCount == 0)
+            return null;
+
+        List<ComponentSetup>? setups = null;
+        var index = Deepest(top);
+        while (true)
+        {
+            if (_setup[index] is { } first)
+            {
+                setups ??= [];
+                for (var setup = first; setup is not null; setup = setup.Outer)
+                    setups.Add(setup);
+
+                _setup[index] = null;
+                _setupCount--;
+            }
+
+            if (index == top)
+                return setups;
+
+            index = _nextSibling[index] != None ? Deepest(_nextSibling[index]) : _parent[index];
+        }
     }
 
     /// <summary>Throws unless an Element is still in the tree.</summary>
@@ -336,6 +398,17 @@ internal sealed class ElementStore
         return _nextSibling[index];
     }
 
+    /// <summary>Gets the first Element in the subtree of another whose children come before their parents.</summary>
+    /// <param name="index">The index of an Element.</param>
+    /// <returns>Its first child's first child and so on, or the Element itself when it has no children.</returns>
+    private int Deepest(int index)
+    {
+        while (_firstChild[index] != None)
+            index = _firstChild[index];
+
+        return index;
+    }
+
     /// <summary>Takes an Element out of its parent's list of children.</summary>
     /// <param name="index">The index of the Element.</param>
     private void Unlink(int index)
@@ -425,6 +498,7 @@ internal sealed class ElementStore
     private void Grow()
     {
         var capacity = _kind.Length * 2;
+        Array.Resize(ref _setup, capacity);
         Array.Resize(ref _generation, capacity);
         Array.Resize(ref _parent, capacity);
         Array.Resize(ref _firstChild, capacity);

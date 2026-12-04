@@ -7,6 +7,7 @@ namespace Gooey;
 /// <para>A write that changes the value notifies every subscriber with the new value. A write of a value equal to the current one, by <see cref="EqualityComparer{T}.Default"/>, notifies no one.</para>
 /// <para>Each write that changes the value is recorded as an Invalidation Cause in every <see cref="InvalidationCauseLog"/> open on the thread that applies the write.</para>
 /// <para>A Signal holds each subscribed target weakly, so subscribing does not keep the target alive. Once the target is collected, its subscription ends on its own. Pass a <see langword="static"/> lambda as the callback, and reach the target through its first parameter, so the callback does not capture the target and keep it alive.</para>
+/// <para>A subscription made while a Component runs ends when that Component is unmounted, and keeps its target alive until then; see <see cref="ComponentSetup"/>.</para>
 /// <para>Reading and writing allocate nothing once subscribed. Reads happen on the UI thread. A write from another thread is queued in the <see cref="FrameQueue"/> of the thread that created the Signal, and takes effect when that queue is drained at the next frame boundary.</para>
 /// </remarks>
 /// <example>
@@ -49,7 +50,7 @@ public sealed class Signal<T>(T value) : IQueuedWrite
             // A subscriber may unsubscribe while being notified, which replaces the array, so iterate the array this write started with.
             foreach (var subscriber in _subscribers)
             {
-                if (!subscriber.Notify(value))
+                if (!subscriber.IsDisposed && !subscriber.Notify(value))
                     Remove(subscriber);
             }
         }
@@ -107,6 +108,7 @@ public sealed class Signal<T>(T value) : IQueuedWrite
 
         var subscriber = new Subscriber<TTarget>(this, target, onChanged);
         _subscribers = [.. _subscribers, subscriber];
+        ComponentSetup.Current?.Own(subscriber, target);
         return subscriber;
     }
 
@@ -130,8 +132,15 @@ public sealed class Signal<T>(T value) : IQueuedWrite
         /// <returns><see langword="true"/> if the target is still alive.</returns>
         public abstract bool Notify(T value);
 
+        /// <summary>Gets whether the subscription was disposed, so a notification already under way skips it.</summary>
+        public bool IsDisposed { get; private set; }
+
         /// <inheritdoc/>
-        public void Dispose() => signal.Remove(this);
+        public void Dispose()
+        {
+            IsDisposed = true;
+            signal.Remove(this);
+        }
     }
 
     /// <summary>A subscription that delivers changes to a weakly held target.</summary>

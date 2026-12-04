@@ -59,23 +59,50 @@ The store keeps the tree as index columns (parent, first child, siblings), and p
 
 ## Writing a Component
 
-A Component is a function that runs once, builds Elements and subscribes them to Signals. It does not run again when state changes; only the Elements that read a changed Signal update (ADR-0017, ADR-0018).
+A Component is a function that takes a setup and a props record, runs once, builds Elements and returns the one it added (ADR-0018). It does not run again when state changes. A static method is a Component, and so is a method of a record.
 
 ```csharp
-// Planned API: names and shapes will change as the framework is built.
-public sealed record MessageBubbleProps(Signal<string> Text, bool Outgoing);
+public sealed record MessageBubbleProps(string Text, Action<Element> Children);
 
 public static class MessageBubble
 {
-    public static Element Create(MessageBubbleProps props) =>
-        Box.Create(new()
-        {
-            Variant = props.Outgoing ? "outgoing" : "incoming",
-            Padding = Spacing.Token("bubble.padding"),
-            Children = [Text.Create(new() { Value = props.Text })],
-        });
+    public static Element Create(ComponentSetup setup, MessageBubbleProps props)
+    {
+        var bubble = setup.AddBox(new Rect(8f, 8f, 240f, 64f), Color.White, cornerRadius: 12f);
+        bubble.AddText(new Point(20f, 20f), props.Text, new Font("Segoe UI", 14f), Color.Black);
+        props.Children(bubble); // the caller's children, where this Component wants them
+
+        return bubble;
+    }
 }
+
+var bubble = window.Mount(MessageBubble.Create, new MessageBubbleProps("Hello", static parent => parent.Mount(Badge, "New")));
+bubble.Remove(); // unmounts it
 ```
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant W as Window
+    participant C as Component
+    App->>W: Mount(component, props)
+    W->>C: run once with a setup
+    C->>C: add one Element, mount children, subscribe, OnCleanup
+    C-->>W: the Element
+    W-->>App: the Element
+    App->>W: element.Remove()
+    W->>C: end subscriptions, run cleanup (children first)
+    W->>W: remove the Elements
+```
+
+- A Component mounts children with `setup.Mount` or `element.Mount`.
+- It adds exactly one Element through its setup and puts everything else inside it.
+- Unmounting is removing that Element, or any Element above it. Closing the window unmounts everything.
+- Cleanup runs children before parents, each exactly once; within one Component, subscriptions end first and `OnCleanup` work runs last registered first.
+- A Signal or Signal Collection subscription made while the Component runs ends at unmount, and its target stays alive until then.
+- A Component that throws while it runs leaves no Elements and no subscriptions behind.
+
+Signal bindings, the Environment and Styles are not built yet.
 
 ## How Elements are stored
 

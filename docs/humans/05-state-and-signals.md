@@ -55,6 +55,7 @@ unread.Value = 3; // Equal value: no one is notified.
 - A write notifies subscribers only when the new value differs from the current one.
 - The Signal holds `badge` weakly, so a subscription never keeps its target alive; once `badge` is collected, its subscription ends. The callback is `static` and receives the target as a parameter, so it does not capture `badge` either.
 - Disposing the subscription stops its notifications. A subscriber may dispose it while it is being notified.
+- A subscription made while a Component runs belongs to that Component: it ends when the Component is unmounted, and the Component keeps its target alive until then (see `02-elements-and-components.md`).
 - Reading and writing a Signal allocate nothing once subscribers are in place.
 
 ## Writes from other threads

@@ -45,8 +45,7 @@ public static class Program
         {
             Background = new Color(0.16f, 0.38f, 0.72f),
         };
-        window.AddBox(new Rect(16f, 16f, 320f, 48f), Color.White, cornerRadius: 8f);
-        window.AddText(new Point(28f, 26f), "Gooey draws text with HarfBuzz", new Font("Segoe UI", 20f), Color.Black);
+        window.Mount(Banner, "Gooey draws text with HarfBuzz");
 
         if (args.Contains("--interactive"))
         {
@@ -81,6 +80,18 @@ public static class Program
         Console.WriteLine("Gooey smoke app invoked a Command, drew a Box and a line of text, presented 2 frames and none while idle, and ran to a clean exit.");
 
         return 0;
+    }
+
+    /// <summary>A Component that shows a line of text on a rounded Box.</summary>
+    /// <param name="setup">The setup.</param>
+    /// <param name="message">The text.</param>
+    /// <returns>The Box.</returns>
+    private static Element Banner(ComponentSetup setup, string message)
+    {
+        var box = setup.AddBox(new Rect(16f, 16f, 320f, 48f), Color.White, cornerRadius: 8f);
+        box.AddText(new Point(28f, 26f), message, new Font("Segoe UI", 20f), Color.Black);
+
+        return box;
     }
 
     /// <summary>Invokes the <see cref="Greet"/> Command by name.</summary>
