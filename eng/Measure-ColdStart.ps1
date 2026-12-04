@@ -6,8 +6,8 @@ Measures the cold start of the NativeAOT smoke app and judges it against the bas
 Runs the published smoke app several times, each as a new process, and reads the line on which it reports the time
 from process start to its first presented frame. The first run only warms the file cache and is not counted. The median
 of the counted runs must not exceed the runner's baseline in eng/performance-baselines.json by more than the tolerance
-stored there (ADR-0012). The script also reports the median against the 150 ms budget, which only the reference machine
-is held to, so a miss there is a warning.
+stored there (ADR-0012), which a runner's baseline may override. The script also reports the median against the 150 ms
+budget, which only the reference machine is held to, so a miss there is a warning.
 
 Runs in Windows PowerShell 5.1 and in PowerShell 7.
 
@@ -83,8 +83,10 @@ if (-not $baseline) {
     throw "eng/performance-baselines.json has no cold-start baseline for runner '$Runner'. Record one from a run on that runner type."
 }
 
-$limit = $baseline.milliseconds * (1 + $scenario.tolerance)
-$report += ("  baseline {0:F1} ms, limit {1:F1} ms with a tolerance of {2:P0}" -f $baseline.milliseconds, $limit, $scenario.tolerance)
+# Shared CI runners differ between machines far more than one machine differs between runs, so a runner type may widen it.
+$tolerance = if ($null -ne $baseline.tolerance) { $baseline.tolerance } else { $scenario.tolerance }
+$limit = $baseline.milliseconds * (1 + $tolerance)
+$report += ("  baseline {0:F1} ms, limit {1:F1} ms with a tolerance of {2:P0}" -f $baseline.milliseconds, $limit, $tolerance)
 $report | Write-Output
 
 if ($env:GITHUB_STEP_SUMMARY) {

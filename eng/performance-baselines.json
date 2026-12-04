@@ -21,14 +21,15 @@
         "notes": "Over the 150 ms budget. Measured with the Box and the line of text, while the device, its queue and the shaders are prepared during window creation (IGpuBackend.Prepare); before that the same app measured 438 ms. Creating the hardware Direct3D 12 device and its queue still takes about 330 ms. On 2026-12-01, with other applications keeping the CPU about 60 % busy, the same build measured 650 to 681 ms, so measure on an otherwise idle machine. CI does not run this baseline; it is measured by hand with eng/Measure-ColdStart.ps1 -Runner reference."
       },
       "github-windows-2025": {
-        "milliseconds": 57.7,
-        "recorded": "2026-12-01",
-        "commit": "1799a0e",
+        "milliseconds": 64.2,
+        "tolerance": 0.35,
+        "recorded": "2026-12-04",
+        "commit": "1e532a0",
         "adapter": "WARP",
         "machine": {
           "runner": "GitHub-hosted windows-2025, no GPU, so Direct3D 12 falls back to the WARP software adapter"
         },
-        "notes": "Measured with the Box and the line of text, with the device prepared during window creation. Run 46672820223."
+        "notes": "Measured with the Box and the line of text, with the device prepared during window creation. The median of the medians of four runs: 57.7 ms (46672820223), 69.2 ms (46692819825), 59.1 ms (46693745645) and 77.8 ms (46694180331). The last two measured the same commit, so GitHub's machines alone differ by about 30 %, and one run does not make a baseline."
       }
     }
   }
