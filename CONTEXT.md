@@ -15,7 +15,7 @@ The primitive rectangle Element: a filled rectangle with rounded corners, drawn 
 _Avoid_: Rectangle, panel, div
 
 **Text**:
-The primitive text Element: one line of text in one font, size and color, shaped with HarfBuzz and drawn as one Glyph Run. Not to be confused with the Text Box Component, which edits text.
+The primitive text Element: one line of text in one font, size and color, shaped with HarfBuzz and drawn as one Glyph Run, or as several where its Fallback Chain draws characters its font lacks. Not to be confused with the Text Box Component, which edits text.
 _Avoid_: Label, text block, run
 
 **Group**:
@@ -23,8 +23,12 @@ The primitive Element that draws nothing and only holds child Elements, so they 
 _Avoid_: Container, fragment, wrapper
 
 **Glyph Run**:
-The shaped glyphs of one Text in a frame's draw list, each a glyph index placed at a pen position on the baseline, drawn from the Glyph Atlas.
+Shaped glyphs of one Text in one font face in a frame's draw list, each a glyph index placed at a pen position on the baseline, drawn from the Glyph Atlas.
 _Avoid_: Text run, shaped string
+
+**Fallback Chain**:
+The ordered list of font families, resolved against the operating system's font list, that draw the characters the font of a Text lacks.
+_Avoid_: Font stack, substitution list
 
 **Glyph Atlas**:
 The texture that holds the coverage of every glyph drawn so far, each rasterized once per size and quarter-pixel position.

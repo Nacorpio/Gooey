@@ -8,9 +8,9 @@ Gooey draws with its own small GPU renderer instead of Skia (ADR-0002, accepted 
 flowchart LR
     subgraph UI["UI thread"]
         Store["Element store<br/>Bounds[], Fill[], Content[], ...<br/>(structs in arrays)"] --> Shape{"Text or font<br/>changed?"}
-        Shape -- yes --> HB["HarfBuzz shapes<br/>that Text only"]
+        Shape -- yes --> HB["HarfBuzz shapes<br/>that Text only,<br/>with fallback fonts for<br/>characters its font lacks"]
         Shape -- no --> Emit
-        HB --> Emit["Write the draw list:<br/>a quad per Box,<br/>a Glyph Run per Text"]
+        HB --> Emit["Write the draw list:<br/>a quad per Box,<br/>a Glyph Run per Text<br/>and font"]
     end
     Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs,<br/>Damage"]
     subgraph Render["Render thread"]
@@ -28,9 +28,51 @@ A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel sha
 
 Glyphs blend in linear light: they are drawn through an sRGB view of the render target, so the GPU decodes the pixels below, blends, and encodes the result. Everything else blends in gamma-encoded sRGB, as browsers do (ADR-0027).
 
+## Font fallback
+
+A chat message mixes scripts and symbols that no single font has. Gooey draws the characters a Text's font lacks from other installed fonts. It resolves them itself, from an ordered list of families looked up in the operating system's font list, so text falls back the same way on every platform that has the same fonts (ADR-0020).
+
+```mermaid
+flowchart TB
+    Whole["Shape the whole line<br/>with the font of the Text"] --> Missing{"A missing glyph<br/>(index 0)?"}
+    Missing -- "no: nearly every Text" --> Done["One Glyph Run"]
+    Missing -- yes --> Split["Split into grapheme clusters"]
+    Split --> Has{"Font of the Text<br/>has the cluster?"}
+    Has -- yes --> Join["Join adjacent clusters<br/>of one font"]
+    Has -- no --> Ask["IFontFallbackStrategy:<br/>first installed family<br/>that has the whole cluster"]
+    Ask --> Join
+    Join --> Each["Shape each stretch<br/>with its font"]
+    Each --> Line["One baseline; the line is as tall as<br/>the tallest ascender and deepest descender;<br/>a Glyph Run per stretch"]
+```
+
+- **A Text that needs no fallback pays for none of it.** It is shaped once, as before, and the only addition is a look through the glyphs for a missing one.
+- **Clusters stay whole.** A letter and its combining marks, or an emoji made of several code points, come from one font. When no font has the whole cluster, the font that has its first character draws it. When no font has that either, the Text's own font draws its missing-glyph box.
+- **One baseline.** Every run of a line sits on the same baseline. The line keeps at least the height of the Text's own font and grows when a fallback font reaches higher or lower, so `Text.Bounds` and the Damage cover what is drawn.
+- **Found once.** A window keeps the face found for each character, so reshaping mixed text allocates 0 bytes once its fonts are found.
+- **Default order.** `FontFallbackChain.Default` tries Segoe UI, Segoe UI Symbol and Segoe UI Emoji, then the Chinese, Japanese and Korean fonts, then fonts for other scripts. Han characters get their Simplified Chinese forms; an app for another language puts its own font first.
+- **Not built yet.** Color emoji (they draw in one color for now), bidirectional text (a line whose first letter is right-to-left places its runs from right to left, and no more), and bold or italic faces.
+
+```csharp
+// Put a Japanese font first, so Han characters take their Japanese forms.
+window.FontFallback = new FontFallbackChain(["Yu Gothic", .. FontFallbackChain.Default.Families]);
+
+// Or decide per character with a Strategy of your own.
+public sealed class IconsFirst : IFontFallbackStrategy
+{
+    private static readonly string[] _icons = ["My Icons", .. FontFallbackChain.Default.Families];
+
+    public IReadOnlyList<string> SelectFamilies(ReadOnlySpan<char> cluster, FontFace face) =>
+        cluster[0] is >= '\uE000' and <= '\uF8FF' ? _icons : FontFallbackChain.Default.Families;
+}
+
+// Tests assert on the Glyph Runs with a font system of their own on the recording backend.
+var platform = new HeadlessPlatform { Fonts = new TestFonts() }; // Your IFontSystem, with coverage you know.
+using var window = new Window(platform, new RecordingGpuBackend(), new WindowOptions("Test", new PixelSize(200, 100)));
+```
+
 ## Why this is fast
 
-- **Few draw calls**: one per run of quads and one per Text, whatever the number of glyphs.
+- **Few draw calls**: one per run of quads and one per run of Glyph Runs between them, whatever the number of glyphs and fonts.
 - **No allocations**: instances are written straight into GPU-visible memory that stays mapped, and the draw list buffers are reused, so a frame allocates 0 bytes once its glyphs are in the atlas. A Text that grows past the room for its glyphs doubles that room, so a streamed reply allocates now and then, not for every token.
 - **Shared glyphs**: every "e" on screen uses the same atlas entry (the Flyweight pattern).
 - **Shaping only on change**: changing one Text reshapes that Text and no other.
@@ -141,4 +183,4 @@ The storage design (ADR-0003) was accepted. A second measurement with frames pac
 
 ## Text quality comes first
 
-Speed does not excuse worse text: the renderer's glyphs must match Skia's quality (ADR-0002). Glyphs are placed at quarter-pixel horizontal positions and blended in linear light, and a line of Segoe UI at 16 pixels differs from Skia's rendering of the same glyph positions by 0.33 levels out of 255 on average, with the same number of solid and antialiased pixels (`docs/specs/core-framework/issues/13-draw-one-line-of-text.md`). Color emoji and font fallback are still to do. See the design principles in `AGENTS.md`.
+Speed does not excuse worse text: the renderer's glyphs must match Skia's quality (ADR-0002). Glyphs are placed at quarter-pixel horizontal positions and blended in linear light, and a line of Segoe UI at 16 pixels differs from Skia's rendering of the same glyph positions by 0.33 levels out of 255 on average, with the same number of solid and antialiased pixels (`docs/specs/core-framework/issues/13-draw-one-line-of-text.md`). Color emoji are still to do. See the design principles in `AGENTS.md`.

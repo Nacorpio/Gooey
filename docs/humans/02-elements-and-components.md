@@ -59,6 +59,7 @@ second.MoveBefore(first); // reorders siblings, with their subtrees
 second.MoveToEnd();
 ```
 
+- A Text draws characters its font lacks, such as Chinese characters and symbols, from fallback fonts (see `03-rendering.md`).
 - Elements draw in tree order: a parent before its children, and earlier siblings before later ones.
 - Positions do not depend on the parent. Every Element is placed from the top-left corner of the client area until layout arrives.
 - Removing an Element removes its whole subtree. Using a handle to a removed Element throws `InvalidOperationException`, even after a new Element reuses its storage.
