@@ -43,7 +43,7 @@ public readonly struct Box : IEquatable<Box>
     public Rect Bounds
     {
         get => _window.Elements.Bounds(_id);
-        set => _window.SetElement(ref _window.Elements.Bounds(_id), value);
+        set => _window.SetElement(_id, ref _window.Elements.Bounds(_id), value);
     }
 
     /// <summary>Gets or sets the fill color.</summary>
@@ -51,7 +51,7 @@ public readonly struct Box : IEquatable<Box>
     public Color Fill
     {
         get => _window.Elements.Fill(_id);
-        set => _window.SetElement(ref _window.Elements.Fill(_id), value);
+        set => _window.SetElement(_id, ref _window.Elements.Fill(_id), value);
     }
 
     /// <summary>Gets or sets the radius of every corner, in physical pixels, where <c>0</c> draws square corners.</summary>
@@ -64,7 +64,7 @@ public readonly struct Box : IEquatable<Box>
         {
             Window.VerifyCornerRadius(value, nameof(value));
 
-            _window.SetElement(ref _window.Elements.CornerRadius(_id), value);
+            _window.SetElement(_id, ref _window.Elements.CornerRadius(_id), value);
         }
     }
 
@@ -79,6 +79,13 @@ public readonly struct Box : IEquatable<Box>
     /// <summary>Mounts a Component inside the Box.</summary>
     /// <inheritdoc cref="Element.Mount"/>
     public Element Mount<TProps>(Component<TProps> component, TProps props) => _window.MountIn(_id, component, props);
+
+    /// <summary>Gets the ID of the Box within its window.</summary>
+    public ElementId Id => _id;
+
+    /// <summary>Moves the Box after its siblings, so it and every Element below it are drawn over them.</summary>
+    /// <inheritdoc cref="Element.MoveToFront"/>
+    public void MoveToFront() => _window.MoveElementToFront(_id);
 
     /// <summary>Removes the Box and every Element below it.</summary>
     /// <inheritdoc cref="Element.Remove"/>

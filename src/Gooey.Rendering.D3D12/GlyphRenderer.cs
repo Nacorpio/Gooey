@@ -36,7 +36,7 @@ namespace Gooey.Rendering.D3D12;
 /// (ADR-0027), and the shader decodes them.
 /// </para>
 /// <para>
-/// <see cref="Prepare"/> turns every glyph of the packet into a quad in the slot's persistently mapped upload buffer
+/// <see cref="Prepare"/> turns every glyph of the runs to draw into a quad in the slot's persistently mapped upload buffer
 /// and records the upload of new atlas rows; <see cref="Draw"/> then draws one run. A frame allocates nothing once its
 /// glyphs are in the atlas and the buffers are large enough. A surface uses one slot per frame in flight and must only
 /// prepare a slot whose previous frame the GPU has finished.
@@ -190,15 +190,14 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         _ = _pixelShader.Bytecode;
     }
 
-    /// <summary>Writes the quad of every glyph of a packet into a slot, and records the upload of glyphs new to the atlas.</summary>
+    /// <summary>Writes the quad of every glyph of some Glyph Runs into a slot, and records the upload of glyphs new to the atlas.</summary>
     /// <param name="list">The command list, open for recording, before any draw that reads the atlas.</param>
     /// <param name="slot">The slot whose upload buffer the GPU has finished reading.</param>
-    /// <param name="packet">The frame.</param>
+    /// <param name="runs">The Glyph Runs to draw, back to front.</param>
+    /// <param name="glyphs">The glyphs the runs index into.</param>
     /// <exception cref="InvalidOperationException">The atlas has no room left for a new glyph.</exception>
-    public void Prepare(ID3D12GraphicsCommandList* list, int slot, in FramePacket packet)
+    public void Prepare(ID3D12GraphicsCommandList* list, int slot, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<Glyph> glyphs)
     {
-        var runs = packet.GlyphRuns.Span;
-        var glyphs = packet.Glyphs.Span;
         if (runs.IsEmpty)
             return;
 
@@ -248,14 +247,15 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             RecordAtlasUpload(list);
     }
 
-    /// <summary>Records consecutive Glyph Runs of the packet last prepared into a slot as one draw call, over what the render target already holds.</summary>
+    /// <summary>Records consecutive Glyph Runs of those last prepared into a slot as one draw call, over what the render target already holds.</summary>
     /// <param name="list">The command list, open for recording.</param>
     /// <param name="srgbTarget">The <c>_SRGB</c> render target view, in the render target state.</param>
     /// <param name="size">The size of the render target, in physical pixels.</param>
+    /// <param name="scissor">The pixels that may be drawn.</param>
     /// <param name="slot">The slot <see cref="Prepare"/> filled.</param>
-    /// <param name="firstRun">The index of the first Glyph Run in the packet.</param>
+    /// <param name="firstRun">The index of the first Glyph Run among those prepared.</param>
     /// <param name="runCount">The number of Glyph Runs, with no quad drawn between them.</param>
-    public void Draw(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE srgbTarget, PixelSize size, int slot, int firstRun, int runCount)
+    public void Draw(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE srgbTarget, PixelSize size, RECT scissor, int slot, int firstRun, int runCount)
     {
         var ranges = _runRanges[slot];
         var last = firstRun + runCount - 1;
@@ -266,7 +266,6 @@ internal sealed unsafe class GlyphRenderer : IDisposable
 
         list->OMSetRenderTargets(1, &srgbTarget, false, null);
         var viewport = new D3D12_VIEWPORT { Width = size.Width, Height = size.Height, MaxDepth = 1 };
-        var scissor = new RECT(0, 0, size.Width, size.Height);
         list->RSSetViewports(1, &viewport);
         list->RSSetScissorRects(1, &scissor);
 

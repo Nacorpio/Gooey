@@ -17,6 +17,13 @@ using static TerraFX.Interop.Windows.Windows;
 namespace Gooey.Rendering.D3D12;
 
 /// <summary>A Direct3D 12 device, queue and waitable flip-model swap chain that present into one Win32 window.</summary>
+/// <remarks>
+/// <para>
+/// The swap chain is flip sequential, so each buffer keeps its last frame: a frame redraws only the regions its buffer
+/// lacks, which a <see cref="DamageHistory"/> keeps, and presents the packet's Damage as dirty rectangles. New and
+/// resized buffers are redrawn whole.
+/// </para>
+/// </remarks>
 internal sealed unsafe class Direct3D12Surface : IGpuSurface
 {
     /// <summary>The number of swap chain buffers.</summary>
@@ -73,6 +80,18 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <summary>Whether each frame waits for the GPU while holding <see cref="Direct3D12Device.WarpSubmission"/>, which WARP needs.</summary>
     private readonly bool _serializesFrames;
 
+    /// <summary>What each buffer must redraw to show the latest frame.</summary>
+    private readonly DamageHistory _damage = new(BufferCount);
+
+    /// <summary>The dirty rectangles of the frame being presented, reused from frame to frame.</summary>
+    private RECT[] _dirtyRects = new RECT[MergingDamageStrategy.Default.MaxRegions];
+
+    /// <summary>The number of rectangles in <see cref="_dirtyRects"/>, or <c>0</c> to present the whole buffer.</summary>
+    private int _dirtyRectCount;
+
+    /// <summary>Whether a frame was presented since the buffers were created, which presenting dirty rectangles requires.</summary>
+    private bool _hasPresented;
+
     /// <summary>The next value to signal on <see cref="_fence"/>.</summary>
     private ulong _nextFenceValue = 1;
 
@@ -103,7 +122,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
                 BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
                 BufferCount = BufferCount,
                 Scaling = DXGI_SCALING_NONE,
-                SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD,
+                SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
                 AlphaMode = DXGI_ALPHA_MODE_IGNORE,
                 Flags = SwapChainFlags,
             };
@@ -171,9 +190,10 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         Transition(buffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
         var rtv = RenderTargetView(index);
-        var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
-        _commandList->ClearRenderTargetView(rtv, color, 0, null);
-        _drawList.Draw(_commandList, rtv, RenderTargetView(BufferCount + index), _size, (int)index, packet);
+        _damage.Add(packet.Damage.Span);
+        _drawList.Draw(_commandList, rtv, RenderTargetView(BufferCount + index), _size, (int)index, packet, _damage.Pending((int)index));
+        _damage.MarkDrawn((int)index);
+        KeepDirtyRects(packet.Damage.Span);
 
         Transition(buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
         ThrowIfFailed(_commandList->Close());
@@ -199,9 +219,35 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         var lists = (ID3D12CommandList*)_commandList;
         _queue->ExecuteCommandLists(1, &lists);
 
-        ThrowIfFailed(_swapChain->Present(1, 0));
+        fixed (RECT* rects = _dirtyRects)
+        {
+            var parameters = new DXGI_PRESENT_PARAMETERS { DirtyRectsCount = (uint)_dirtyRectCount, pDirtyRects = _dirtyRectCount == 0 ? null : rects };
+            ThrowIfFailed(_swapChain->Present1(1, 0, &parameters));
+        }
+
+        _hasPresented = true;
         _fenceValues[index] = _nextFenceValue;
         ThrowIfFailed(_queue->Signal(_fence, _nextFenceValue++));
+    }
+
+    /// <summary>Keeps the regions that differ from the frame presented before, which the next present tells the compositor.</summary>
+    /// <param name="damage">The Damage of the packet.</param>
+    private void KeepDirtyRects(ReadOnlySpan<PixelRect> damage)
+    {
+        _dirtyRectCount = 0;
+        if (!_hasPresented)
+            return;
+
+        if (_dirtyRects.Length < damage.Length)
+            _dirtyRects = new RECT[damage.Length];
+
+        var buffers = new PixelRect(0, 0, _size.Width, _size.Height);
+        foreach (var region in damage)
+        {
+            var inside = region.Intersect(buffers);
+            if (!inside.IsEmpty)
+                _dirtyRects[_dirtyRectCount++] = new RECT(inside.X, inside.Y, inside.Right, inside.Bottom);
+        }
     }
 
     /// <inheritdoc/>
@@ -240,6 +286,9 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <summary>Gets the swap chain buffers and creates a plain and an sRGB render target view for each.</summary>
     private void AcquireBuffers()
     {
+        _damage.Reset(_size);
+        _hasPresented = false;
+
         for (uint i = 0; i < BufferCount; i++)
         {
             ID3D12Resource* buffer;

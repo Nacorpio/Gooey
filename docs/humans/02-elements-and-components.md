@@ -47,6 +47,7 @@ var card = window.AddBox(new Rect(8f, 8f, 200f, 80f), Color.White, cornerRadius:
 card.AddText(new Point(16f, 16f), "Hello", new Font("Segoe UI", 16f), Color.Black);
 
 Element element = card; // a handle to any kind of Element
+element.MoveToFront();  // draws the card and the Text over the siblings of the card
 element.Remove();       // removes the card and the Text in it
 ```
 

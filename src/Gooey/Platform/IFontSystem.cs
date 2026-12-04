@@ -19,7 +19,7 @@ namespace Gooey.Platform;
 /// if (fonts.TryFindFace("Segoe UI", out var face))
 /// {
 ///     var glyphs = new Glyph[16];
-///     var count = fonts.Shape(face, 16f, "Hello", glyphs, out var advance);
+///     var count = fonts.Shape(face, 16f, "Hello", glyphs, out var advance, out var ink);
 /// }
 /// </code>
 /// </example>
@@ -37,6 +37,10 @@ public interface IFontSystem
     /// <param name="text">The text, in logical order.</param>
     /// <param name="glyphs">The destination, left to right; untouched when it is too short.</param>
     /// <param name="advance">The width of the line, in physical pixels.</param>
+    /// <param name="ink">
+    /// A rectangle that holds the outline of every glyph, from the same pen position and baseline, in physical pixels,
+    /// which may reach outside the line, as italics and stacked marks do. It is empty when no glyph has an outline.
+    /// </param>
     /// <returns>The number of glyphs, which is larger than <paramref name="glyphs"/> when it is too short to hold them.</returns>
-    public int Shape(FontFace face, float size, ReadOnlySpan<char> text, Span<Glyph> glyphs, out float advance);
+    public int Shape(FontFace face, float size, ReadOnlySpan<char> text, Span<Glyph> glyphs, out float advance, out Rect ink);
 }

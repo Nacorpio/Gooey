@@ -19,6 +19,12 @@ namespace Gooey;
 /// newer packet replaces the older one, so the render thread always draws the latest state.
 /// </para>
 /// <para>
+/// Each frame packet carries its Damage: the regions that differ from the frame before, so a backend redraws only
+/// those. Changing, adding, removing or reordering an Element damages the pixels it covered before and covers after; a
+/// resize, a new <see cref="Background"/> or <see cref="Invalidate"/> damages everything. The
+/// <see cref="DamageStrategy"/> decides how regions are merged.
+/// </para>
+/// <para>
 /// The <see cref="Timeline"/> counts presented frames and records what each cost on both threads.
 /// </para>
 /// </remarks>
@@ -32,6 +38,9 @@ namespace Gooey;
 /// </example>
 public sealed class Window : IDisposable
 {
+    /// <summary>The <see cref="Id"/> given to the window created last.</summary>
+    private static long _lastId;
+
     /// <summary>The platform, which waits for the render thread without blocking messages the operating system sends.</summary>
     private readonly IPlatform _platform;
 
@@ -132,10 +141,38 @@ public sealed class Window : IDisposable
 
         var initialSize = _size;
         _renderThread = new Thread(() => RenderLoop(initialSize)) { IsBackground = true, Name = "Gooey render thread" };
+        ReserveDamage();
         _platformWindow.Show();
         _renderThread.Start();
 
-        Invalidate();
+        RequestFrame();
+    }
+
+    /// <summary>Gets the identifier of the window, unique in the process, which Invalidation Causes refer to.</summary>
+    public long Id { get; } = Interlocked.Increment(ref _lastId);
+
+    /// <summary>Gets or sets how the damaged regions of a frame are merged. The default is <see cref="MergingDamageStrategy.Default"/>.</summary>
+    /// <remarks>Setting another strategy presents a frame that redraws everything.</remarks>
+    /// <exception cref="ArgumentNullException">The property is set to <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The property is set to a strategy whose <see cref="IDamageStrategy.MaxRegions"/> is less than <c>1</c>.</exception>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    public IDamageStrategy DamageStrategy
+    {
+        get => Elements.Damage.Strategy;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+
+            VerifyUiThread();
+            if (ReferenceEquals(value, Elements.Damage.Strategy))
+                return;
+
+            var damage = new DamageRegions(value);
+            damage.Resize(_size);
+            Elements.Damage = damage;
+            ReserveDamage();
+            Changed(ElementId.Root, InvalidationReason.Requested);
+        }
     }
 
     /// <summary>Gets or sets the color the window is cleared to. The default is <see cref="Color.White"/>.</summary>
@@ -150,7 +187,7 @@ public sealed class Window : IDisposable
                 return;
 
             field = value;
-            Invalidate();
+            RedrawEverything(InvalidationReason.BackgroundChanged);
         }
     } = Color.White;
 
@@ -199,7 +236,7 @@ public sealed class Window : IDisposable
 
         var id = Elements.AddBox(parent, bounds, fill, cornerRadius);
         ReserveDrawLists();
-        Invalidate();
+        Changed(id, InvalidationReason.ElementAdded);
 
         return new Box(this, id);
     }
@@ -242,7 +279,7 @@ public sealed class Window : IDisposable
 
         var id = Elements.AddText(parent, origin, content, font, face, color);
         ReserveDrawLists();
-        Invalidate();
+        Changed(id, InvalidationReason.ElementAdded);
 
         return new Text(this, id);
     }
@@ -310,10 +347,21 @@ public sealed class Window : IDisposable
         if (Elements.IsAlive(id))
         {
             Elements.Remove(id);
-            Invalidate();
+            Changed(id, InvalidationReason.ElementRemoved);
         }
 
         Rethrow(failures);
+    }
+
+    /// <summary>Moves an Element after its siblings, and presents a frame if it moved.</summary>
+    /// <param name="id">The Element.</param>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
+    internal void MoveElementToFront(ElementId id)
+    {
+        VerifyUiThread();
+
+        if (Elements.MoveToFront(id))
+            Changed(id, InvalidationReason.ElementMoved);
     }
 
     /// <summary>Runs the cleanup of the Components of an Element and below it, children before parents.</summary>
@@ -343,10 +391,11 @@ public sealed class Window : IDisposable
 
     /// <summary>Changes one value of an Element, and presents a frame if the value is new.</summary>
     /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="id">The Element.</param>
     /// <param name="slot">The value in the Element store.</param>
     /// <param name="value">The new value.</param>
     /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
-    internal void SetElement<T>(ref T slot, T value)
+    internal void SetElement<T>(ElementId id, ref T slot, T value)
         where T : IEquatable<T>
     {
         VerifyUiThread();
@@ -355,7 +404,8 @@ public sealed class Window : IDisposable
             return;
 
         slot = value;
-        Invalidate();
+        Elements.MarkDamaged(id);
+        Changed(id, InvalidationReason.ElementChanged);
     }
 
     /// <summary>Changes the text of a Text, and presents a frame if the text is new.</summary>
@@ -372,7 +422,7 @@ public sealed class Window : IDisposable
             return;
 
         Elements.SetContent(id, content);
-        Invalidate();
+        Changed(id, InvalidationReason.ElementChanged);
     }
 
     /// <summary>Changes the font of a Text, and presents a frame if the font is new.</summary>
@@ -389,7 +439,7 @@ public sealed class Window : IDisposable
 
         var face = FindFace(font, nameof(font));
         Elements.SetFont(id, font, face);
-        Invalidate();
+        Changed(id, InvalidationReason.ElementChanged);
     }
 
     /// <summary>Gets the rectangle of a Text, shaping it first if its text or font changed since the last frame.</summary>
@@ -444,11 +494,44 @@ public sealed class Window : IDisposable
             drawList.Reserve(Elements.BoxCount, Elements.TextCount, Elements.GlyphCount);
     }
 
-    /// <summary>Marks the window as changed, so it presents one frame soon.</summary>
+    /// <summary>Makes room in every draw list buffer for the most regions the <see cref="DamageStrategy"/> keeps.</summary>
+    private void ReserveDamage()
+    {
+        // A buffer the render thread still reads gets a new array rather than a longer one, so its packet stays unchanged.
+        foreach (var drawList in _drawLists)
+            drawList.ReserveDamage(DamageStrategy.MaxRegions);
+    }
+
+    /// <summary>Marks the whole window as changed, so it presents one frame soon that redraws everything.</summary>
+    /// <remarks>Changes made through the window and its Elements are tracked by themselves and redraw only what they changed, so they need no call to this.</remarks>
     /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
     public void Invalidate()
     {
         VerifyUiThread();
+
+        RedrawEverything(InvalidationReason.Requested);
+    }
+
+    /// <summary>Damages the whole window, records why, and asks for a frame.</summary>
+    /// <param name="reason">What happened.</param>
+    private void RedrawEverything(InvalidationReason reason)
+    {
+        Elements.Damage.AddEverything();
+        Changed(ElementId.Root, reason);
+    }
+
+    /// <summary>Records an Invalidation Cause, and asks for a frame.</summary>
+    /// <param name="id">The Element the cause concerns, or <see cref="ElementId.Root"/> for the window.</param>
+    /// <param name="reason">What happened.</param>
+    private void Changed(ElementId id, InvalidationReason reason)
+    {
+        InvalidationCauseLog.RecordElement(Id, id, reason);
+        RequestFrame();
+    }
+
+    /// <summary>Asks the platform for a frame, unless one is already asked for.</summary>
+    private void RequestFrame()
+    {
         if (_invalid || IsClosed)
             return;
 
@@ -529,10 +612,18 @@ public sealed class Window : IDisposable
             buffer = FreeDrawListBuffer();
 
         var packet = BuildPacket(++_frameNumber, _drawLists[buffer]);
-        var cost = new UiFrameCost(Stopwatch.GetElapsedTime(startTime), GC.GetAllocatedBytesForCurrentThread() - startBytes, shaped);
 
         lock (_gate)
         {
+            // A packet the render thread has not taken is replaced, so this one redraws what that one would have.
+            var damage = Elements.Damage;
+            if (_hasPendingPacket)
+                damage.Add(_pendingPacket.Damage.Span);
+
+            packet = packet with { Damage = _drawLists[buffer].CopyDamage(damage.Regions) };
+            damage.Clear();
+
+            var cost = new UiFrameCost(Stopwatch.GetElapsedTime(startTime), GC.GetAllocatedBytesForCurrentThread() - startBytes, shaped);
             _pendingPacket = packet;
             _pendingCost = cost;
             _pendingBuffer = buffer;
@@ -556,12 +647,15 @@ public sealed class Window : IDisposable
         throw new InvalidOperationException("Every draw list buffer is in use, which three buffers rule out.");
     }
 
-    /// <summary>Writes the draw list of every Element into a buffer that <see cref="ReserveDrawLists"/> has sized, and wraps it in a frame packet.</summary>
+    /// <summary>Writes the draw list of every Element into a buffer that <see cref="ReserveDrawLists"/> has sized, gathers the Damage of changed Elements, and wraps the draw list in a frame packet.</summary>
     /// <param name="frameNumber">The number of the frame.</param>
     /// <param name="drawList">The buffer.</param>
-    /// <returns>The frame packet.</returns>
+    /// <returns>The frame packet, which gets its Damage when it is handed over.</returns>
     private FramePacket BuildPacket(long frameNumber, DrawListBuffer drawList)
     {
+        if (Elements.Damage.Size != _size)
+            Elements.Damage.Resize(_size);
+
         Elements.WriteDrawList(drawList.Quads, drawList.GlyphRuns, drawList.Glyphs);
 
         return new FramePacket(
@@ -582,7 +676,7 @@ public sealed class Window : IDisposable
             return;
 
         _size = size;
-        Invalidate();
+        RedrawEverything(InvalidationReason.WindowResized);
     }
 
     /// <summary>Stops the render thread once the operating system window has closed.</summary>

@@ -26,6 +26,7 @@ mindmap
     Platform
       Platform interface per OS
       GPU backend interface
+      Damage merging strategy
     Text
       Font fallback chains
       Shaping cache policy
@@ -40,7 +41,7 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 
 | Pattern | Where | Why it fits |
 | --- | --- | --- |
-| Strategy | Behaviors, layouts, GPU backends, platform layer | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
+| Strategy | Behaviors, layouts, GPU backends, platform layer, damage merging (`IDamageStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
 | Chain of responsibility | Interceptors, then Behaviors | Each link can handle an Input Event or pass it on, in a fixed and inspectable order |
 | Command | Commands and the Command registry | One intent, many triggers: keys, buttons, palette, Agents |
 | Observer | Signals | Only readers of a changed value update |

@@ -72,7 +72,12 @@ public readonly struct Element : IEquatable<Element>
     public Element Mount<TProps>(Component<TProps> component, TProps props) => _window.MountIn(_id, component, props);
 
     /// <summary>Gets the ID of the Element within its window.</summary>
-    internal ElementId Id => _id;
+    public ElementId Id => _id;
+
+    /// <summary>Moves the Element after its siblings, so it and every Element below it are drawn over them.</summary>
+    /// <remarks>An Element that is already the last child of its parent stays where it is, and no frame is presented.</remarks>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
+    public void MoveToFront() => _window.MoveElementToFront(_id);
 
     /// <summary>Removes the Element and every Element below it, which unmounts the Components among them.</summary>
     /// <exception cref="InvalidOperationException">The Element was already removed, or the method is called from a thread other than the UI thread.</exception>

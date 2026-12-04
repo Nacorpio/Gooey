@@ -7,4 +7,5 @@ namespace Gooey.Rendering;
 /// <param name="QuadIndex">The number of quads of the draw list drawn before the run, which keeps Elements back to front.</param>
 /// <param name="Start">The index of the run's first glyph in <see cref="FramePacket.Glyphs"/>.</param>
 /// <param name="Count">The number of glyphs.</param>
-public readonly record struct GlyphRun(FontFace Face, float Size, Color Color, int QuadIndex, int Start, int Count);
+/// <param name="Bounds">The pixels the glyphs may paint, by which a backend may skip the run.</param>
+public readonly record struct GlyphRun(FontFace Face, float Size, Color Color, int QuadIndex, int Start, int Count, PixelRect Bounds);

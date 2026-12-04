@@ -5,9 +5,9 @@ namespace Gooey;
 
 /// <summary>A preallocated ring buffer that records the Invalidation Causes of one thread while it is open.</summary>
 /// <remarks>
-/// <para>A log records the writes that change a Signal on the thread that started it, in the order they happen. Start it on the UI thread: writes queued from other threads are applied there when the <see cref="FrameQueue"/> is drained, so the log records them at that moment, and it never sees the writes other threads apply to their own state. When a log is full, each new cause replaces the oldest one.</para>
-/// <para>While no log is open on any thread, recording costs one branch per write. Recording allocates nothing either way, because a log allocates its buffer when it starts.</para>
-/// <para>A cause holds the Signal's <see cref="Signal{T}.Id"/> and the reason, never the written value.</para>
+/// <para>A log records the writes that change a Signal, and the changes to windows and their Elements, made on the thread that started it, in the order they happen. Start it on the UI thread: writes queued from other threads are applied there when the <see cref="FrameQueue"/> is drained, so the log records them at that moment, and it never sees the writes other threads apply to their own state. When a log is full, each new cause replaces the oldest one.</para>
+/// <para>While no log is open on any thread, recording costs one branch per change. Recording allocates nothing either way, because a log allocates its buffer when it starts.</para>
+/// <para>A cause holds the Signal's <see cref="Signal{T}.Id"/>, or the window and the Element concerned, and the reason, never a written value.</para>
 /// <para>The causes can be read, and the log disposed, from any thread.</para>
 /// </remarks>
 /// <example>
@@ -17,7 +17,7 @@ namespace Gooey;
 /// unread.Value = 3;
 ///
 /// foreach (var cause in log.ToArray())
-///     Console.WriteLine($"Signal {cause.SignalId}: {cause.Reason}");
+///     Console.WriteLine($"{cause.Reason}: Signal {cause.SignalId}, Element {cause.Element}");
 /// </code>
 /// </example>
 public sealed class InvalidationCauseLog : IDisposable
@@ -108,14 +108,27 @@ public sealed class InvalidationCauseLog : IDisposable
     internal static void RecordSignalWrite(long signalId)
     {
         if (_open.Length != 0)
-            Record(signalId, InvalidationReason.SignalWrite);
+            Record(signalId, InvalidationReason.SignalWrite, 0, default);
+    }
+
+    /// <summary>Records a change to a window or one of its Elements, if any log is open.</summary>
+    /// <param name="windowId">The <see cref="Window.Id"/> of the window.</param>
+    /// <param name="element">The Element, or <see cref="ElementId.Root"/> for the window itself.</param>
+    /// <param name="reason">What happened.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void RecordElement(long windowId, ElementId element, InvalidationReason reason)
+    {
+        if (_open.Length != 0)
+            Record(0, reason, windowId, element);
     }
 
     /// <summary>Records a cause in every log the calling thread has open.</summary>
-    /// <param name="signalId">The <see cref="Signal{T}.Id"/> of the Signal.</param>
-    /// <param name="reason">Why the Signal changed.</param>
+    /// <param name="signalId">The <see cref="Signal{T}.Id"/> of the Signal, or <c>0</c>.</param>
+    /// <param name="reason">What happened.</param>
+    /// <param name="windowId">The <see cref="Window.Id"/> of the window concerned, or <c>0</c>.</param>
+    /// <param name="element">The Element concerned.</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Record(long signalId, InvalidationReason reason)
+    private static void Record(long signalId, InvalidationReason reason, long windowId, ElementId element)
     {
         // A thread-static list of logs would allocate the first time each writing thread touches it, so the open logs are filtered by thread instead.
         var threadId = Environment.CurrentManagedThreadId;
@@ -125,7 +138,7 @@ public sealed class InvalidationCauseLog : IDisposable
             if (log._threadId != threadId)
                 continue;
 
-            cause ??= new(Interlocked.Increment(ref _sequence), Stopwatch.GetTimestamp(), signalId, reason);
+            cause ??= new(Interlocked.Increment(ref _sequence), Stopwatch.GetTimestamp(), signalId, reason, windowId, element);
             lock (log._gate)
             {
                 log._causes[log._recorded % log._causes.Length] = cause.Value;
