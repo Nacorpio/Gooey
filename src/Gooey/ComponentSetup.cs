@@ -90,6 +90,7 @@ public sealed partial class ComponentSetup
     {
         VerifyRunning();
 
+        using var claim = HotReload.IsSupported ? OfferEmptied() : default;
         var box = _window.AddBoxTo(_parent, bounds, fill, cornerRadius);
         Adopt(box);
 
@@ -102,6 +103,7 @@ public sealed partial class ComponentSetup
     {
         VerifyRunning();
 
+        using var claim = HotReload.IsSupported ? OfferEmptied() : default;
         var text = _window.AddTextTo(_parent, origin, content, font, color);
         Adopt(text);
 
@@ -114,6 +116,7 @@ public sealed partial class ComponentSetup
     {
         VerifyRunning();
 
+        using var claim = HotReload.IsSupported ? HandOverEmptied() : default;
         var element = _window.MountIn(_parent, component, props, Environment);
         Track(element);
 
@@ -166,6 +169,10 @@ public sealed partial class ComponentSetup
         (_cleanups ??= []).Add(cleanup);
     }
 
+    /// <summary>Registers work to run after every other cleanup of the Component, even once the Component has run.</summary>
+    /// <param name="cleanup">The work.</param>
+    internal void CleanUpLast(Action cleanup) => (_cleanups ??= []).Insert(0, cleanup);
+
     /// <summary>Takes ownership of a subscription made while the Component runs.</summary>
     /// <param name="subscription">The subscription, which is disposed when the Component is unmounted.</param>
     /// <param name="target">The target of the subscription, which is kept alive until then.</param>
@@ -208,6 +215,9 @@ public sealed partial class ComponentSetup
 
             try
             {
+                if (HotReload.IsSupported && _window.Reload!.TryEmpty(id, ref failures))
+                    continue;
+
                 _window.RemoveElement(id);
             }
             catch (Exception exception)
@@ -265,6 +275,14 @@ public sealed partial class ComponentSetup
     /// <summary>Remembers an Element added through the setup.</summary>
     /// <param name="element">The Element.</param>
     private void Track(Element element) => _added.Add(element.Id);
+
+    /// <summary>Offers the Element that Hot Reload is mounting the Component into to the next Element the setup adds.</summary>
+    /// <returns>The offer, which ends when disposed.</returns>
+    private ReloadClaim OfferEmptied() => _window.Reload!.Offer(this);
+
+    /// <summary>Passes the Element that Hot Reload is mounting the Component into on to a child Component that returns it.</summary>
+    /// <returns>The loan, which ends when disposed.</returns>
+    private ReloadClaim HandOverEmptied() => _window.Reload!.HandOver(this);
 
     /// <summary>Throws unless the Component is still running.</summary>
     /// <exception cref="InvalidOperationException">The Component has already run.</exception>

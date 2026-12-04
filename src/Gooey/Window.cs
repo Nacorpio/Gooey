@@ -145,6 +145,7 @@ public sealed partial class Window : IDisposable
         var initialSize = _size;
         _renderThread = new Thread(() => RenderLoop(initialSize)) { IsBackground = true, Name = "Gooey render thread" };
         ReserveDamage();
+        StartHotReload();
         _platformWindow.Show();
         _renderThread.Start();
 
@@ -309,13 +310,20 @@ public sealed partial class Window : IDisposable
         VerifyUiThread();
         Elements.VerifyAlive(parent);
 
-        var setup = new ComponentSetup(this, parent, environment ?? Elements.Environment(parent));
+        var start = environment ?? Elements.Environment(parent);
+        var setup = new ComponentSetup(this, parent, start);
         var outer = ComponentSetup.Current;
         ComponentSetup.Current = setup;
         try
         {
+            if (HotReload.IsSupported)
+                Reload!.Enter(setup);
+
             var element = component(setup, props);
             var root = setup.VerifyRoot(element);
+            if (HotReload.IsSupported)
+                Reload!.Track(setup, root, new MountRecord<TProps>(component, props, start));
+
             if (setup.NeedsCleanup)
                 Elements.AttachSetup(root, setup);
 
@@ -720,6 +728,7 @@ public sealed partial class Window : IDisposable
             return;
 
         IsClosed = true;
+        StopHotReload();
         FrameQueue.WriteWaiting -= _platformWindow.RequestFrame;
 
         lock (_gate)

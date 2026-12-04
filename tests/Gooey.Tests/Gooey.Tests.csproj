@@ -5,6 +5,8 @@
     <RootNamespace>$(ProductName).Tests</RootNamespace>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <!-- The SDK turns Hot Reload off outside Debug, and CI runs the tests that cover it in Release. -->
+    <MetadataUpdaterSupport>true</MetadataUpdaterSupport>
   </PropertyGroup>
 
   <ItemGroup>

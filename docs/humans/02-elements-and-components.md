@@ -108,6 +108,7 @@ sequenceDiagram
 - Cleanup runs children before parents, each exactly once; within one Component, subscriptions end first and `OnCleanup` work runs last registered first.
 - A Signal or Signal Collection subscription made while the Component runs ends at unmount, and its target stays alive until then.
 - A Component that throws while it runs leaves no Elements and no subscriptions behind.
+- In a debug build, Hot Reload unmounts a changed Component and mounts it again into the same Element (see `10-developer-tools.md`).
 - `MountEach` mounts one child Component for each item of a Signal Collection (see `05-state-and-signals.md`).
 
 A Component binds Signals to the Elements it builds (see `05-state-and-signals.md`), and those Bindings end at unmount. Styles are not built yet.
