@@ -71,6 +71,33 @@ public readonly struct Element : IEquatable<Element>
     /// <exception cref="InvalidOperationException">The Element was removed, the Component did not add exactly one Element and return it, or the method is called from a thread other than the UI thread.</exception>
     public Element Mount<TProps>(Component<TProps> component, TProps props) => _window.MountIn(_id, component, props);
 
+    /// <summary>Applies the value of a Signal to a target now and after each change, until the Element is removed.</summary>
+    /// <typeparam name="TTarget">The type of the target.</typeparam>
+    /// <typeparam name="TValue">The type of the value.</typeparam>
+    /// <param name="signal">The Signal.</param>
+    /// <param name="target">What <paramref name="apply"/> receives with each value, such as a handle to the Element.</param>
+    /// <param name="apply">Applies a value. Make it <see langword="static"/> and reach what it changes through its first parameter.</param>
+    /// <returns>The Binding, which ends when disposed. It also ends when the Element is removed, and when the Component that was running while it was made is unmounted.</returns>
+    /// <remarks>
+    /// <para>
+    /// The methods generated for properties marked with <see cref="SignalBindableAttribute"/>, such as
+    /// <c>BindFill</c> of a <see cref="Box"/>, call this method. Call it directly to bind something that is no property.
+    /// </para>
+    /// <para>
+    /// A write from another thread is applied at the next frame boundary, if the Signal was created on the UI thread
+    /// after the window.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// Element element = box;
+    /// element.Bind(online, box, static (box, online) =&gt; box.Fill = online ? Color.White : Color.Black);
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="signal"/> or <paramref name="apply"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
+    public IDisposable Bind<TTarget, TValue>(Signal<TValue> signal, TTarget target, Action<TTarget, TValue> apply) => _window.BindTo(_id, signal, target, apply);
+
     /// <summary>Gets the ID of the Element within its window.</summary>
     internal ElementId Id => _id;
 

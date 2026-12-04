@@ -51,6 +51,9 @@ internal sealed class ElementStore
     /// <summary>The number of Elements with a setup.</summary>
     private int _setupCount;
 
+    /// <summary>The latest Binding of each Element, linked to the ones made before it.</summary>
+    private Binding?[] _binding = new Binding?[InitialCapacity];
+
     /// <summary>The first index on the free list.</summary>
     private int _firstFree;
 
@@ -194,6 +197,38 @@ internal sealed class ElementStore
             last = last.Outer;
 
         last.Outer = setup;
+    }
+
+    /// <summary>Keeps a Binding until it ends or its Element is removed.</summary>
+    /// <param name="binding">The Binding.</param>
+    /// <exception cref="InvalidOperationException">The Element was removed.</exception>
+    public void AttachBinding(Binding binding)
+    {
+        var index = Index(binding.Element);
+        if (_binding[index] is { } latest)
+        {
+            latest.Previous = binding;
+            binding.Next = latest;
+        }
+
+        _binding[index] = binding;
+    }
+
+    /// <summary>Forgets a Binding that has ended.</summary>
+    /// <param name="binding">The Binding, whose Element is still in the tree.</param>
+    public void DetachBinding(Binding binding)
+    {
+        var index = Index(binding.Element);
+        if (binding.Previous is { } previous)
+            previous.Next = binding.Next;
+        else
+            _binding[index] = binding.Next;
+
+        if (binding.Next is { } next)
+            next.Previous = binding.Previous;
+
+        binding.Previous = null;
+        binding.Next = null;
     }
 
     /// <summary>Detaches the setups of an Element and of every Element below it.</summary>
@@ -432,6 +467,9 @@ internal sealed class ElementStore
     /// <param name="index">The index of an Element with no children left.</param>
     private void Free(int index)
     {
+        while (_binding[index] is { } binding)
+            binding.Dispose();
+
         if (_kind[index] == ElementKind.Box)
         {
             BoxCount--;
@@ -499,6 +537,7 @@ internal sealed class ElementStore
     {
         var capacity = _kind.Length * 2;
         Array.Resize(ref _setup, capacity);
+        Array.Resize(ref _binding, capacity);
         Array.Resize(ref _generation, capacity);
         Array.Resize(ref _parent, capacity);
         Array.Resize(ref _firstChild, capacity);

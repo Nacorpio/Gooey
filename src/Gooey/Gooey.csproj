@@ -6,4 +6,9 @@
     <Description>The core of $(ProductName): Elements, Signals, layout, styling and Commands, with no platform or GPU code.</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Generates the Binding methods of the built-in primitives; the core never references the generators at run time. -->
+    <ProjectReference Include="..\Gooey.Generators\Gooey.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
 </Project>

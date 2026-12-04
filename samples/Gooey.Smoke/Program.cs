@@ -12,7 +12,8 @@ namespace Gooey.Smoke;
 /// <remarks>
 /// <para>
 /// The app invokes a Command by name. Then it opens a window that draws a Box and a line of text on its render thread,
-/// checks that it presents its first frame, one frame for a resize and none while idle, and closes it. With
+/// checks that it presents its first frame, one frame for a resize, one for a write to the bound text and none while
+/// idle, and closes it. With
 /// <c>--interactive</c> the window stays open until the user closes it.
 /// </para>
 /// <para>
@@ -45,7 +46,8 @@ public static class Program
         {
             Background = new Color(0.16f, 0.38f, 0.72f),
         };
-        window.Mount(Banner, "Gooey draws text with HarfBuzz");
+        var message = new Signal<string>("Gooey draws text with HarfBuzz");
+        window.Mount(Banner, message);
 
         if (args.Contains("--interactive"))
         {
@@ -65,6 +67,10 @@ public static class Program
         if (!WaitForFrames(platform, window, 2))
             return Fail("The window presented no frame after a resize.");
 
+        message.Value = "Gooey binds Signals without reflection";
+        if (!WaitForFrames(platform, window, 3))
+            return Fail("The window presented no frame after a write to a bound Signal.");
+
         var idleUntil = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
         while (Stopwatch.GetTimestamp() < idleUntil)
         {
@@ -73,23 +79,23 @@ public static class Program
         }
 
         window.Flush();
-        if (window.Timeline.FramesPresented != 2)
-            return Fail($"The window presented {window.Timeline.FramesPresented} frames instead of 2.");
+        if (window.Timeline.FramesPresented != 3)
+            return Fail($"The window presented {window.Timeline.FramesPresented} frames instead of 3.");
 
         window.Close();
-        Console.WriteLine("Gooey smoke app invoked a Command, drew a Box and a line of text, presented 2 frames and none while idle, and ran to a clean exit.");
+        Console.WriteLine("Gooey smoke app invoked a Command, drew a Box and a line of text, bound a Signal, presented 3 frames and none while idle, and ran to a clean exit.");
 
         return 0;
     }
 
     /// <summary>A Component that shows a line of text on a rounded Box.</summary>
     /// <param name="setup">The setup.</param>
-    /// <param name="message">The text.</param>
+    /// <param name="message">The text, bound to the Text.</param>
     /// <returns>The Box.</returns>
-    private static Element Banner(ComponentSetup setup, string message)
+    private static Element Banner(ComponentSetup setup, Signal<string> message)
     {
         var box = setup.AddBox(new Rect(16f, 16f, 320f, 48f), Color.White, cornerRadius: 8f);
-        box.AddText(new Point(28f, 26f), message, new Font("Segoe UI", 20f), Color.Black);
+        box.AddText(new Point(28f, 26f), "", new Font("Segoe UI", 20f), Color.Black).BindContent(message);
 
         return box;
     }

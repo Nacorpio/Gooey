@@ -129,6 +129,7 @@ public sealed class Window : IDisposable
         _platformWindow = platform.CreateWindow(options, new Events(this));
         _size = _platformWindow.ClientSize;
         _nativeSurface = _platformWindow.Surface;
+        FrameQueue.WriteWaiting += _platformWindow.RequestFrame;
 
         var initialSize = _size;
         _renderThread = new Thread(() => RenderLoop(initialSize)) { IsBackground = true, Name = "Gooey render thread" };
@@ -164,7 +165,8 @@ public sealed class Window : IDisposable
     /// <remarks>
     /// <para>
     /// The window uses the Frame Queue its UI thread already has, or creates one when there is none. Signals created on
-    /// the UI thread after the window opened queue their writes from other threads here.
+    /// the UI thread after the window opened queue their writes from other threads here, and a queued write requests a
+    /// frame, so it is applied even while the window is idle.
     /// </para>
     /// </remarks>
     public FrameQueue FrameQueue { get; }
@@ -293,6 +295,34 @@ public sealed class Window : IDisposable
             setup.Finish();
             ComponentSetup.Current = outer;
         }
+    }
+
+    /// <summary>Applies the value of a Signal now and after each change, until an Element is removed.</summary>
+    /// <typeparam name="TTarget">The type of the target.</typeparam>
+    /// <typeparam name="TValue">The type of the value.</typeparam>
+    /// <param name="id">The Element.</param>
+    /// <param name="signal">The Signal.</param>
+    /// <param name="target">What <paramref name="apply"/> receives with each value.</param>
+    /// <param name="apply">Applies a value.</param>
+    /// <returns>The Binding.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="signal"/> or <paramref name="apply"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
+    internal IDisposable BindTo<TTarget, TValue>(ElementId id, Signal<TValue> signal, TTarget target, Action<TTarget, TValue> apply)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        ArgumentNullException.ThrowIfNull(apply);
+
+        VerifyUiThread();
+        Elements.VerifyAlive(id);
+
+        apply(target, signal.Value);
+
+        var binding = new Binding<TTarget, TValue>(this, id, target, apply);
+        Elements.AttachBinding(binding);
+        binding.Subscription = signal.SubscribeUnowned(binding, static (binding, value) => binding.Apply(value));
+        ComponentSetup.Current?.Own(binding, binding);
+
+        return binding;
     }
 
     /// <summary>Unmounts the Components of an Element and below it, removes them all, and presents a frame.</summary>
@@ -592,6 +622,7 @@ public sealed class Window : IDisposable
             return;
 
         IsClosed = true;
+        FrameQueue.WriteWaiting -= _platformWindow.RequestFrame;
 
         lock (_gate)
         {
@@ -706,7 +737,7 @@ public sealed class Window : IDisposable
 
     /// <summary>Throws unless the caller is on the UI thread.</summary>
     /// <exception cref="InvalidOperationException">The caller is on another thread.</exception>
-    private void VerifyUiThread()
+    internal void VerifyUiThread()
     {
         if (Environment.CurrentManagedThreadId != _uiThreadId)
             throw new InvalidOperationException("A window may only be changed on the thread that created it.");

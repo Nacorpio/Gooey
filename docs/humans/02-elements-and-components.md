@@ -102,7 +102,7 @@ sequenceDiagram
 - A Signal or Signal Collection subscription made while the Component runs ends at unmount, and its target stays alive until then.
 - A Component that throws while it runs leaves no Elements and no subscriptions behind.
 
-Signal bindings, the Environment and Styles are not built yet.
+A Component binds Signals to the Elements it builds (see `05-state-and-signals.md`), and those Bindings end at unmount. The Environment and Styles are not built yet.
 
 ## How Elements are stored
 
