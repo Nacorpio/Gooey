@@ -279,9 +279,9 @@ internal sealed unsafe class PictureTextureCache : IDisposable
         _heap->Release();
     }
 
-    /// <summary>Gets what is held of a picture the last <see cref="BeginFrame"/> named.</summary>
+    /// <summary>Gets the shader resource view of the texture of a picture that was uploaded and that the last <see cref="BeginFrame"/> named.</summary>
     /// <param name="picture">The picture.</param>
-    /// <returns>The texture, and the shader resource view of it.</returns>
+    /// <returns>The GPU handle of the view in <see cref="Heap"/>.</returns>
     public D3D12_GPU_DESCRIPTOR_HANDLE View(Picture picture) => new()
     {
         ptr = _heap->GetGPUDescriptorHandleForHeapStart().ptr + ((ulong)_textures[picture].Descriptor * _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)),

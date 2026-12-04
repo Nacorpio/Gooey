@@ -26,6 +26,7 @@ mindmap
     Platform
       Platform interface per OS
       GPU backend interface
+      Picture decoder
       Damage merging strategy
     Development
       Hot Reload strategy
@@ -43,7 +44,7 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 
 | Pattern | Where | Why it fits |
 | --- | --- | --- |
-| Strategy | Behaviors, layouts, GPU backends, platform layer, damage merging (`IDamageStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
+| Strategy | Behaviors, layouts, GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
 | Chain of responsibility | Interceptors, then Behaviors | Each link can handle an Input Event or pass it on, in a fixed and inspectable order |
 | Command | Commands and the Command registry | One intent, many triggers: keys, buttons, palette, Agents |
 | Observer | Signals | Only readers of a changed value update |
@@ -54,6 +55,21 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 | Object pool and ring buffer | GPU upload buffers, Frame Timeline, text run cache | Reuse instead of allocate |
 
 Patterns that would put a virtual call or an allocation on every Element in every frame, such as deep inheritance hierarchies or a visitor over objects, are avoided in hot paths.
+
+## Example: another picture decoder
+
+Encoded pictures reach Gooey through `IPictureDecoder`. An app that needs a format Windows has no codec for, or wants to decode with a library of its own, provides one: to every window through its platform, or to a window or a subtree through the Environment.
+
+```csharp
+public sealed class QoiDecoder(IPictureDecoder fallback) : IPictureDecoder
+{
+    public Picture Decode(ReadOnlySpan<byte> encoded) =>
+        encoded.StartsWith("qoif"u8) ? DecodeQoi(encoded) : fallback.Decode(encoded);
+}
+
+var environment = EnvironmentValues.Empty.With<IPictureDecoder>(new QoiDecoder(platform.PictureDecoder));
+using var window = new Window(platform, gpu, new WindowOptions("Gallery", new PixelSize(800, 600)) { Environment = environment });
+```
 
 ## Example: replacing a Behavior
 

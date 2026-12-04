@@ -149,7 +149,7 @@ flowchart LR
     Window -- "FramePacket" --> Choice{"GPU backend"}
     Choice -- "RecordingGpuBackend" --> Draw["Recorded draw lists:<br/>exact asserts, no pixels"]
     Choice -- "Direct3D 12 on WARP" --> Pixels["Offscreen texture:<br/>Capture() pixels, golden images"]
-    Window -- "FrameRecord per frame" --> Timeline["Frame Timeline:<br/>frames, times, allocations"]
+    Window -- "FrameRecord per frame" --> Timeline["Frame Timeline:<br/>frames, times, allocations,<br/>picture uploads"]
 ```
 
 ```csharp
