@@ -40,7 +40,7 @@ Because Behaviors and Visuals never overlap, you can restyle a Button completely
 
 ## The Element tree, today
 
-A window holds a tree of Elements. The primitives are Box and Text, and either can hold children (`docs/specs/core-framework/issues/15-nest-elements-and-remove-them.md`).
+A window holds a tree of Elements. The primitives are Box, Text and Group, which draws nothing and only holds other Elements, and any of them can hold children (`docs/specs/core-framework/issues/15-nest-elements-and-remove-them.md`).
 
 ```csharp
 var card = window.AddBox(new Rect(8f, 8f, 200f, 80f), Color.White, cornerRadius: 8f);
@@ -48,12 +48,18 @@ card.AddText(new Point(16f, 16f), "Hello", new Font("Segoe UI", 16f), Color.Blac
 
 Element element = card; // a handle to any kind of Element
 element.Remove();       // removes the card and the Text in it
+
+Element toolbar = window.AddGroup();
+Element first = toolbar.AddGroup();
+Element second = toolbar.AddGroup();
+second.MoveBefore(first); // reorders siblings, with their subtrees
+second.MoveToEnd();
 ```
 
 - Elements draw in tree order: a parent before its children, and earlier siblings before later ones.
 - Positions do not depend on the parent. Every Element is placed from the top-left corner of the client area until layout arrives.
 - Removing an Element removes its whole subtree. Using a handle to a removed Element throws `InvalidOperationException`, even after a new Element reuses its storage.
-- Any number of additions and removals before a frame present one frame.
+- Any number of additions, moves and removals before a frame present one frame. A move changes the order only among siblings, and runs no Component again.
 
 The store keeps the tree as index columns (parent, first child, siblings), and puts the index of a removed Element on a free list for the next one.
 
@@ -101,6 +107,7 @@ sequenceDiagram
 - Cleanup runs children before parents, each exactly once; within one Component, subscriptions end first and `OnCleanup` work runs last registered first.
 - A Signal or Signal Collection subscription made while the Component runs ends at unmount, and its target stays alive until then.
 - A Component that throws while it runs leaves no Elements and no subscriptions behind.
+- `MountEach` mounts one child Component for each item of a Signal Collection (see `05-state-and-signals.md`).
 
 Signal bindings, the Environment and Styles are not built yet.
 

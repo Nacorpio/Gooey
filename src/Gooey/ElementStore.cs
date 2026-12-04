@@ -19,7 +19,7 @@ namespace Gooey;
 /// whose size is the size of its shaped line, the fill as its color, and the text columns.
 /// </para>
 /// </remarks>
-internal sealed class ElementStore
+internal sealed partial class ElementStore
 {
     /// <summary>The number of Elements the arrays hold before they first grow.</summary>
     private const int InitialCapacity = 16;
@@ -342,6 +342,9 @@ internal sealed class ElementStore
         var glyph = 0;
         for (var i = _firstChild[None]; i != None; i = Following(i))
         {
+            if (_kind[i] == ElementKind.Group)
+                continue;
+
             if (_kind[i] == ElementKind.Box)
             {
                 quads[quad++] = new Quad(_bounds[i], _fill[i], _cornerRadius[i]);
@@ -436,7 +439,7 @@ internal sealed class ElementStore
         {
             BoxCount--;
         }
-        else
+        else if (_kind[index] == ElementKind.Text)
         {
             TextCount--;
             GlyphCount -= _glyphCount[index];
@@ -525,5 +528,8 @@ internal sealed class ElementStore
 
         /// <summary>One line of shaped text.</summary>
         Text,
+
+        /// <summary>Nothing of its own; it only holds children.</summary>
+        Group,
     }
 }

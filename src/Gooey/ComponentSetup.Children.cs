@@ -1,0 +1,29 @@
+namespace Gooey;
+
+/// <content>Groups and the children of Signal Collections.</content>
+public sealed partial class ComponentSetup
+{
+    /// <inheritdoc cref="Element.AddGroup"/>
+    /// <summary>Adds a Group where the Component is mounted: an Element that draws nothing and only holds children.</summary>
+    public Element AddGroup()
+    {
+        VerifyRunning();
+
+        var group = _window.AddGroupTo(_parent);
+        Track(group);
+
+        return group;
+    }
+
+    /// <inheritdoc cref="Element.MountEach"/>
+    /// <summary>Shows one child Component for each item of a Signal Collection, where this Component is mounted.</summary>
+    public Element MountEach<TItem>(SignalCollection<TItem> items, Component<TItem> component)
+    {
+        VerifyRunning();
+
+        var group = _window.MountEachIn(_parent, items, component);
+        Track(group);
+
+        return group;
+    }
+}

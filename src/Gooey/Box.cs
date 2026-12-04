@@ -21,7 +21,7 @@ namespace Gooey;
 /// box.Fill = new Color(0.8f, 0.2f, 0.2f);
 /// </code>
 /// </example>
-public readonly struct Box : IEquatable<Box>
+public readonly partial struct Box : IEquatable<Box>
 {
     /// <summary>The window that stores the Box.</summary>
     private readonly Window _window;

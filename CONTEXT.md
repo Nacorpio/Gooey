@@ -18,6 +18,10 @@ _Avoid_: Rectangle, panel, div
 The primitive text Element: one line of text in one font, size and color, shaped with HarfBuzz and drawn as one Glyph Run. Not to be confused with the Text Box Component, which edits text.
 _Avoid_: Label, text block, run
 
+**Group**:
+The primitive Element that draws nothing and only holds child Elements, so they can be moved or removed as one. Not to be confused with the Tab Group.
+_Avoid_: Container, fragment, wrapper
+
 **Glyph Run**:
 The shaped glyphs of one Text in a frame's draw list, each a glyph index placed at a pen position on the baseline, drawn from the Glyph Atlas.
 _Avoid_: Text run, shaped string

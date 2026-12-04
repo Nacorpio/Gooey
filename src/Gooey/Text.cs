@@ -23,7 +23,7 @@ namespace Gooey;
 /// text.Content = "Goodbye";
 /// </code>
 /// </example>
-public readonly struct Text : IEquatable<Text>
+public readonly partial struct Text : IEquatable<Text>
 {
     /// <summary>The window that stores the Text.</summary>
     private readonly Window _window;

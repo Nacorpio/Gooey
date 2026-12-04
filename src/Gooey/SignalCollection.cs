@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Runtime.ExceptionServices;
 
 namespace Gooey;
 
@@ -9,6 +10,8 @@ namespace Gooey;
 /// <para>A Signal Collection holds each subscribed target weakly, so subscribing does not keep the target alive. Once the target is collected, its subscription ends on its own. Pass a <see langword="static"/> lambda as the callback so it does not capture the target.</para>
 /// <para>A subscription made while a Component runs ends when that Component is unmounted, and keeps its target alive until then; see <see cref="ComponentSetup"/>.</para>
 /// <para>Edits made inside a batch, begun with <see cref="BeginBatch"/>, are reported together in the order they were made when the batch ends. An edit a subscriber makes while changes are being reported is reported after them.</para>
+/// <para>A subscriber is told only about the edits made after it subscribed, even ones made earlier that are not reported yet, so a copy it takes of the items as it subscribes stays in step.</para>
+/// <para>A subscriber that throws does not keep a change from the other subscribers, or later changes from being reported. Its exception is thrown once they all have been, from the edit or from the end of the batch.</para>
 /// <para>Each edit that changes the collection is recorded as an Invalidation Cause, with the collection's <see cref="Id"/>, in every <see cref="InvalidationCauseLog"/> open on the thread that applies the edit.</para>
 /// <para>Reads happen on the UI thread. An edit from another thread is queued in the <see cref="FrameQueue"/> of the thread that created the collection, and is applied and reported when that queue is drained at the next frame boundary. Queued edits are applied in the order they were made and reported together, like a batch. Each index is checked against the collection as it is when the edit is applied: an edit whose index is then out of range is discarded. <see cref="Add"/> from another thread adds the item at the end of the collection as it is then.</para>
 /// <para>Reporting a change, and queueing and applying edits from other threads, allocate nothing once subscribed and warmed up.</para>
@@ -26,6 +29,9 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
     /// <summary>The index of a queued insert that adds the item at the end of the collection as it is when the edit is applied.</summary>
     private const int AtEnd = -1;
 
+    /// <summary>The index of a queued removal that removes every item the collection holds when the edit is applied.</summary>
+    private const int Everything = -2;
+
     /// <summary>The items, in order.</summary>
     private readonly List<T> _items;
 
@@ -40,6 +46,9 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
 
     /// <summary>Whether changes are being reported to subscribers right now.</summary>
     private bool _reporting;
+
+    /// <summary>The number of changes made since the collection was created.</summary>
+    private long _changeCount;
 
     /// <summary>The Frame Queue that holds edits from other threads, or <see langword="null"/> to edit directly on every thread.</summary>
     private readonly FrameQueue? _frameQueue = FrameQueue.Current;
@@ -147,6 +156,23 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
         Report(new(CollectionChangeKind.Remove, index, index, item, default));
     }
 
+    /// <summary>Removes every item, and reports one <see cref="CollectionChangeKind.Remove"/> change for each, last item first, together.</summary>
+    /// <remarks>Clearing an empty collection reports nothing. From another thread, the items removed are those the collection holds when the edit is applied.</remarks>
+    public void Clear()
+    {
+        if (_frameQueue is { IsOnUiThread: false })
+        {
+            Queue(new(CollectionChangeKind.Remove, Everything, Everything, default!));
+            return;
+        }
+
+        using (BeginBatch())
+        {
+            for (var i = _items.Count - 1; i >= 0; i--)
+                RemoveAt(i);
+        }
+    }
+
     /// <summary>Moves an item to another index and reports a <see cref="CollectionChangeKind.Move"/> change.</summary>
     /// <param name="oldIndex">The index of the item to move.</param>
     /// <param name="newIndex">The index the item has after the move, from 0 to <see cref="Count"/> minus 1.</param>
@@ -198,7 +224,7 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(onChanged);
 
-        var subscriber = new Subscriber<TTarget>(this, target, onChanged);
+        var subscriber = new Subscriber<TTarget>(this, target, onChanged) { FirstChange = _changeCount };
         _subscribers = [.. _subscribers, subscriber];
         ComponentSetup.Current?.Own(subscriber, target);
         return subscriber;
@@ -252,6 +278,9 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
             case CollectionChangeKind.Insert when edit.Index <= count:
                 Insert(edit.Index, edit.Item);
                 break;
+            case CollectionChangeKind.Remove when edit.Index == Everything:
+                Clear();
+                break;
             case CollectionChangeKind.Remove when edit.Index < count:
                 RemoveAt(edit.Index);
                 break;
@@ -286,6 +315,7 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
     {
         InvalidationCauseLog.RecordSignalWrite(Id);
         _pending.Add(change);
+        _changeCount++;
         if (_batchDepth == 0)
             ReportPending();
     }
@@ -309,28 +339,47 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
         if (_reporting)
             return;
 
+        List<Exception>? failures = null;
         _reporting = true;
         try
         {
             for (var i = 0; i < _pending.Count; i++)
-                Deliver(_pending[i]);
+                Deliver(_pending[i], _changeCount - _pending.Count + i, ref failures);
         }
         finally
         {
             _pending.Clear();
             _reporting = false;
         }
+
+        if (failures is [var only])
+            ExceptionDispatchInfo.Throw(only);
+
+        if (failures is not null)
+            throw new AggregateException("More than one subscriber of a Signal Collection failed.", failures);
     }
 
-    /// <summary>Delivers a change to every subscriber.</summary>
+    /// <summary>Delivers a change to every subscriber that had subscribed when it was made.</summary>
     /// <param name="change">The change to deliver.</param>
-    private void Deliver(in CollectionChange<T> change)
+    /// <param name="number">The number of changes made before this one.</param>
+    /// <param name="failures">Collects the exceptions the subscribers throw.</param>
+    private void Deliver(in CollectionChange<T> change, long number, ref List<Exception>? failures)
     {
         // A subscriber may unsubscribe while being notified, which replaces the array, so iterate the array this change started with.
         foreach (var subscriber in _subscribers)
         {
-            if (!subscriber.IsDisposed && !subscriber.Notify(change))
-                Remove(subscriber);
+            if (subscriber.IsDisposed || number < subscriber.FirstChange)
+                continue;
+
+            try
+            {
+                if (!subscriber.Notify(change))
+                    Remove(subscriber);
+            }
+            catch (Exception exception)
+            {
+                (failures ??= []).Add(exception);
+            }
         }
     }
 
@@ -357,7 +406,7 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
 
     /// <summary>An edit made from another thread, waiting for the next drain of the Frame Queue.</summary>
     /// <param name="Kind">The kind of edit.</param>
-    /// <param name="Index">The index to insert at, remove, replace or move to, or <see cref="AtEnd"/> to add at the end.</param>
+    /// <param name="Index">The index to insert at, remove, replace or move to, <see cref="AtEnd"/> to add at the end, or <see cref="Everything"/> to remove every item.</param>
     /// <param name="OldIndex">The index a moved item comes from. For the other kinds, the same as <paramref name="Index"/>.</param>
     /// <param name="Item">The item to insert or the new item of a replacement. For the other kinds, <see langword="default"/>.</param>
     private readonly record struct QueuedEdit(CollectionChangeKind Kind, int Index, int OldIndex, T Item);
@@ -373,6 +422,9 @@ public sealed class SignalCollection<T> : IReadOnlyList<T>, IQueuedWrite
 
         /// <summary>Gets whether the subscription was disposed, so a notification already under way skips it.</summary>
         public bool IsDisposed { get; private set; }
+
+        /// <summary>Gets the number of changes made before the subscription, which it is not told about.</summary>
+        public long FirstChange { get; init; }
 
         /// <inheritdoc/>
         public void Dispose()

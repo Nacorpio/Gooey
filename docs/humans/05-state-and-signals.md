@@ -126,6 +126,7 @@ messages.Insert(0, pinned);     // Insert at 0.
 messages.Move(1, 0);            // Move from 1 to 0.
 messages[1] = pinned with { Read = true }; // Replace at 1.
 messages.RemoveAt(0);           // Remove at 0.
+messages.Clear();               // Remove of each item, last first, reported together.
 
 using (messages.BeginBatch())
 {
@@ -138,8 +139,58 @@ using (messages.BeginBatch())
 - Edits inside a batch are reported together, in order, when the batch ends. Batches can nest; the outermost one reports.
 - Replacing an item with an equal one, or moving an item to its own index, reports nothing.
 - Subscriptions hold their target weakly, like a Signal's, and reporting a change allocates nothing once subscribers are in place.
+- A subscriber is told only about the edits made after it subscribed, even when it subscribes during a batch, so a copy of the items it takes at that moment stays in step.
+- A subscriber that throws does not keep changes from the others; its exception is thrown once every change has been reported.
 - Each edit is an Invalidation Cause carrying the collection's `Id`.
 - Edits from other threads follow the Signal rule: a collection created on the UI thread queues them in the Frame Queue, and the drain applies them in order and reports them together, like a batch. The queue holds the edit, not a change, so each index is checked against the collection as it is at the drain; an edit whose index is out of range by then is discarded. `Add` from another thread appends to the collection as it is at the drain, so it is the safe way to stream items in.
+
+## One Component per item
+
+A Component shows a Signal Collection by mounting one child Component for each item. The item is the child's props:
+
+```csharp
+sealed record Message(float Top, string Body);
+
+static Element Row(ComponentSetup setup, Message message) =>
+    setup.AddText(new Point(16f, message.Top), message.Body, new Font("Segoe UI", 14f), Color.Black);
+
+static Element Conversation(ComponentSetup setup, SignalCollection<Message> messages)
+{
+    var panel = setup.AddBox(new Rect(0f, 0f, 320f, 480f), Color.White);
+    panel.MountEach(messages, Row); // A Group inside the panel that holds one Row per message.
+
+    return panel;
+}
+
+var messages = new SignalCollection<Message>(); // After the window, so other threads' edits are queued.
+window.Mount(Conversation, messages);
+messages.Add(new Message(16f, "Hello"));        // Runs Row once. No other Row runs or is shaped.
+```
+
+`MountEach` is on `Window`, `Element`, `Box`, `Text` and `ComponentSetup`. It adds a **Group**, an Element that draws nothing, and returns it, so the rows keep their place among their siblings.
+
+```mermaid
+flowchart LR
+    Edit["Edit of the collection"] --> Kind{"Kind"}
+    Kind -- Insert --> Mount["Mount one child<br/>and move it to its place"]
+    Kind -- Remove --> Unmount["Remove one child<br/>and run its cleanup"]
+    Kind -- Move --> Move["Move one child<br/>nothing runs or is shaped"]
+    Kind -- Replace --> Swap["Remove the old child,<br/>mount one for the new item"]
+    Mount --> Frame["One frame, however many edits"]
+    Unmount --> Frame
+    Move --> Frame
+    Swap --> Frame
+```
+
+- A child runs once. To change what a row shows without replacing it, keep that state in Signals the item holds.
+- Resetting the list is `Clear` and then `Add`, inside a batch.
+- Edits from another thread are applied at the next frame boundary, in the order they were made. As for Signals, a queued edit does not yet request a frame on its own.
+- Each edit is an Invalidation Cause with the collection's `Id`.
+- Removing the Group, or any Element above it, unmounts every child and ends the subscription to the collection.
+- Order is draw order. Positions are still absolute, so a row stays where it was built until layout and the virtualized list arrive in M3. Every item gets a child, visible or not.
+- A child removed through its own Element stays away until its item is replaced, and a child that throws while it is mounted leaves its item without one. Edits keep landing in the right places either way.
+
+`MountEach` uses only public APIs (`AddGroup`, `Mount`, `MoveBefore`, `MoveToEnd`, `IsRemoved` and `Subscribe`), so an app or Extension can write a list of its own that treats changes differently.
 
 ## The Environment
 

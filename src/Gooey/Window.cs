@@ -30,7 +30,7 @@ namespace Gooey;
 /// platform.Run();
 /// </code>
 /// </example>
-public sealed class Window : IDisposable
+public sealed partial class Window : IDisposable
 {
     /// <summary>The platform, which waits for the render thread without blocking messages the operating system sends.</summary>
     private readonly IPlatform _platform;
