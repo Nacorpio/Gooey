@@ -34,19 +34,22 @@ public sealed class HeadlessWindow : IDisposable
     /// <summary>Creates a headless window that renders with a GPU backend, and requests its first frame.</summary>
     /// <param name="gpu">The GPU backend, such as a <see cref="RecordingGpuBackend"/> or the Direct3D 12 backend on WARP.</param>
     /// <param name="size">The client size, in physical pixels.</param>
-    public HeadlessWindow(IGpuBackend gpu, PixelSize size)
+    /// <param name="environment">The values the test provides to every Component in the window, or <see langword="null"/> for none.</param>
+    public HeadlessWindow(IGpuBackend gpu, PixelSize size, EnvironmentValues? environment = null)
     {
         ArgumentNullException.ThrowIfNull(gpu);
 
         Gpu = gpu;
-        Window = new Window(Platform, gpu, new WindowOptions("Gooey headless window", size));
+        Window = new Window(Platform, gpu, new WindowOptions("Gooey headless window", size) { Environment = environment ?? EnvironmentValues.Empty });
     }
 
     /// <summary>Opens a headless window that renders through Direct3D 12 on the WARP software adapter, as CI runners without a GPU do.</summary>
     /// <param name="size">The client size, in physical pixels.</param>
+    /// <param name="environment">The values the test provides to every Component in the window, or <see langword="null"/> for none.</param>
     /// <returns>The new window, with its first frame requested.</returns>
     [SupportedOSPlatform("windows10.0.19045")]
-    public static HeadlessWindow OpenOnWarp(PixelSize size) => new(new Direct3D12Backend { UseWarp = true }, size);
+    public static HeadlessWindow OpenOnWarp(PixelSize size, EnvironmentValues? environment = null) =>
+        new(new Direct3D12Backend { UseWarp = true }, size, environment);
 
     /// <summary>Gets the platform that runs the window's frames.</summary>
     public HeadlessPlatform Platform { get; } = new();

@@ -143,9 +143,10 @@ using (messages.BeginBatch())
 
 ## The Environment
 
-Values that many Components need, such as the Theme, services and the Command registry, are read from the **Environment** instead of being passed through every Component. A subtree can provide its own values, for example its own Theme.
+Values that many Components need, such as the Theme, services and the Command registry, are read from the **Environment** instead of being passed through every Component. A subtree can provide its own values, for example its own Theme. A value that changes over time is provided as a Signal, so only the Elements that read it update.
 
 ```csharp
-// Planned API.
-var connection = context.Environment.Get<Connection>();
+var connection = setup.Environment.Get<Connection>();
 ```
+
+See [The Environment in 02 Elements and Components](02-elements-and-components.md#the-environment).

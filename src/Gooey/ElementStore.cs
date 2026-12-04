@@ -19,7 +19,7 @@ namespace Gooey;
 /// whose size is the size of its shaped line, the fill as its color, and the text columns.
 /// </para>
 /// </remarks>
-internal sealed class ElementStore
+internal sealed partial class ElementStore
 {
     /// <summary>The number of Elements the arrays hold before they first grow.</summary>
     private const int InitialCapacity = 16;
@@ -449,6 +449,7 @@ internal sealed class ElementStore
         }
 
         _generation[index]++;
+        _environment[index] = null!;
         _lastChild[index] = None;
         _nextSibling[index] = _firstFree;
         _firstFree = index;
@@ -479,6 +480,7 @@ internal sealed class ElementStore
         var previous = _lastChild[parentIndex];
         _kind[index] = kind;
         _parent[index] = parentIndex;
+        _environment[index] = _environment[parentIndex];
         _firstChild[index] = None;
         _lastChild[index] = None;
         _previousSibling[index] = previous;
@@ -499,6 +501,7 @@ internal sealed class ElementStore
     {
         var capacity = _kind.Length * 2;
         Array.Resize(ref _setup, capacity);
+        Array.Resize(ref _environment, capacity);
         Array.Resize(ref _generation, capacity);
         Array.Resize(ref _parent, capacity);
         Array.Resize(ref _firstChild, capacity);

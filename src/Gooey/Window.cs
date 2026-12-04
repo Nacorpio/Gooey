@@ -30,7 +30,7 @@ namespace Gooey;
 /// platform.Run();
 /// </code>
 /// </example>
-public sealed class Window : IDisposable
+public sealed partial class Window : IDisposable
 {
     /// <summary>The platform, which waits for the render thread without blocking messages the operating system sends.</summary>
     private readonly IPlatform _platform;
@@ -123,9 +123,11 @@ public sealed class Window : IDisposable
         _platform = platform;
         _fonts = platform.Fonts;
         _gpu = gpu;
-        _uiThreadId = Environment.CurrentManagedThreadId;
+        _uiThreadId = System.Environment.CurrentManagedThreadId;
         _ownsFrameQueue = FrameQueue.Current is null;
         FrameQueue = FrameQueue.Current ?? new FrameQueue();
+        Environment = CreateEnvironment(options.Environment);
+        Elements.SetEnvironment(ElementId.Root, Environment);
         _platformWindow = platform.CreateWindow(options, new Events(this));
         _size = _platformWindow.ClientSize;
         _nativeSurface = _platformWindow.Surface;
@@ -256,18 +258,19 @@ public sealed class Window : IDisposable
     /// <param name="parent">The parent, or <see cref="ElementId.Root"/> for the window.</param>
     /// <param name="component">The Component.</param>
     /// <param name="props">The props it is given.</param>
+    /// <param name="environment">The Environment the Component starts with, or <see langword="null"/> for that of the parent.</param>
     /// <returns>The Element the Component built.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="component"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The parent was removed, the Component did not add exactly one Element and return it, or the method is called from a thread other than the UI thread.</exception>
     /// <exception cref="AggregateException">The Component threw, and so did the cleanup of what it had built.</exception>
-    internal Element MountIn<TProps>(ElementId parent, Component<TProps> component, TProps props)
+    internal Element MountIn<TProps>(ElementId parent, Component<TProps> component, TProps props, EnvironmentValues? environment = null)
     {
         ArgumentNullException.ThrowIfNull(component);
 
         VerifyUiThread();
         Elements.VerifyAlive(parent);
 
-        var setup = new ComponentSetup(this, parent);
+        var setup = new ComponentSetup(this, parent, environment ?? Elements.Environment(parent));
         var outer = ComponentSetup.Current;
         ComponentSetup.Current = setup;
         try
@@ -708,7 +711,7 @@ public sealed class Window : IDisposable
     /// <exception cref="InvalidOperationException">The caller is on another thread.</exception>
     private void VerifyUiThread()
     {
-        if (Environment.CurrentManagedThreadId != _uiThreadId)
+        if (System.Environment.CurrentManagedThreadId != _uiThreadId)
             throw new InvalidOperationException("A window may only be changed on the thread that created it.");
     }
 
