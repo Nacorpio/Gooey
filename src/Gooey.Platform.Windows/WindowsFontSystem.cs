@@ -72,7 +72,7 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
     }
 
     /// <inheritdoc/>
-    public int Shape(FontFace face, float size, ReadOnlySpan<char> text, Span<Glyph> glyphs, out float advance)
+    public int Shape(FontFace face, float size, ReadOnlySpan<char> text, Span<Glyph> glyphs, out float advance, out Rect ink)
     {
         ArgumentNullException.ThrowIfNull(face);
 
@@ -92,16 +92,36 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
             var scale = size / face.UnitsPerEm;
             var pen = 0;
             var fits = infos.Length <= glyphs.Length;
+            var left = int.MaxValue;
+            var top = int.MaxValue;
+            var right = int.MinValue;
+            var bottom = int.MinValue;
             for (var i = 0; i < infos.Length; i++)
             {
                 // HarfBuzz measures offsets upwards from the baseline, and Gooey measures downwards.
                 if (fits)
                     glyphs[i] = new Glyph((ushort)infos[i].Codepoint, (pen + positions[i].XOffset) * scale, -positions[i].YOffset * scale);
 
+                // A glyph whose extents the font does not tell is given an area of two ems and more around its pen position.
+                if (!font.TryGetGlyphExtents(infos[i].Codepoint, out var extents))
+                    extents = new GlyphExtents { XBearing = -face.UnitsPerEm, YBearing = 2 * face.UnitsPerEm, Width = 3 * face.UnitsPerEm, Height = -3 * face.UnitsPerEm };
+
+                if (extents.Width != 0 && extents.Height != 0)
+                {
+                    // HarfBuzz gives the top of a glyph upwards from the baseline, and its height as a negative number.
+                    var x = pen + positions[i].XOffset + extents.XBearing;
+                    var y = -(positions[i].YOffset + extents.YBearing);
+                    left = Math.Min(left, x);
+                    right = Math.Max(right, x + extents.Width);
+                    top = Math.Min(top, y);
+                    bottom = Math.Max(bottom, y - extents.Height);
+                }
+
                 pen += positions[i].XAdvance;
             }
 
             advance = pen * scale;
+            ink = left > right ? default : new Rect(left * scale, top * scale, (right - left) * scale, (bottom - top) * scale);
 
             return infos.Length;
         }

@@ -12,11 +12,11 @@ flowchart LR
         Shape -- no --> Emit
         HB --> Emit["Write the draw list:<br/>a quad per Box,<br/>a Glyph Run per Text"]
     end
-    Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs"]
+    Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs,<br/>Damage"]
     subgraph Render["Render thread"]
         Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>each glyph once"]
-        Atlas --> Buffer["Persistently mapped<br/>upload buffers"]
-        Buffer --> Draw["Instanced draw calls<br/>back to front"]
+        Atlas --> Buffer["Persistently mapped<br/>upload buffers:<br/>only what reaches the Damage"]
+        Buffer --> Draw["Clear and redraw<br/>each damaged region,<br/>back to front"]
         Draw --> GPU["Pixel shaders<br/>SDF for rounded corners,<br/>atlas coverage for glyphs"]
     end
     GPU --> Present["Present"]
@@ -34,7 +34,51 @@ Glyphs blend in linear light: they are drawn through an sRGB view of the render 
 - **No allocations**: instances are written straight into GPU-visible memory that stays mapped, and the draw list buffers are reused, so a frame allocates 0 bytes once its text is shaped and its glyphs are in the atlas.
 - **Shared glyphs**: every "e" on screen uses the same atlas entry (the Flyweight pattern).
 - **Shaping only on change**: changing one Text reshapes that Text and no other.
-- **Damage tracking** (planned): an unchanged frame records nothing.
+- **Damage tracking**: a change redraws the part of the window it changed (below), and an unchanged window presents no frame at all.
+
+## Damage tracking
+
+A dense window with one changing Element should cost about as much as that Element. So each frame packet carries its **Damage**: a few regions of whole pixels, outside of which the frame looks like the one before.
+
+```mermaid
+flowchart TB
+    Change["An Element is added, changed,<br/>moved to the front or removed"] --> Mark["UI thread marks it"]
+    Mark --> Regions["When the draw list is written:<br/>add the pixels it covered before<br/>and the pixels it covers now"]
+    Whole["Resize, new background,<br/>Invalidate(), first frame"] --> All["Damage everything"]
+    Regions --> Merge{"IDamageStrategy:<br/>merge close regions,<br/>too much damaged?"}
+    Merge -- "no" --> Few["Up to 8 regions<br/>that do not overlap"]
+    Merge -- "yes" --> All
+    Few --> Packet["FramePacket.Damage"]
+    All --> Packet
+    Packet --> History["Surface: DamageHistory<br/>adds it to every buffer"]
+    History --> Redraw["Redraw what this buffer lacks,<br/>clipped to each region"]
+    Redraw --> Present["Present1 with the Damage<br/>as dirty rectangles"]
+```
+
+- **What an Element covers.** A Box covers its rectangle and one pixel around it, which its antialiased edge may reach. A Text covers the ink of its glyphs, which HarfBuzz measures when the text is shaped, and two pixels around it; ink may reach outside the line, as stacked accents and swashes do. Each `GlyphRun` carries these pixels in `Bounds`.
+- **Merging.** Regions that overlap are always merged, so nothing is blended twice. The default `MergingDamageStrategy` also merges regions when their union adds at most 4,096 unchanged pixels, keeps at most 8, and redraws everything once more than half of the window is damaged.
+- **The draw list stays complete.** The packet still holds every quad and Glyph Run. The renderer uploads and draws only those that reach a region, so the GPU's work follows the Damage. The UI thread still walks every Element to write the draw list.
+- **Buffers lag behind.** A swap chain buffer holds an older frame than the previous one, so a surface keeps a `DamageHistory`: each buffer redraws the Damage of every packet since it was last drawn. The swap chain is flip sequential, which keeps buffer contents. A new or resized buffer, and so a lost surface that is created again, is redrawn whole whatever the packet says.
+- **Replaced packets.** When the render thread is busy and a newer packet replaces one it never took, the newer packet takes over its Damage.
+- **Same pixels.** On WARP, tests compare every frame of a series of changes with a full redraw of the same Elements and require identical pixels. The offscreen surface draws into two targets in turn, like the swap chain.
+
+```csharp
+// Replace how regions are merged. Here every change redraws the whole window, which helps to tell a damage bug from a drawing bug.
+window.DamageStrategy = new MergingDamageStrategy { FullRedrawFraction = 0 };
+
+// A backend that keeps earlier pixels redraws only what each of its buffers lacks.
+var history = new DamageHistory(bufferCount: 2);
+history.Reset(size);                      // new, resized or lost buffers
+history.Add(packet.Damage.Span);
+foreach (var region in history.Pending(index))
+    Redraw(index, region, packet);
+history.MarkDrawn(index);
+
+// Tests assert exactly on damage through the recording backend.
+box.Fill = Color.Black;                   // box is at (10, 10), 20 by 20 pixels
+headless.RenderFrames();
+Debug.Assert(gpu.LastFrame.Damage.Span[0] == new PixelRect(9, 9, 22, 22));
+```
 
 ## How fast a window opens
 

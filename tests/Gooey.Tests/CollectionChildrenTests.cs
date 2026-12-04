@@ -302,7 +302,7 @@ public sealed class CollectionChildrenTests
         using var headless = new HeadlessWindow(new RecordingGpuBackend(), new PixelSize(64, 48));
         var items = new SignalCollection<int>([1, 2]);
         headless.Window.MountEach(items, new Rows().Build);
-        using var log = InvalidationCauseLog.Start(16);
+        using var log = InvalidationCauseLog.Start(64);
 
         items.Add(3);
         items.Move(2, 0);
@@ -310,9 +310,9 @@ public sealed class CollectionChildrenTests
         items.RemoveAt(0);
         items.Clear();
 
-        var causes = log.ToArray();
-        await Assert.That(causes.Length).IsEqualTo(6);
-        await Assert.That(causes.All(cause => cause.SignalId == items.Id && cause.Reason == InvalidationReason.SignalWrite)).IsTrue();
+        var writes = log.ToArray().Where(static cause => cause.Reason == InvalidationReason.SignalWrite).ToArray();
+        await Assert.That(writes.Length).IsEqualTo(6);
+        await Assert.That(writes.All(cause => cause.SignalId == items.Id)).IsTrue();
     }
 
     /// <summary>Checks that edits a child makes to the collection while it is mounted leave the children in the order of the items.</summary>

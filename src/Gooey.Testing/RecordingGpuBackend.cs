@@ -7,7 +7,8 @@ namespace Gooey.Testing;
 /// <remarks>
 /// <para>
 /// Every surface the backend creates appends to the same <see cref="Frames"/>, in the order the render thread
-/// presented them. A frame packet is immutable, so each record is the complete draw list of its frame.
+/// presented them. A frame packet is immutable, so each record is the complete draw list of its frame, with
+/// the <see cref="FramePacket.Damage"/> a drawing backend would redraw.
 /// </para>
 /// <para>
 /// The list grows as frames are recorded, so the Frame Timeline shows render thread allocations when it does. Use the
@@ -60,11 +61,17 @@ public sealed class RecordingGpuBackend : IGpuBackend
     /// <inheritdoc/>
     public IGpuSurface CreateSurface(NativeSurface surface, PixelSize size) => new RecordingSurface(this);
 
-    /// <summary>Records a presented frame, with a copy of its draw lists, which the window reuses after the frame.</summary>
+    /// <summary>Records a presented frame, with a copy of its draw lists and Damage, which the window reuses after the frame.</summary>
     /// <param name="packet">The frame.</param>
     private void Record(in FramePacket packet)
     {
-        var copy = packet with { Quads = packet.Quads.ToArray(), GlyphRuns = packet.GlyphRuns.ToArray(), Glyphs = packet.Glyphs.ToArray() };
+        var copy = packet with
+        {
+            Quads = packet.Quads.ToArray(),
+            GlyphRuns = packet.GlyphRuns.ToArray(),
+            Glyphs = packet.Glyphs.ToArray(),
+            Damage = packet.Damage.ToArray(),
+        };
 
         lock (_gate)
             _frames.Add(copy);

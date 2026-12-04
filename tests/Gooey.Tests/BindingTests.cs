@@ -198,7 +198,8 @@ public sealed class BindingTests
         using var headless = new HeadlessWindow(new RecordingGpuBackend(), new PixelSize(64, 48));
         var content = new Signal<string>("one");
         var font = new Font("Segoe UI", 12f);
-        headless.Window.AddText(new Point(1f, 1f), "", font, Color.Black).BindContent(content);
+        var bound = headless.Window.AddText(new Point(1f, 1f), "", font, Color.Black);
+        bound.BindContent(content);
         headless.Window.AddText(new Point(1f, 20f), "other", font, Color.Black);
         headless.RenderFrames();
         using var log = InvalidationCauseLog.Start(16);
@@ -210,9 +211,11 @@ public sealed class BindingTests
 
         await Assert.That(headless.Timeline.FramesPresented).IsEqualTo(2);
         await Assert.That(frame.ShapedTextElements).IsEqualTo(1);
-        await Assert.That(causes.Length).IsEqualTo(1);
+        await Assert.That(causes.Length).IsEqualTo(2);
         await Assert.That(causes[0].SignalId).IsEqualTo(content.Id);
         await Assert.That(causes[0].Reason).IsEqualTo(InvalidationReason.SignalWrite);
+        await Assert.That(causes[1].Element).IsEqualTo(bound.Id);
+        await Assert.That(causes[1].Reason).IsEqualTo(InvalidationReason.ElementChanged);
     }
 
     /// <summary>Checks that a write to a bound Signal allocates nothing.</summary>

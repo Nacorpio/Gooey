@@ -99,7 +99,7 @@ public readonly partial struct Element : IEquatable<Element>
     public IDisposable Bind<TTarget, TValue>(Signal<TValue> signal, TTarget target, Action<TTarget, TValue> apply) => _window.BindTo(_id, signal, target, apply);
 
     /// <summary>Gets the ID of the Element within its window.</summary>
-    internal ElementId Id => _id;
+    public ElementId Id => _id;
 
     /// <summary>Removes the Element and every Element below it, which unmounts the Components among them.</summary>
     /// <exception cref="InvalidOperationException">The Element was already removed, or the method is called from a thread other than the UI thread.</exception>

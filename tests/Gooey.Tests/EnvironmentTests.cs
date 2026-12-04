@@ -260,7 +260,7 @@ public sealed class EnvironmentTests
         headless.RenderFrames();
 
         await Assert.That(Fills(gpu.LastFrame)).IsEqualTo(Names(_red, _blue));
-        await Assert.That(string.Join(',', causes.ToArray().Select(static cause => cause.SignalId))).IsEqualTo($"{local.Id}");
+        await Assert.That(string.Join(',', causes.ToArray().Where(static cause => cause.Reason == InvalidationReason.SignalWrite).Select(static cause => cause.SignalId))).IsEqualTo($"{local.Id}");
         await Assert.That(headless.Timeline.FramesPresented).IsEqualTo(2);
         await Assert.That(runs).IsEqualTo(2);
     }

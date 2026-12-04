@@ -67,7 +67,7 @@ public readonly partial struct Text : IEquatable<Text>
     public Color Color
     {
         get => _window.Elements.Fill(_id);
-        set => _window.SetElement(ref _window.Elements.Fill(_id), value);
+        set => _window.SetElement(_id, ref _window.Elements.Fill(_id), value);
     }
 
     /// <summary>Gets or sets the top-left corner of the line, in physical pixels from the top-left corner of the client area.</summary>
@@ -84,7 +84,7 @@ public readonly partial struct Text : IEquatable<Text>
         set
         {
             ref var bounds = ref _window.Elements.Bounds(_id);
-            _window.SetElement(ref bounds, bounds with { X = value.X, Y = value.Y });
+            _window.SetElement(_id, ref bounds, bounds with { X = value.X, Y = value.Y });
         }
     }
 
@@ -103,6 +103,13 @@ public readonly partial struct Text : IEquatable<Text>
     /// <summary>Mounts a Component inside the Text.</summary>
     /// <inheritdoc cref="Element.Mount"/>
     public Element Mount<TProps>(Component<TProps> component, TProps props) => _window.MountIn(_id, component, props);
+
+    /// <summary>Gets the ID of the Text within its window.</summary>
+    public ElementId Id => _id;
+
+    /// <summary>Moves the Text after its siblings, so it and every Element below it are drawn over them.</summary>
+    /// <inheritdoc cref="Element.MoveToEnd"/>
+    public void MoveToEnd() => _window.MoveElementToEnd(_id);
 
     /// <summary>Removes the Text and every Element below it.</summary>
     /// <inheritdoc cref="Element.Remove"/>

@@ -134,35 +134,44 @@ internal sealed unsafe class QuadRenderer : IDisposable
         _ = _pixelShader.Bytecode;
     }
 
-    /// <summary>Copies a frame's quads into a slot's upload buffer, growing it when it is too small.</summary>
+    /// <summary>Grows a slot's upload buffer when it is too small to hold a number of quads.</summary>
     /// <param name="slot">The slot whose upload buffer the GPU has finished reading.</param>
-    /// <param name="quads">The quads of the draw list, back to front.</param>
-    public void Upload(int slot, ReadOnlySpan<Quad> quads)
+    /// <param name="count">The number of quads.</param>
+    public void Reserve(int slot, int count)
     {
-        if (quads.Length > _capacities[slot])
-        {
-            _buffers[slot]->Release();
-            CreateBuffer(slot, Math.Max(quads.Length, _capacities[slot] * 2));
-        }
+        if (count <= _capacities[slot])
+            return;
 
-        quads.CopyTo(new Span<Quad>(_mapped[slot], quads.Length));
+        _buffers[slot]->Release();
+        CreateBuffer(slot, Math.Max(count, _capacities[slot] * 2));
     }
+
+    /// <summary>Copies a whole draw list of quads into a slot's upload buffer.</summary>
+    /// <param name="slot">The slot, which <see cref="Reserve"/> has sized.</param>
+    /// <param name="quads">The quads, back to front.</param>
+    public void Upload(int slot, ReadOnlySpan<Quad> quads) => quads.CopyTo(new Span<Quad>(_mapped[slot], _capacities[slot]));
+
+    /// <summary>Copies one quad into a slot's upload buffer.</summary>
+    /// <param name="slot">The slot, which <see cref="Reserve"/> has sized.</param>
+    /// <param name="index">The place of the quad in the buffer.</param>
+    /// <param name="quad">The quad.</param>
+    public void Upload(int slot, int index, in Quad quad) => _mapped[slot][index] = quad;
 
     /// <summary>Records a range of the quads last uploaded into a slot, over what the render target already holds.</summary>
     /// <param name="list">The command list, open for recording.</param>
     /// <param name="target">The render target view, in the render target state.</param>
     /// <param name="size">The size of the render target, in physical pixels.</param>
-    /// <param name="slot">The slot <see cref="Upload"/> filled.</param>
+    /// <param name="scissor">The pixels that may be drawn.</param>
+    /// <param name="slot">The slot the quads were uploaded into.</param>
     /// <param name="start">The index of the first quad to draw.</param>
     /// <param name="count">The number of quads to draw.</param>
-    public void Draw(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, PixelSize size, int slot, int start, int count)
+    public void Draw(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, PixelSize size, RECT scissor, int slot, int start, int count)
     {
         if (count == 0)
             return;
 
         list->OMSetRenderTargets(1, &target, false, null);
         var viewport = new D3D12_VIEWPORT { Width = size.Width, Height = size.Height, MaxDepth = 1 };
-        var scissor = new RECT(0, 0, size.Width, size.Height);
         list->RSSetViewports(1, &viewport);
         list->RSSetScissorRects(1, &scissor);
 

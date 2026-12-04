@@ -173,6 +173,22 @@ foreach (var cause in log.ToArray())
 - While no log is open, a write pays one branch for this, and recording allocates nothing either way.
 - A cause names the Signal by its `Id` and says why it changed, but never holds the written value, so message text and field values stay out of diagnostics (ADR-0011).
 
+A log also records what changes a window. Such a cause names the Element by `ElementId`, together with the `Window.Id` of its window, and says what happened: added, changed, removed or moved. A new background, a resize and `Invalidate()` name `ElementId.Root`, the window itself. A Signal write concerns no Element when it happens, so its `WindowId` is `0`; the Element changes it leads to follow it in sequence.
+
+```mermaid
+flowchart LR
+    Write["unread.Value = 3<br/>SignalWrite, SignalId"] --> Set["text.Content = ...<br/>ElementChanged, WindowId, Element"]
+    Set --> Frame["Frame redraws the<br/>Damage of that Element"]
+```
+
+```csharp
+foreach (var cause in log.ToArray())
+{
+    if (cause.WindowId == window.Id && cause.Element == badge.Id)
+        Console.WriteLine($"#{cause.Sequence}: {cause.Reason}");
+}
+```
+
 ## Signal Collections
 
 A Chat List of 100,000 messages is backed by a **Signal Collection**, which reports each insert, removal and move on its own:

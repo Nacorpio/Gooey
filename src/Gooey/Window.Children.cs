@@ -50,7 +50,7 @@ public sealed partial class Window
         VerifyUiThread();
 
         if (Elements.MoveBefore(id, sibling))
-            Invalidate();
+            Changed(id, InvalidationReason.ElementMoved);
     }
 
     /// <summary>Moves an Element after all its siblings, and presents a frame if it changed place.</summary>
@@ -61,6 +61,6 @@ public sealed partial class Window
         VerifyUiThread();
 
         if (Elements.MoveToEnd(id))
-            Invalidate();
+            Changed(id, InvalidationReason.ElementMoved);
     }
 }

@@ -18,6 +18,10 @@ namespace Gooey;
 /// A Box uses the bounds, fill and corner radius columns. A Text uses the bounds, whose position is its origin and
 /// whose size is the size of its shaped line, the fill as its color, and the text columns.
 /// </para>
+/// <para>
+/// A change marks its Element, and writing the draw list adds to <see cref="Damage"/> the pixels each marked Element
+/// covered in the draw list before and covers now. Removing an Element adds the pixels it covered at once.
+/// </para>
 /// </remarks>
 internal sealed partial class ElementStore
 {
@@ -92,6 +96,18 @@ internal sealed partial class ElementStore
 
     /// <summary>Whether each Text must be shaped again before it is drawn.</summary>
     private bool[] _needsShaping = new bool[InitialCapacity];
+
+    /// <summary>The pixels each Element covered in the last draw list, empty for an Element never written into one.</summary>
+    private PixelRect[] _covered = new PixelRect[InitialCapacity];
+
+    /// <summary>Whether each Element changed since the last draw list.</summary>
+    private bool[] _damaged = new bool[InitialCapacity];
+
+    /// <summary>The rectangle that holds the ink of each Text, from a pen position and baseline of zero.</summary>
+    private Rect[] _ink = new Rect[InitialCapacity];
+
+    /// <summary>Gets or sets the Damage gathered since the last frame.</summary>
+    public DamageRegions Damage { get; set; } = new();
 
     /// <summary>Gets the number of Boxes, which is the number of quads a frame draws.</summary>
     public int BoxCount { get; private set; }
@@ -173,6 +189,11 @@ internal sealed partial class ElementStore
 
         Free(top);
     }
+
+    /// <summary>Marks an Element whose looks changed, so the next draw list redraws it.</summary>
+    /// <param name="id">The Element.</param>
+    /// <exception cref="InvalidOperationException">The Element was removed.</exception>
+    public void MarkDamaged(ElementId id) => _damaged[Index(id)] = true;
 
     /// <summary>Gets whether an Element is still in the tree.</summary>
     /// <param name="id">The Element.</param>
@@ -347,13 +368,14 @@ internal sealed partial class ElementStore
         var size = _font[index].Size;
         var content = _content[index].AsSpan();
 
-        var count = fonts.Shape(face, size, content, _glyphs[index], out var advance);
+        var count = fonts.Shape(face, size, content, _glyphs[index], out var advance, out var ink);
         if (count > _glyphs[index].Length)
         {
             _glyphs[index] = new Glyph[count];
-            count = fonts.Shape(face, size, content, _glyphs[index], out advance);
+            count = fonts.Shape(face, size, content, _glyphs[index], out advance, out ink);
         }
 
+        _ink[index] = ink;
         GlyphCount += count - _glyphCount[index];
         _glyphCount[index] = count;
         if (_needsShaping[index])
@@ -369,7 +391,7 @@ internal sealed partial class ElementStore
     /// <param name="quads">The quad destination, at least <see cref="BoxCount"/> long.</param>
     /// <param name="runs">The Glyph Run destination, at least <see cref="TextCount"/> long.</param>
     /// <param name="glyphs">The glyph destination, at least <see cref="GlyphCount"/> long.</param>
-    /// <remarks>Every Text must be shaped.</remarks>
+    /// <remarks>Every Text must be shaped. The pixels of changed Elements are added to <see cref="Damage"/>.</remarks>
     public void WriteDrawList(Span<Quad> quads, Span<GlyphRun> runs, Span<Glyph> glyphs)
     {
         var quad = 0;
@@ -378,7 +400,13 @@ internal sealed partial class ElementStore
         for (var i = _firstChild[None]; i != None; i = Following(i))
         {
             if (_kind[i] == ElementKind.Group)
+            {
+                _damaged[i] = false;
                 continue;
+            }
+
+            if (_damaged[i])
+                Redamage(i);
 
             if (_kind[i] == ElementKind.Box)
             {
@@ -395,8 +423,54 @@ internal sealed partial class ElementStore
             for (var g = 0; g < source.Length; g++)
                 glyphs[glyph + g] = new Glyph(source[g].Id, x + source[g].X, baseline + source[g].Y);
 
-            runs[run++] = new GlyphRun(face, size, _fill[i], quad, glyph, count);
+            runs[run++] = new GlyphRun(face, size, _fill[i], quad, glyph, count, _covered[i]);
             glyph += count;
+        }
+    }
+
+    /// <summary>Adds to <see cref="Damage"/> the pixels a changed Element covered before and covers now.</summary>
+    /// <param name="index">The index of the Element.</param>
+    private void Redamage(int index)
+    {
+        var covered = Coverage(index);
+        Damage.Add(_covered[index]);
+        Damage.Add(covered);
+        _covered[index] = covered;
+        _damaged[index] = false;
+    }
+
+    /// <summary>Gets the pixels an Element may paint.</summary>
+    /// <param name="index">The index of an Element, which is shaped if it is a Text.</param>
+    /// <returns>The pixels, empty for a Text with no ink.</returns>
+    private PixelRect Coverage(int index)
+    {
+        var bounds = _bounds[index];
+        if (_kind[index] == ElementKind.Box)
+            return new Quad(bounds, _fill[index], _cornerRadius[index]).Coverage;
+
+        var ink = _ink[index];
+        if (ink.Width <= 0f || ink.Height <= 0f)
+            return default;
+
+        // Rasterizing snaps a glyph to the pixel grid and antialiases around its outline, which stays within two pixels.
+        var face = _face[index]!;
+        var baseline = bounds.Y + (face.Ascender * _font[index].Size / face.UnitsPerEm);
+
+        return PixelRect.Covering(ink with { X = bounds.X + ink.X, Y = baseline + ink.Y }, 2);
+    }
+
+    /// <summary>Marks an Element and every Element below it as changed.</summary>
+    /// <param name="top">The index of the Element.</param>
+    private void MarkSubtreeDamaged(int top)
+    {
+        var index = Deepest(top);
+        while (true)
+        {
+            _damaged[index] = true;
+            if (index == top)
+                return;
+
+            index = _nextSibling[index] != None ? Deepest(_nextSibling[index]) : _parent[index];
         }
     }
 
@@ -408,6 +482,7 @@ internal sealed partial class ElementStore
             ChangedTextCount++;
 
         _needsShaping[index] = true;
+        _damaged[index] = true;
     }
 
     /// <summary>Gets the index of an Element that is still in the tree.</summary>
@@ -489,6 +564,9 @@ internal sealed partial class ElementStore
             _face[index] = null;
         }
 
+        Damage.Add(_covered[index]);
+        _covered[index] = default;
+        _damaged[index] = false;
         _generation[index]++;
         _environment[index] = null!;
         _lastChild[index] = None;
@@ -518,21 +596,13 @@ internal sealed partial class ElementStore
             index = _used++;
         }
 
-        var previous = _lastChild[parentIndex];
         _kind[index] = kind;
         _parent[index] = parentIndex;
         _environment[index] = _environment[parentIndex];
+        _damaged[index] = true;
         _firstChild[index] = None;
         _lastChild[index] = None;
-        _previousSibling[index] = previous;
-        _nextSibling[index] = None;
-
-        if (previous == None)
-            _firstChild[parentIndex] = index;
-        else
-            _nextSibling[previous] = index;
-
-        _lastChild[parentIndex] = index;
+        Link(index, None);
 
         return index;
     }
@@ -560,6 +630,9 @@ internal sealed partial class ElementStore
         Array.Resize(ref _glyphs, capacity);
         Array.Resize(ref _glyphCount, capacity);
         Array.Resize(ref _needsShaping, capacity);
+        Array.Resize(ref _covered, capacity);
+        Array.Resize(ref _damaged, capacity);
+        Array.Resize(ref _ink, capacity);
     }
 
     /// <summary>The kinds of Element the store holds.</summary>

@@ -21,4 +21,4 @@ Blocked by: 16
 - Added for it, and usable on their own: the Group Element (`AddGroup` on the same five types), `Element.MoveBefore`, `Element.MoveToEnd`, `Element.IsRemoved` and `SignalCollection<T>.Clear`. A reset is `Clear` and `Add` inside a batch; there is no reset change kind.
 - Fixed in `SignalCollection<T>`: a subscriber that subscribes during a batch or a report is no longer told about edits made before it subscribed, and a subscriber that throws no longer drops the changes still to be reported.
 - A replaced item unmounts its child and mounts a new one. Children follow the items in draw order only; their positions stay as built until layout (M3).
-- Depends on ticket 18: an edit from another thread takes effect at the next frame boundary, but does not request that frame until ticket 18 wakes the window for queued writes. The test invalidates the window itself.
+- Ticket 18 is merged, so an edit from another thread requests the frame that applies it.

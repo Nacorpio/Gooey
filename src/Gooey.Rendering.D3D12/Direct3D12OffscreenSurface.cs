@@ -24,9 +24,16 @@ namespace Gooey.Rendering.D3D12;
 /// <see cref="Capture"/> can copy the last frame from any thread. This trades GPU overlap for simplicity, which suits
 /// tests on the WARP software adapter.
 /// </para>
+/// <para>
+/// Like the swap chain, the surface draws into two render targets in turn and redraws only what each lacks, which a
+/// <see cref="DamageHistory"/> keeps, so tests of its pixels cover how a swap chain reuses its buffers.
+/// </para>
 /// </remarks>
 internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
 {
+    /// <summary>The number of render targets, as many as the swap chain has buffers.</summary>
+    private const int TargetCount = 2;
+
     /// <summary>The render target format, gamma-encoded sRGB values written as they are, as on the swap chain.</summary>
     private const DXGI_FORMAT Format = DXGI_FORMAT_B8G8R8A8_UNORM;
 
@@ -51,7 +58,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     /// <summary>The command list every frame is recorded into.</summary>
     private readonly ID3D12GraphicsCommandList* _commandList;
 
-    /// <summary>The heap that holds the plain render target view, then the sRGB one.</summary>
+    /// <summary>The heap that holds the plain view of each render target, then the sRGB view of each.</summary>
     private readonly ID3D12DescriptorHeap* _rtvHeap;
 
     /// <summary>The fence the queue signals after each frame.</summary>
@@ -63,8 +70,14 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     /// <summary>Draws each frame's draw list; one slot suffices, since every frame is waited for.</summary>
     private readonly DrawListRenderer _drawList;
 
-    /// <summary>The texture each frame is drawn into, kept in the copy source state between frames.</summary>
-    private ID3D12Resource* _target;
+    /// <summary>The textures frames are drawn into in turn, kept in the copy source state between frames.</summary>
+    private readonly ID3D12Resource*[] _targets = new ID3D12Resource*[TargetCount];
+
+    /// <summary>What each render target must redraw to show the latest frame.</summary>
+    private readonly DamageHistory _damage = new(TargetCount);
+
+    /// <summary>The index of the render target the next frame is drawn into.</summary>
+    private int _next;
 
     /// <summary>The CPU-readable buffer each frame is copied into.</summary>
     private ID3D12Resource* _readback;
@@ -111,7 +124,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         Direct3D12Surface.ThrowIfFailed(commandList->Close());
         _commandList = commandList;
 
-        var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC { Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV, NumDescriptors = 2 };
+        var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC { Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV, NumDescriptors = TargetCount * 2 };
         ID3D12DescriptorHeap* rtvHeap;
         Direct3D12Surface.ThrowIfFailed(_device->CreateDescriptorHeap(&heapDesc, __uuidof<ID3D12DescriptorHeap>(), (void**)&rtvHeap));
         _rtvHeap = rtvHeap;
@@ -144,14 +157,16 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             Direct3D12Surface.ThrowIfFailed(_allocator->Reset());
             Direct3D12Surface.ThrowIfFailed(_commandList->Reset(_allocator, null));
 
-            Transition(D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-            var rtv = _rtvHeap->GetCPUDescriptorHandleForHeapStart();
-            var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
-            _commandList->ClearRenderTargetView(rtv, color, 0, null);
-            _drawList.Draw(_commandList, rtv, SrgbRenderTargetView(), _size, 0, packet);
-            Transition(D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            var index = _next;
+            var target = _targets[index];
+            _next = (index + 1) % TargetCount;
+            Transition(target, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            _damage.Add(packet.Damage.Span);
+            _drawList.Draw(_commandList, RenderTargetView(index), RenderTargetView(TargetCount + index), _size, 0, packet, _damage.Pending(index));
+            _damage.MarkDrawn(index);
+            Transition(target, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
 
-            var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = _target, Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
+            var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = target, Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
             source.SubresourceIndex = 0;
             var destination = new D3D12_TEXTURE_COPY_LOCATION { pResource = _readback, Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
             destination.PlacedFootprint = _footprint;
@@ -238,7 +253,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         }
     }
 
-    /// <summary>Creates the render target, its view and the readback buffer for a size.</summary>
+    /// <summary>Creates the render targets, their views and the readback buffer for a size.</summary>
     /// <param name="size">The size, in physical pixels.</param>
     private void CreateTargets(PixelSize size)
     {
@@ -255,14 +270,17 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
         };
         var defaultHeap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_DEFAULT };
-        ID3D12Resource* target;
-        Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &textureDesc,
-            D3D12_RESOURCE_STATE_COPY_SOURCE, null, __uuidof<ID3D12Resource>(), (void**)&target));
-        _target = target;
-        var viewDesc = new D3D12_RENDER_TARGET_VIEW_DESC { Format = Format, ViewDimension = D3D12_RTV_DIMENSION.D3D12_RTV_DIMENSION_TEXTURE2D };
-        _device->CreateRenderTargetView(target, &viewDesc, _rtvHeap->GetCPUDescriptorHandleForHeapStart());
-        viewDesc.Format = SrgbFormat;
-        _device->CreateRenderTargetView(target, &viewDesc, SrgbRenderTargetView());
+        for (var i = 0; i < TargetCount; i++)
+        {
+            ID3D12Resource* target;
+            Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &textureDesc,
+                D3D12_RESOURCE_STATE_COPY_SOURCE, null, __uuidof<ID3D12Resource>(), (void**)&target));
+            _targets[i] = target;
+            var viewDesc = new D3D12_RENDER_TARGET_VIEW_DESC { Format = Format, ViewDimension = D3D12_RTV_DIMENSION.D3D12_RTV_DIMENSION_TEXTURE2D };
+            _device->CreateRenderTargetView(target, &viewDesc, RenderTargetView(i));
+            viewDesc.Format = SrgbFormat;
+            _device->CreateRenderTargetView(target, &viewDesc, RenderTargetView(TargetCount + i));
+        }
 
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint;
         ulong totalBytes;
@@ -288,32 +306,38 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         _readback = readback;
 
         _size = size;
+        _damage.Reset(size);
     }
 
-    /// <summary>Gets the sRGB render target view.</summary>
+    /// <summary>Gets a render target view.</summary>
+    /// <param name="index">The target index for a plain view, or the target count plus the target index for an sRGB view.</param>
     /// <returns>The CPU handle of the view.</returns>
-    private D3D12_CPU_DESCRIPTOR_HANDLE SrgbRenderTargetView() => new()
+    private D3D12_CPU_DESCRIPTOR_HANDLE RenderTargetView(int index) => new()
     {
-        ptr = _rtvHeap->GetCPUDescriptorHandleForHeapStart().ptr + _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV),
+        ptr = _rtvHeap->GetCPUDescriptorHandleForHeapStart().ptr + ((uint)index * _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV)),
     };
 
-    /// <summary>Releases the render target and the readback buffer once the GPU has finished with them.</summary>
+    /// <summary>Releases the render targets and the readback buffer once the GPU has finished with them.</summary>
     private void ReleaseTargets()
     {
         WaitForIdle();
 
-        _target->Release();
-        _target = null;
+        for (var i = 0; i < TargetCount; i++)
+        {
+            _targets[i]->Release();
+            _targets[i] = null;
+        }
         _readback->Release();
         _readback = null;
     }
 
-    /// <summary>Records a state transition of the render target.</summary>
+    /// <summary>Records a state transition of a render target.</summary>
+    /// <param name="target">The render target.</param>
     /// <param name="before">The state it is in.</param>
     /// <param name="after">The state it moves to.</param>
-    private void Transition(D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
+    private void Transition(ID3D12Resource* target, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
     {
-        var barrier = D3D12_RESOURCE_BARRIER.InitTransition(_target, before, after);
+        var barrier = D3D12_RESOURCE_BARRIER.InitTransition(target, before, after);
         _commandList->ResourceBarrier(1, &barrier);
     }
 

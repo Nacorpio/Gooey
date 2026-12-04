@@ -30,6 +30,10 @@ _Avoid_: Text run, shaped string
 The texture that holds the coverage of every glyph drawn so far, each rasterized once per size and quarter-pixel position.
 _Avoid_: Font texture, glyph cache
 
+**Damage**:
+The regions of a window, in whole pixels, that a frame changed since the frame before, which are all a backend redraws.
+_Avoid_: Dirty rectangle, invalid area
+
 **Component**:
 A reusable, named kind of Element that pairs default Behaviors with a default Visual, such as Button or Chat List.
 _Avoid_: Control, template, widget class
