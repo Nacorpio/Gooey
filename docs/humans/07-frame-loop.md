@@ -12,7 +12,9 @@ stateDiagram-v2
     OnDemand --> OnDemand: invalidation draws one frame
 ```
 
-An idle chat app in On Demand mode uses no GPU time. A running Animation, a streaming response or a game view switches the window to Continuous mode until the last one ends (ADR-0007).
+An idle chat app in On Demand mode uses no GPU time. A running Animation or a game view switches the window to Continuous mode until the last one ends (ADR-0007).
+
+Continuous mode arrives with Animations in M6. Until then every window is On Demand, and a streamed response needs no other mode: each write requests one frame, and writes that arrive before it share it.
 
 ## Threads
 
@@ -179,4 +181,37 @@ A steady frame allocates 0 bytes (ADR-0005). In practice this means:
 - GPU buffers are mapped once and written in place every frame.
 - Diagnostics write into a preallocated ring buffer, the Frame Timeline (ADR-0011).
 
-CI enforces the rule with `GC.GetAllocatedBytesForCurrentThread` around each frame of each Scenario (ADR-0012). The Chat List spike's measurement loop in `prototypes/chat-list-spike/Common/FrameRecorder.cs` is the first version of that check.
+CI enforces the rule with `GC.GetAllocatedBytesForCurrentThread` around the frames of each Scenario (ADR-0012).
+
+## The token stream Scenario
+
+A **Scenario** runs real Components in a headless window and is judged against a Performance Budget. `scenarios/Gooey.Scenarios` holds the first: one Text of a dense 1920 by 1080 window (360 cards, over 1,400 Elements) bound to a Signal that a background thread writes at 100 tokens per second.
+
+```mermaid
+sequenceDiagram
+    participant S as TokenStreamScenario
+    participant Clock as AnimationClock (paused)
+    participant P as Producer thread
+    participant W as Window
+    S->>Clock: Step one refresh of a 120 Hz display
+    S->>P: write the tokens that are due
+    P->>W: reply.Value, queued in the Frame Queue
+    S->>W: run the frame and wait until it is presented
+    W-->>S: Frame Timeline record: shaped Texts, bytes
+```
+
+Time comes from the paused Animation Clock, so every run writes the same tokens and presents the same frames. A caret that blinks on a Wake-up adds frames without a new token.
+
+| Gate | Budget | Judged by |
+| --- | --- | --- |
+| 99th percentile frame time | under 8 ms | `eng/Measure-TokenStream.ps1`, against the runner type's baseline and the base commit |
+| Ticks without a new token | 0 bytes | the app and `TokenStreamScenarioTests` |
+| Frames with a new token, over 10 s of streaming | an exact number of bytes | `eng/Measure-TokenStream.ps1` |
+| Shaping and Damage | only the streaming Text | the app and `TokenStreamScenarioTests` |
+
+```powershell
+dotnet publish scenarios/Gooey.Scenarios/Gooey.Scenarios.csproj -c Release -r win-x64 -o artifacts/scenarios
+./eng/Measure-TokenStream.ps1 -Executable artifacts/scenarios/Gooey.Scenarios.exe -Runner reference
+```
+
+A growing reply is the one thing that allocates: its glyph array doubles when it runs out of room, twice in the measured 10 seconds.

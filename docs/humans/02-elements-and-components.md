@@ -36,6 +36,8 @@ classDiagram
 - A **Behavior** is interaction logic. A Button's press Behavior turns pointer and key input into a "pressed" state and an invoke Command.
 - A **Visual** is appearance. A Button's Visual says how its Parts look when idle, hovered, pressed, focused or disabled.
 
+Behaviors, Visuals, Parts and Slots are not built yet: today a Component is the function described below.
+
 Because Behaviors and Visuals never overlap, you can restyle a Button completely and it is still announced as a button by screen readers and still works for Agents (ADR-0004).
 
 ## The Element tree, today
@@ -107,7 +109,7 @@ sequenceDiagram
 - Unmounting is removing that Element, or any Element above it. Closing the window unmounts everything.
 - Cleanup runs children before parents, each exactly once; within one Component, subscriptions end first and `OnCleanup` work runs last registered first.
 - A Signal or Signal Collection subscription made while the Component runs ends at unmount, and its target stays alive until then.
-- A Component that throws while it runs leaves no Elements and no subscriptions behind.
+- A Component that throws while it runs leaves behind none of the Elements and subscriptions it made through its setup or inside its Elements. Its Elements are removed before its cleanups run. What it added elsewhere, such as through the window, stays.
 - In a debug build, Hot Reload unmounts a changed Component and mounts it again into the same Element (see `10-developer-tools.md`).
 - `MountEach` mounts one child Component for each item of a Signal Collection (see `05-state-and-signals.md`).
 

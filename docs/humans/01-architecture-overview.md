@@ -57,10 +57,10 @@ sequenceDiagram
     Note over Loop: 0 bytes allocated in this whole sequence
 ```
 
-In the On Demand Render Mode this sequence runs only when something changed. An idle app draws nothing (ADR-0007).
+Input routing, Interceptors, Animations and layout arrive in later milestones. In the On Demand Render Mode this sequence runs only when something changed. An idle app draws nothing (ADR-0007).
 
 ## Why it is built this way
 
 - **No reflection, no runtime code generation.** Gooey is published with NativeAOT (ADR-0001), so everything that other frameworks discover at runtime (bindings, Commands, Style lookups) is generated at compile time by `Gooey.Generators`.
 - **Data over objects.** Element data lives in arrays of structs addressed by integer ID (ADR-0003), which keeps hot loops in the CPU cache and keeps the garbage collector idle.
-- **Measured, not assumed.** Every claim above has a Scenario with a Performance Budget that CI checks (ADR-0012). See [03 Rendering](03-rendering.md) for the first measurement.
+- **Measured, not assumed.** Performance claims get a Scenario with a Performance Budget that CI checks (ADR-0012). Today CI judges the cold start (see [03 Rendering](03-rendering.md)) and the token stream (see [07 The frame loop](07-frame-loop.md)).

@@ -31,7 +31,7 @@ Glyphs blend in linear light: they are drawn through an sRGB view of the render 
 ## Why this is fast
 
 - **Few draw calls**: one per run of quads and one per Text, whatever the number of glyphs.
-- **No allocations**: instances are written straight into GPU-visible memory that stays mapped, and the draw list buffers are reused, so a frame allocates 0 bytes once its text is shaped and its glyphs are in the atlas.
+- **No allocations**: instances are written straight into GPU-visible memory that stays mapped, and the draw list buffers are reused, so a frame allocates 0 bytes once its glyphs are in the atlas. A Text that grows past the room for its glyphs doubles that room, so a streamed reply allocates now and then, not for every token.
 - **Shared glyphs**: every "e" on screen uses the same atlas entry (the Flyweight pattern).
 - **Shaping only on change**: changing one Text reshapes that Text and no other.
 - **Damage tracking**: a change redraws the part of the window it changed (below), and an unchanged window presents no frame at all.
@@ -42,7 +42,7 @@ A dense window with one changing Element should cost about as much as that Eleme
 
 ```mermaid
 flowchart TB
-    Change["An Element is added, changed,<br/>moved to the front or removed"] --> Mark["UI thread marks it"]
+    Change["An Element is added, changed,<br/>moved or removed"] --> Mark["UI thread marks it"]
     Mark --> Regions["When the draw list is written:<br/>add the pixels it covered before<br/>and the pixels it covers now"]
     Whole["Resize, new background,<br/>Invalidate(), first frame"] --> All["Damage everything"]
     Regions --> Merge{"IDamageStrategy:<br/>merge close regions,<br/>too much damaged?"}

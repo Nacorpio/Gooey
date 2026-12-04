@@ -15,10 +15,10 @@ sequenceDiagram
     Worker->>Queue: reply.Value = text so far
     Note over Queue: writes from other threads wait<br/>for the next frame boundary
     Queue->>Signal: apply at frame start
-    Signal->>Text: notify readers (one Element)
-    Text->>Text: reshape only the changed paragraph
-    Text->>Frame: invalidate its own bounds
-    Frame->>Frame: layout and draw that region only
+    Signal->>Text: apply the Binding (one Element)
+    Text->>Frame: mark itself changed
+    Frame->>Frame: shape that Text only
+    Frame->>Frame: redraw only the pixels it covered and covers
 ```
 
 Compare this with the React model, where a state change re-runs the Component's render function and diffs the old and new trees. That allocates a new tree on every update, which breaks the zero-allocation rule (ADR-0005).
@@ -26,11 +26,17 @@ Compare this with the React model, where a state change re-runs the Component's 
 ## Example: streaming an Agent response
 
 ```csharp
-// Planned API.
+// On the UI thread, once, after the window exists:
 var reply = new Signal<string>("");
+window.Mount(Reply, reply);
 
-// On the UI thread, once:
-var bubble = MessageBubble.Create(new(reply, Outgoing: false));
+static Element Reply(ComponentSetup setup, Signal<string> reply)
+{
+    var text = setup.AddText(new Point(8f, 8f), "", new Font("Segoe UI", 14f), Color.Black);
+    text.BindContent(reply);
+
+    return text;
+}
 
 // On any thread, many times per second:
 var text = new StringBuilder();
@@ -38,7 +44,7 @@ await foreach (var token in model.StreamAsync(prompt))
     reply.Value = text.Append(token).ToString();
 ```
 
-One streamed token updates one text Element. The Chat List around it does not lay out again.
+One streamed token updates one text Element: only that Text is shaped again and only its region is redrawn. The token stream Scenario checks this on every change (see `07-frame-loop.md`). A reply is one line today; line breaking, and a Chat List around it, arrive with layout in M3.
 
 ## Binding a Signal to an Element
 
@@ -271,11 +277,11 @@ flowchart LR
 
 - A child runs once. To change what a row shows without replacing it, keep that state in Signals the item holds.
 - Resetting the list is `Clear` and then `Add`, inside a batch.
-- Edits from another thread are applied at the next frame boundary, in the order they were made. As for Signals, a queued edit does not yet request a frame on its own.
+- Edits from another thread are applied at the next frame boundary, in the order they were made. As for Signals, a queued edit requests that frame.
 - Each edit is an Invalidation Cause with the collection's `Id`.
 - Removing the Group, or any Element above it, unmounts every child and ends the subscription to the collection.
 - Order is draw order. Positions are still absolute, so a row stays where it was built until layout and the virtualized list arrive in M3. Every item gets a child, visible or not.
-- A child removed through its own Element stays away until its item is replaced, and a child that throws while it is mounted leaves its item without one. Edits keep landing in the right places either way.
+- A child removed through its own Element stays away until its item is replaced, and a child that throws when a later edit mounts it leaves its item without one. Edits keep landing in the right places either way. A child that throws while `MountEach` mounts the first items fails the whole `MountEach`, which leaves nothing behind.
 
 `MountEach` uses only public APIs (`AddGroup`, `Mount`, `MoveBefore`, `MoveToEnd`, `IsRemoved` and `Subscribe`), so an app or Extension can write a list of its own that treats changes differently.
 

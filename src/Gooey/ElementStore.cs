@@ -371,7 +371,8 @@ internal sealed partial class ElementStore
         var count = fonts.Shape(face, size, content, _glyphs[index], out var advance, out var ink);
         if (count > _glyphs[index].Length)
         {
-            _glyphs[index] = new Glyph[count];
+            // A Text that grows, such as a streamed reply, would otherwise get a new array for every token.
+            _glyphs[index] = new Glyph[Math.Max(count, _glyphs[index].Length * 2)];
             count = fonts.Shape(face, size, content, _glyphs[index], out advance, out ink);
         }
 

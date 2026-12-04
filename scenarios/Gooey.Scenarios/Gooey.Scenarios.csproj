@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Scenarios</AssemblyName>
+    <RootNamespace>$(ProductName).Scenarios</RootNamespace>
+    <Description>The Scenarios of $(ProductName), run in headless windows and judged against their budgets (ADR-0012).</Description>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Gooey\Gooey.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Testing\Gooey.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

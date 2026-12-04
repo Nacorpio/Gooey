@@ -9,6 +9,9 @@
   <Folder Name="/tests/">
     <Project Path="tests/Gooey.Tests/Gooey.Tests.csproj" />
   </Folder>
+  <Folder Name="/scenarios/">
+    <Project Path="scenarios/Gooey.Scenarios/Gooey.Scenarios.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Gooey.Smoke/Gooey.Smoke.csproj" />
   </Folder>

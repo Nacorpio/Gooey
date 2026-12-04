@@ -33,5 +33,40 @@
         "notes": "Measured with the Box and the line of text, with the device prepared during window creation. The median of the medians of four runs: 57.7 ms (46672820223), 69.2 ms (46692819825), 59.1 ms (46693745645) and 77.8 ms (46694180331). The last two measured the same commit, so GitHub's machines alone differ by about 30 %, and one run does not make a baseline."
       }
     }
+  },
+  "tokenStreaming": {
+    "description": "99th percentile frame time of the token stream Scenario (ADR-0012): one Text of a dense 1920 x 1080 window streamed to at 100 tokens per second, from the start of a frame until it is presented offscreen. The median of 11 runs after one warm-up run. Measured by eng/Measure-TokenStream.ps1.",
+    "budgetMilliseconds": 8,
+    "tolerance": 0.25,
+    "pairedTolerance": 0.25,
+    "newTokenAllocatedBytes": 101424,
+    "baselines": {
+      "reference": {
+        "milliseconds": 2.46,
+        "tolerance": 0.5,
+        "recorded": "2026-12-04",
+        "commit": "89004e3, with the changes of core-framework ticket 23",
+        "adapter": "hardware",
+        "machine": {
+          "cpu": "Intel Core i5-7400, 4 cores, 4 threads, 3.0 GHz",
+          "memory": "16 GB",
+          "gpu": "NVIDIA GeForce GTX 1060 6GB, driver 32.0.15.8228",
+          "os": "Windows 10 Home 22H2, build 19045",
+          "sdk": ".NET SDK 11.0.100-rc.1.26425.128"
+        },
+        "notes": "The median of the medians of six sets of 11 runs: 2.26, 2.73, 3.37, 2.35, 2.48 and 2.44 ms. Another set, run right after a publish, measured 8.81 ms, over the budget, and is left out. The processor was 43 % busy just after the last sets. A 99th percentile of a few milliseconds moves much more between runs than a median does, so this baseline has a wider tolerance than the default. CI does not run this baseline; it is measured by hand with eng/Measure-TokenStream.ps1 -Runner reference."
+      },
+      "github-windows-2025": {
+        "milliseconds": 3.656,
+        "tolerance": 0.5,
+        "recorded": "2026-12-04",
+        "commit": "edd44a5",
+        "adapter": "WARP",
+        "machine": {
+          "runner": "GitHub-hosted windows-2025, image win25-vs2026 20261129.326.1, no GPU, so Direct3D 12 falls back to the WARP software adapter"
+        },
+        "notes": "The median of the medians of four attempts of run 47414608514: 3.674, 4.138, 2.766 and 3.638 ms. The fastest and the slowest differ by about 50 % on the same commit and image, so the tolerance is wider than the default."
+      }
+    }
   }
 }
