@@ -1,3 +1,5 @@
+using Gooey.Rendering;
+
 namespace Gooey.Diagnostics;
 
 /// <summary>What one presented frame cost on each of its window's threads.</summary>
@@ -11,6 +13,7 @@ namespace Gooey.Diagnostics;
 /// The number of Text Elements the UI thread shaped for the frame, because their text or font changed. A Text shaped
 /// earlier, because its <see cref="Text.Bounds"/> were read, is not counted.
 /// </param>
+/// <param name="Pictures">What the surface uploaded of pictures for the frame, and what it holds of them after it.</param>
 public readonly record struct FrameRecord(
     long FrameNumber,
     TimeSpan UiTime,
@@ -18,4 +21,5 @@ public readonly record struct FrameRecord(
     TimeSpan RenderTime,
     long RenderAllocatedBytes,
     long PresentedTimestamp,
-    int ShapedTextElements = 0);
+    int ShapedTextElements = 0,
+    PictureStatistics Pictures = default);

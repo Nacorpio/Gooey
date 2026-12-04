@@ -162,6 +162,10 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
             _next = (index + 1) % TargetCount;
             Transition(target, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
             _damage.Add(packet.Damage.Span);
+            // Every frame is waited for, so the GPU is idle here.
+            if (_drawList.BeginFrame(0, packet))
+                _drawList.ReleaseRetired();
+
             _drawList.Draw(_commandList, RenderTargetView(index), RenderTargetView(TargetCount + index), _size, 0, packet, _damage.Pending(index));
             _damage.MarkDrawn(index);
             Transition(target, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -183,9 +187,15 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
                 ExecuteAndWait();
             }
 
+            if (_drawList.HasStagingToRelease(0))
+                _drawList.ReleaseStaging(0);
+
             _hasFrame = true;
         }
     }
+
+    /// <inheritdoc/>
+    public PictureStatistics Pictures => _drawList.Pictures;
 
     /// <summary>Copies the pixels of the last rendered frame.</summary>
     /// <returns>The frame's pixels, converted to red, green, blue and alpha order.</returns>

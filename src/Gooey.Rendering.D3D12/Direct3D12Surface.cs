@@ -189,6 +189,13 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         var buffer = _buffers[index];
         Transition(buffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
+        // A texture the frame before may still read is released only once the GPU has finished it.
+        if (_drawList.BeginFrame((int)index, packet))
+        {
+            WaitForFence(_nextFenceValue - 1);
+            _drawList.ReleaseRetired();
+        }
+
         var rtv = RenderTargetView(index);
         _damage.Add(packet.Damage.Span);
         _drawList.Draw(_commandList, rtv, RenderTargetView(BufferCount + index), _size, (int)index, packet, _damage.Pending((int)index));
@@ -201,16 +208,25 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         if (!_serializesFrames)
         {
             Submit(index);
-
-            return;
+        }
+        else
+        {
+            lock (Direct3D12Device.WarpSubmission)
+            {
+                Submit(index);
+                WaitForFence(_fenceValues[index]);
+            }
         }
 
-        lock (Direct3D12Device.WarpSubmission)
+        if (_drawList.HasStagingToRelease((int)index))
         {
-            Submit(index);
             WaitForFence(_fenceValues[index]);
+            _drawList.ReleaseStaging((int)index);
         }
     }
+
+    /// <inheritdoc/>
+    public PictureStatistics Pictures => _drawList.Pictures;
 
     /// <summary>Executes the recorded command list, presents, and marks the end of the frame on the fence.</summary>
     /// <param name="index">The index of the swap chain buffer the frame drew into.</param>
