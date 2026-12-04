@@ -149,7 +149,7 @@ frames.Drain(); // At the frame boundary: applies the queued writes and notifies
 - Several writes to one Signal between two drains notify its subscribers once, with the last value. A stream of 50 tokens in one frame costs one update.
 - Queued Signals are applied in the order of their first write since the last drain.
 - Queueing and draining allocate nothing once the queue has grown to fit one frame's writes, unless a write throws.
-- A queued write can throw, for example when a subscriber or a Binding sets a negative corner radius. The drain still applies every other queued write, then throws: the original exception when one write failed, or an `AggregateException` with all of them, in queue order, when several did. In a `Window`, the exception leaves the frame that drained the queue.
+- A queued write can throw, for example when a subscriber or a Binding sets a negative corner radius. The drain still applies every other queued write, then throws: the original exception when one write failed, or an `AggregateException` with all of them, in queue order, when several did. In a `Window`, the frame that drained the queue still presents the changes, then the exception leaves that frame.
 - A Signal created on a thread without a Frame Queue writes directly on every thread. Tests can create a Frame Queue and call `Drain` without opening a window.
 - A `Window` drains the Frame Queue of its UI thread at the start of every frame, and creates one when the thread has none (`window.FrameQueue`). A queued write requests a frame, so an idle window applies it too. Create Signals after the window, or create the Frame Queue first yourself; a bound Signal without one throws when another thread writes it.
 

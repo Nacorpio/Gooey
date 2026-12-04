@@ -537,16 +537,28 @@ public sealed class Window : IDisposable
             FrameQueue.Dispose();
     }
 
-    /// <summary>Applies the Signal writes queued since the last frame, then builds the frame packet on the UI thread and hands it to the render thread.</summary>
+    /// <summary>Applies the Signal writes queued since the last frame, then presents a frame if something changed, even when applying a write threw.</summary>
+    /// <exception cref="Exception">A queued write threw. The changes that were made are still presented.</exception>
     private void RunFrame()
     {
         if (IsClosed)
             return;
 
-        FrameQueue.Drain();
-        if (!_invalid)
-            return;
+        // The platform has already cleared its frame request, and Invalidate makes no other while the window is invalid, so this frame must be built now.
+        try
+        {
+            FrameQueue.Drain();
+        }
+        finally
+        {
+            if (_invalid)
+                BuildFrame();
+        }
+    }
 
+    /// <summary>Builds the frame packet on the UI thread and hands it to the render thread.</summary>
+    private void BuildFrame()
+    {
         var startTime = Stopwatch.GetTimestamp();
         var startBytes = GC.GetAllocatedBytesForCurrentThread();
 
