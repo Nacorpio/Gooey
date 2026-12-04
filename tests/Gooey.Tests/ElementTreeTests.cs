@@ -24,7 +24,7 @@ public sealed class ElementTreeTests
         first.AddBox(At(5f), Color.Black);
         headless.RenderFrames();
 
-        await Assert.That(Positions(gpu.LastFrame)).IsEqualTo("1,3,4,5,2");
+        await Assert.That(Positions(gpu.LastFrame)).IsEqualTo("1,4,8,6,2");
     }
 
     /// <summary>Checks that a Glyph Run is layered after exactly the quads that come before its Text in tree order.</summary>

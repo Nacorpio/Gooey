@@ -9,12 +9,16 @@ public readonly partial struct Element
     /// <summary>Adds a Group as the last child of the Element: an Element that draws nothing and only holds children.</summary>
     /// <returns>The new Group.</returns>
     /// <remarks>
-    /// <para>Use a Group to keep Elements together, so they can be moved or removed as one.</para>
+    /// <para>
+    /// Use a Group to keep Elements together, so they can be moved or removed as one. It starts at the top-left corner of
+    /// its parent, and setting its <see cref="Position"/> moves everything it holds.
+    /// </para>
     /// </remarks>
     /// <example>
     /// <code language="csharp">
     /// var toolbar = window.AddGroup();
     /// toolbar.AddBox(new Rect(0f, 0f, 32f, 32f), Color.White);
+    /// toolbar.Position = new Point(8f, 8f); // Moves the Box with it.
     /// toolbar.Remove();
     /// </code>
     /// </example>
@@ -37,8 +41,8 @@ public readonly partial struct Element
     /// item holds.
     /// </para>
     /// <para>
-    /// The order of the items is the order the children are drawn in. Their positions are the ones they were built with,
-    /// until layout arrives.
+    /// The order of the items is the order the children are drawn in. Each child is placed from the top-left corner of the
+    /// returned Group, at the position it was built with, until layout arrives.
     /// </para>
     /// <para>
     /// A child whose Element is removed other than through <paramref name="items"/> stays away until its item is

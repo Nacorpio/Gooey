@@ -22,7 +22,9 @@ flowchart LR
     GPU --> Present["Present"]
 ```
 
-The UI thread shapes a Text with HarfBuzz (ADR-0020) only when its text or font changes, and keeps the shaped glyphs with the Element; moving it or changing its color reuses them. Each frame it writes the draw list into one of three reused buffers and hands the frame packet to the render thread (ADR-0024).
+The UI thread shapes a Text with HarfBuzz (ADR-0020) only when its text or font changes, and keeps the shaped glyphs with the Element; moving it, moving an Element above it or changing its color reuses them. Each frame it writes the draw list into one of three reused buffers and hands the frame packet to the render thread (ADR-0024).
+
+The Element store keeps each position as the app gave it, measured from the parent (see `02-elements-and-components.md`). Writing the draw list walks parents before children, so it places each Element within the window with one addition, to where its parent is. A frame packet holds only window coordinates, and a backend knows nothing of parents.
 
 A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it once at one of four positions within a pixel. Quads and Glyph Runs are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
 
@@ -42,8 +44,9 @@ A dense window with one changing Element should cost about as much as that Eleme
 
 ```mermaid
 flowchart TB
-    Change["An Element is added, changed,<br/>moved or removed"] --> Mark["UI thread marks it"]
+    Change["An Element is added, changed,<br/>reordered or removed"] --> Mark["UI thread marks it"]
     Mark --> Regions["When the draw list is written:<br/>add the pixels it covered before<br/>and the pixels it covers now"]
+    Moved["An Element is found elsewhere in the window,<br/>because it or an Element above it moved"] --> Regions
     Whole["Resize, new background,<br/>Invalidate(), first frame"] --> All["Damage everything"]
     Regions --> Merge{"IDamageStrategy:<br/>merge close regions,<br/>too much damaged?"}
     Merge -- "no" --> Few["Up to 8 regions<br/>that do not overlap"]
@@ -55,6 +58,7 @@ flowchart TB
     Redraw --> Present["Present1 with the Damage<br/>as dirty rectangles"]
 ```
 
+- **Moving a parent.** An Element that is somewhere else than in the last draw list is damaged, so moving a parent damages where each Element of its subtree was and where it is now, and nothing else. Resizing a parent moves nothing below it and damages only the parent.
 - **What an Element covers.** A Box covers its rectangle and one pixel around it, which its antialiased edge may reach. A Text covers the ink of its glyphs, which HarfBuzz measures when the text is shaped, and two pixels around it; ink may reach outside the line, as stacked accents and swashes do. Each `GlyphRun` carries these pixels in `Bounds`.
 - **Merging.** Regions that overlap are always merged, so nothing is blended twice. The default `MergingDamageStrategy` also merges regions when their union adds at most 4,096 unchanged pixels, keeps at most 8, and redraws everything once more than half of the window is damaged.
 - **The draw list stays complete.** The packet still holds every quad and Glyph Run. The renderer uploads and draws only those that reach a region, so the GPU's work follows the Damage. The UI thread still walks every Element to write the draw list.

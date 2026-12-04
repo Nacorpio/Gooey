@@ -197,7 +197,7 @@ public sealed class WarpDamageTests
     private sealed class Scene
     {
         /// <summary>The number of steps.</summary>
-        public const int Steps = 16;
+        public const int Steps = 17;
 
         /// <summary>The window.</summary>
         private readonly Window _window;
@@ -217,6 +217,9 @@ public sealed class WarpDamageTests
         /// <summary>A large Text whose stacked marks and descenders reach outside its line.</summary>
         private readonly Text _tall;
 
+        /// <summary>A Box with a Box and a Text in it that reach outside it, which a step moves.</summary>
+        private readonly Box _parent;
+
         /// <summary>An Element added by a step and removed by a later one.</summary>
         private Element _added;
 
@@ -231,6 +234,9 @@ public sealed class WarpDamageTests
             _tall = window.AddText(new Point(220.7f, 150.2f), "jẐ́́́g̣̣f", new Font("Segoe UI", 48f), Color.Black);
             _dot = window.AddBox(new Rect(370f, 270f, 9.5f, 9.5f), Color.Black, 4.75f);
             window.AddBox(new Rect(0f, 200f, 400f, 1.5f), new Color(0f, 0f, 0f, 0.5f));
+            _parent = window.AddBox(new Rect(240.25f, 20.5f, 90f, 50f), new Color(0.2f, 0.6f, 0.6f, 0.5f), 10f);
+            _parent.AddBox(new Rect(60.4f, 30.2f, 60f, 40f), new Color(0.8f, 0.8f, 0.1f, 0.5f), 8f);
+            _parent.AddText(new Point(-20.3f, -6.4f), "Nested jfy", new Font("Segoe UI", 18f), Color.Black);
         }
 
         /// <summary>Applies one step of changes.</summary>
@@ -285,8 +291,11 @@ public sealed class WarpDamageTests
                 case 14:
                     _window.AddText(new Point(-6.5f, 280.5f), "Clipped at the edge", new Font("Segoe UI", 18f), Color.Black);
                     break;
-                default:
+                case 15:
                     _under.Bounds = new Rect(320.5f, -20.5f, 140f, 90f);
+                    break;
+                default:
+                    _parent.Bounds = new Rect(130.6f, 215.1f, 90f, 50f);
                     break;
             }
         }

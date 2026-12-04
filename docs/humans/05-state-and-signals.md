@@ -54,7 +54,7 @@ A **Binding** applies a Signal to one property of an Element. Every settable pro
 static Element Bubble(ComponentSetup setup, Signal<string> reply)
 {
     var box = setup.AddBox(new Rect(8f, 8f, 320f, 48f), Color.White, cornerRadius: 12f);
-    box.AddText(new Point(20f, 22f), "", new Font("Segoe UI", 16f), Color.Black).BindContent(reply);
+    box.AddText(new Point(12f, 14f), "", new Font("Segoe UI", 16f), Color.Black).BindContent(reply); // Placed from the Box.
 
     return box;
 }
@@ -66,6 +66,7 @@ static Element Bubble(ComponentSetup setup, Signal<string> reply)
 | Text | `BindContent`, `BindFont`, `BindColor`, `BindOrigin` |
 
 - The property gets the current value at once, so a mounted Component shows it in its first frame.
+- `Bounds` and `Origin` are measured from the parent (see `02-elements-and-components.md`), so a bound position moves the Element with everything inside it.
 - A write updates only the bound Elements. The Component does not run again and nothing is diffed.
 - A write of an equal value presents no frame. Several writes before a frame present one frame with the last value.
 - A Binding ends when its Element is removed, when the Component that was running while it was made is unmounted, or when the `IDisposable` it returned is disposed.
@@ -280,7 +281,7 @@ flowchart LR
 - Edits from another thread are applied at the next frame boundary, in the order they were made. As for Signals, a queued edit requests that frame.
 - Each edit is an Invalidation Cause with the collection's `Id`.
 - Removing the Group, or any Element above it, unmounts every child and ends the subscription to the collection.
-- Order is draw order. Positions are still absolute, so a row stays where it was built until layout and the virtualized list arrive in M3. Every item gets a child, visible or not.
+- Order is draw order. Rows are placed from the Group, which `Position` moves with all of them, but a row stays where it was built among the others until layout and the virtualized list arrive in M3. Every item gets a child, visible or not.
 - A child removed through its own Element stays away until its item is replaced, and a child that throws when a later edit mounts it leaves its item without one. Edits keep landing in the right places either way. A child that throws while `MountEach` mounts the first items fails the whole `MountEach`, which leaves nothing behind.
 
 `MountEach` uses only public APIs (`AddGroup`, `Mount`, `MoveBefore`, `MoveToEnd`, `IsRemoved` and `Subscribe`), so an app or Extension can write a list of its own that treats changes differently.

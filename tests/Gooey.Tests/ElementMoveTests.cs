@@ -44,10 +44,10 @@ public sealed class ElementMoveTests
     /// <param name="before">The index of the sibling it moves before.</param>
     /// <param name="expected">The positions after the move, with the child of the first Box after it.</param>
     [Test]
-    [Arguments(0, 2, "2,1,10,3")]
-    [Arguments(2, 0, "3,1,10,2")]
-    [Arguments(1, 0, "2,1,10,3")]
-    [Arguments(2, 1, "1,10,3,2")]
+    [Arguments(0, 2, "2,1,11,3")]
+    [Arguments(2, 0, "3,1,11,2")]
+    [Arguments(1, 0, "2,1,11,3")]
+    [Arguments(2, 1, "1,11,3,2")]
     public async Task Moving_an_element_before_a_sibling_takes_its_subtree_along(int moved, int before, string expected)
     {
         var gpu = new RecordingGpuBackend();

@@ -70,7 +70,10 @@ public readonly partial struct Text : IEquatable<Text>
         set => _window.SetElement(_id, ref _window.Elements.Fill(_id), value);
     }
 
-    /// <summary>Gets or sets the top-left corner of the line, in physical pixels from the top-left corner of the client area.</summary>
+    /// <summary>Gets or sets the top-left corner of the line, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
+    /// <remarks>
+    /// <para>A new origin moves every Element below the Text with it.</para>
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
     [SignalBindable]
     public Point Origin
@@ -88,7 +91,7 @@ public readonly partial struct Text : IEquatable<Text>
         }
     }
 
-    /// <summary>Gets the rectangle of the line: its origin, the advance of its glyphs, and the height from ascender to descender.</summary>
+    /// <summary>Gets the rectangle of the line: its <see cref="Origin"/>, which is measured from the parent, the advance of its glyphs, and the height from ascender to descender.</summary>
     /// <exception cref="InvalidOperationException">The text or font changed since the last frame, and the property is read from a thread other than the UI thread.</exception>
     public Rect Bounds => _window.GetShapedBounds(_id);
 
@@ -103,6 +106,10 @@ public readonly partial struct Text : IEquatable<Text>
     /// <summary>Mounts a Component inside the Text.</summary>
     /// <inheritdoc cref="Element.Mount"/>
     public Element Mount<TProps>(Component<TProps> component, TProps props) => _window.MountIn(_id, component, props);
+
+    /// <inheritdoc cref="Element.WindowPosition"/>
+    /// <summary>Gets where the top-left corner of the Text is within the window, in physical pixels from the top-left corner of the client area.</summary>
+    public Point WindowPosition => _window.Elements.WindowPosition(_id);
 
     /// <summary>Gets the ID of the Text within its window.</summary>
     public ElementId Id => _id;

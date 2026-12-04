@@ -7,8 +7,12 @@ namespace Gooey;
 /// without knowing their kind. Copying the handle does not copy the Element.
 /// </para>
 /// <para>
-/// A parent draws before its children, and earlier siblings draw before later ones. Positions do not depend on the
-/// parent: every Element is placed from the top-left corner of the client area.
+/// A parent draws before its children, and earlier siblings draw before later ones.
+/// </para>
+/// <para>
+/// An Element is placed from the top-left corner of its parent, and a child of the window from the top-left corner of
+/// the client area, so moving an Element moves its whole subtree. A child may lie partly or wholly outside its parent;
+/// it is drawn all the same.
 /// </para>
 /// <para>
 /// Removing an Element removes its whole subtree. A handle to a removed Element throws
@@ -18,7 +22,7 @@ namespace Gooey;
 /// <example>
 /// <code language="csharp">
 /// var card = window.AddBox(new Rect(8f, 8f, 200f, 80f), Color.White, cornerRadius: 8f);
-/// card.AddText(new Point(16f, 16f), "Hello", new Font("Segoe UI", 16f), Color.Black);
+/// card.AddText(new Point(8f, 8f), "Hello", new Font("Segoe UI", 16f), Color.Black); // (16, 16) within the window.
 ///
 /// Element element = card;
 /// element.Remove();
@@ -42,7 +46,7 @@ public readonly partial struct Element : IEquatable<Element>
     }
 
     /// <summary>Adds a Box as the last child of the Element.</summary>
-    /// <param name="bounds">The rectangle, in physical pixels from the top-left corner of the client area.</param>
+    /// <param name="bounds">The rectangle, in physical pixels from the top-left corner of the parent of the Box.</param>
     /// <param name="fill">The fill color.</param>
     /// <param name="cornerRadius">The radius of every corner, in physical pixels, where <c>0</c> draws square corners.</param>
     /// <returns>A handle that reads and changes the new Box.</returns>
@@ -51,7 +55,7 @@ public readonly partial struct Element : IEquatable<Element>
     public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f) => _window.AddBoxTo(_id, bounds, fill, cornerRadius);
 
     /// <summary>Adds a Text as the last child of the Element.</summary>
-    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the client area.</param>
+    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the parent of the Text.</param>
     /// <param name="content">The text.</param>
     /// <param name="font">The font, which must be installed on the operating system.</param>
     /// <param name="color">The text color.</param>
@@ -97,6 +101,43 @@ public readonly partial struct Element : IEquatable<Element>
     /// <exception cref="ArgumentNullException"><paramref name="signal"/> or <paramref name="apply"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
     public IDisposable Bind<TTarget, TValue>(Signal<TValue> signal, TTarget target, Action<TTarget, TValue> apply) => _window.BindTo(_id, signal, target, apply);
+
+    /// <summary>Gets or sets the top-left corner of the Element, in physical pixels from the top-left corner of its parent, or of the client area for a child of the window. The default for a Group is <c>(0, 0)</c>.</summary>
+    /// <remarks>
+    /// <para>
+    /// Every Element below moves with it, without running any Component again or shaping any Text again. For a Box this
+    /// is the position in <see cref="Box.Bounds"/>, and for a Text it is <see cref="Text.Origin"/>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// var toolbar = window.AddGroup();
+    /// toolbar.AddBox(new Rect(4f, 4f, 24f, 24f), Color.Black);
+    /// toolbar.Position = new Point(0f, 48f); // The Box is now at (4, 52) within the window.
+    /// </code>
+    /// </example>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the property is set from a thread other than the UI thread.</exception>
+    public Point Position
+    {
+        get
+        {
+            var bounds = _window.Elements.Bounds(_id);
+
+            return new Point(bounds.X, bounds.Y);
+        }
+        set
+        {
+            ref var bounds = ref _window.Elements.Bounds(_id);
+            _window.SetElement(_id, ref bounds, bounds with { X = value.X, Y = value.Y });
+        }
+    }
+
+    /// <summary>Gets where the top-left corner of the Element is within the window, in physical pixels from the top-left corner of the client area.</summary>
+    /// <remarks>
+    /// <para>It follows every change at once, before a frame draws it, and reading it allocates nothing.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The Element was removed.</exception>
+    public Point WindowPosition => _window.Elements.WindowPosition(_id);
 
     /// <summary>Gets the ID of the Element within its window.</summary>
     public ElementId Id => _id;

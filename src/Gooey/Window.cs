@@ -20,8 +20,8 @@ namespace Gooey;
 /// </para>
 /// <para>
 /// Each frame packet carries its Damage: the regions that differ from the frame before, so a backend redraws only
-/// those. Changing, adding, removing or reordering an Element damages the pixels it covered before and covers after; a
-/// resize, a new <see cref="Background"/> or <see cref="Invalidate"/> damages everything. The
+/// those. Changing, adding, removing or reordering an Element damages the pixels it covered before and covers after,
+/// and moving one does so for every Element below it too; a resize, a new <see cref="Background"/> or <see cref="Invalidate"/> damages everything. The
 /// <see cref="DamageStrategy"/> decides how regions are merged.
 /// </para>
 /// <para>
@@ -229,7 +229,7 @@ public sealed partial class Window : IDisposable
 
     /// <summary>Adds a Box as the last child of an Element.</summary>
     /// <param name="parent">The parent, or <see cref="ElementId.Root"/> for the window.</param>
-    /// <param name="bounds">The rectangle, in physical pixels.</param>
+    /// <param name="bounds">The rectangle, in physical pixels from the top-left corner of the parent.</param>
     /// <param name="fill">The fill color.</param>
     /// <param name="cornerRadius">The radius of every corner, in physical pixels.</param>
     /// <returns>A handle to the new Box.</returns>
@@ -266,7 +266,7 @@ public sealed partial class Window : IDisposable
 
     /// <summary>Adds a Text as the last child of an Element.</summary>
     /// <param name="parent">The parent, or <see cref="ElementId.Root"/> for the window.</param>
-    /// <param name="origin">The top-left corner of the line, in physical pixels.</param>
+    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the parent.</param>
     /// <param name="content">The text.</param>
     /// <param name="font">The font.</param>
     /// <param name="color">The text color.</param>

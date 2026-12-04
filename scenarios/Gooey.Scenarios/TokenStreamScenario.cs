@@ -208,9 +208,9 @@ public sealed class TokenStreamScenario : IDisposable
         var (bounds, number) = card;
         var font = new Font("Segoe UI", 11f);
         var background = setup.AddBox(bounds, new Color(0.94f, 0.95f, 0.97f), cornerRadius: 3f);
-        background.AddBox(new Rect(bounds.X + 4f, bounds.Y + 4f, 7f, 7f), new Color(0.2f, 0.65f, 0.35f), cornerRadius: 3.5f);
-        background.AddText(new Point(bounds.X + 16f, bounds.Y + 1f), $"Agent run {number:D3}", font, Color.Black);
-        background.AddText(new Point(bounds.X + 200f, bounds.Y + 1f), $"{number * 37 % 1000} tokens", font, Color.Black);
+        background.AddBox(new Rect(4f, 4f, 7f, 7f), new Color(0.2f, 0.65f, 0.35f), cornerRadius: 3.5f);
+        background.AddText(new Point(16f, 1f), $"Agent run {number:D3}", font, Color.Black);
+        background.AddText(new Point(200f, 1f), $"{number * 37 % 1000} tokens", font, Color.Black);
 
         return background;
     }

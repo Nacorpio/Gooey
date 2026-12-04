@@ -15,8 +15,15 @@ namespace Gooey;
 /// Element's index goes on a free list and is used again with the next generation.
 /// </para>
 /// <para>
+/// The position in the bounds of an Element is measured from the top-left corner of its parent, and that of a child of
+/// the root from the client area. Writing the draw list walks parents before children, so it places each Element in the
+/// window by adding its position to where its parent is. An Element found somewhere else than in the draw list before
+/// is redrawn, so moving a parent needs no walk over its subtree of its own.
+/// </para>
+/// <para>
 /// A Box uses the bounds, fill and corner radius columns. A Text uses the bounds, whose position is its origin and
-/// whose size is the size of its shaped line, the fill as its color, and the text columns.
+/// whose size is the size of its shaped line, the fill as its color, and the text columns. A Group uses only the
+/// position in its bounds.
 /// </para>
 /// <para>
 /// A change marks its Element, and writing the draw list adds to <see cref="Damage"/> the pixels each marked Element
@@ -67,8 +74,11 @@ internal sealed partial class ElementStore
     /// <summary>The kind of each Element.</summary>
     private ElementKind[] _kind = new ElementKind[InitialCapacity];
 
-    /// <summary>The rectangle of each Element, in physical pixels.</summary>
+    /// <summary>The rectangle of each Element, in physical pixels, placed from the top-left corner of its parent.</summary>
     private Rect[] _bounds = new Rect[InitialCapacity];
+
+    /// <summary>Where each Element was within the window in the last draw list. That of the root stays at zero.</summary>
+    private WindowOrigin[] _origin = new WindowOrigin[InitialCapacity];
 
     /// <summary>The fill color of each Box, and the text color of each Text.</summary>
     private Color[] _fill = new Color[InitialCapacity];
@@ -123,7 +133,7 @@ internal sealed partial class ElementStore
 
     /// <summary>Adds a Box as the last child of a parent.</summary>
     /// <param name="parent">The parent.</param>
-    /// <param name="bounds">The rectangle, in physical pixels.</param>
+    /// <param name="bounds">The rectangle, in physical pixels from the top-left corner of the parent.</param>
     /// <param name="fill">The fill color.</param>
     /// <param name="cornerRadius">The radius of every corner, in physical pixels.</param>
     /// <returns>The ID of the new Element.</returns>
@@ -141,7 +151,7 @@ internal sealed partial class ElementStore
 
     /// <summary>Adds a Text as the last child of a parent; it is shaped before it is first drawn.</summary>
     /// <param name="parent">The parent.</param>
-    /// <param name="origin">The top-left corner of the line, in physical pixels.</param>
+    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the parent.</param>
     /// <param name="content">The text.</param>
     /// <param name="font">The font.</param>
     /// <param name="face">The font face the font was found as.</param>
@@ -288,6 +298,19 @@ internal sealed partial class ElementStore
     /// <exception cref="InvalidOperationException">The Element was removed.</exception>
     public void VerifyAlive(ElementId id) => Index(id);
 
+    /// <summary>Gets where an Element is within the window now, whether or not a frame has drawn it there.</summary>
+    /// <param name="id">The Element.</param>
+    /// <returns>Its top-left corner, in physical pixels from the top-left corner of the client area.</returns>
+    /// <exception cref="InvalidOperationException">The Element was removed.</exception>
+    public Point WindowPosition(ElementId id)
+    {
+        var origin = default(WindowOrigin);
+        for (var i = Index(id); i != None; i = _parent[i])
+            origin = origin.Offset(_bounds[i]);
+
+        return origin.ToPoint();
+    }
+
     /// <summary>Gets a reference to the rectangle of an Element.</summary>
     /// <param name="id">The Element whose rectangle to get.</param>
     /// <returns>A reference into the store.</returns>
@@ -400,6 +423,14 @@ internal sealed partial class ElementStore
         var glyph = 0;
         for (var i = _firstChild[None]; i != None; i = Following(i))
         {
+            // A parent comes before its children in tree order, so its origin is already that of this draw list.
+            var origin = _origin[_parent[i]].Offset(_bounds[i]);
+            if (!origin.Equals(_origin[i]))
+            {
+                _origin[i] = origin;
+                _damaged[i] = true;
+            }
+
             if (_kind[i] == ElementKind.Group)
             {
                 _damaged[i] = false;
@@ -409,17 +440,18 @@ internal sealed partial class ElementStore
             if (_damaged[i])
                 Redamage(i);
 
+            var bounds = WindowBounds(i);
             if (_kind[i] == ElementKind.Box)
             {
-                quads[quad++] = new Quad(_bounds[i], _fill[i], _cornerRadius[i]);
+                quads[quad++] = new Quad(bounds, _fill[i], _cornerRadius[i]);
                 continue;
             }
 
             var face = _face[i]!;
             var size = _font[i].Size;
             var count = _glyphCount[i];
-            var x = _bounds[i].X;
-            var baseline = _bounds[i].Y + (face.Ascender * size / face.UnitsPerEm);
+            var x = bounds.X;
+            var baseline = bounds.Y + (face.Ascender * size / face.UnitsPerEm);
             var source = _glyphs[i].AsSpan(0, count);
             for (var g = 0; g < source.Length; g++)
                 glyphs[glyph + g] = new Glyph(source[g].Id, x + source[g].X, baseline + source[g].Y);
@@ -441,11 +473,11 @@ internal sealed partial class ElementStore
     }
 
     /// <summary>Gets the pixels an Element may paint.</summary>
-    /// <param name="index">The index of an Element, which is shaped if it is a Text.</param>
+    /// <param name="index">The index of an Element, which is shaped if it is a Text and whose origin is up to date.</param>
     /// <returns>The pixels, empty for a Text with no ink.</returns>
     private PixelRect Coverage(int index)
     {
-        var bounds = _bounds[index];
+        var bounds = WindowBounds(index);
         if (_kind[index] == ElementKind.Box)
             return new Quad(bounds, _fill[index], _cornerRadius[index]).Coverage;
 
@@ -458,6 +490,16 @@ internal sealed partial class ElementStore
         var baseline = bounds.Y + (face.Ascender * _font[index].Size / face.UnitsPerEm);
 
         return PixelRect.Covering(ink with { X = bounds.X + ink.X, Y = baseline + ink.Y }, 2);
+    }
+
+    /// <summary>Gets the rectangle of an Element where the draw list being written places it.</summary>
+    /// <param name="index">The index of an Element whose origin is up to date.</param>
+    /// <returns>The rectangle, in physical pixels from the top-left corner of the client area.</returns>
+    private Rect WindowBounds(int index)
+    {
+        var position = _origin[index].ToPoint();
+
+        return _bounds[index] with { X = position.X, Y = position.Y };
     }
 
     /// <summary>Marks an Element and every Element below it as changed.</summary>
@@ -561,6 +603,9 @@ internal sealed partial class ElementStore
         while (_binding[index] is { } binding)
             binding.Dispose();
 
+        // A Group sets no position of its own, so what reuses this index must not find the old one.
+        _bounds[index] = default;
+
         if (_kind[index] == ElementKind.Box)
         {
             BoxCount--;
@@ -632,6 +677,7 @@ internal sealed partial class ElementStore
         Array.Resize(ref _nextSibling, capacity);
         Array.Resize(ref _kind, capacity);
         Array.Resize(ref _bounds, capacity);
+        Array.Resize(ref _origin, capacity);
         Array.Resize(ref _fill, capacity);
         Array.Resize(ref _cornerRadius, capacity);
         Array.Resize(ref _content, capacity);
@@ -643,6 +689,24 @@ internal sealed partial class ElementStore
         Array.Resize(ref _covered, capacity);
         Array.Resize(ref _damaged, capacity);
         Array.Resize(ref _ink, capacity);
+    }
+
+    /// <summary>Where an Element is within the window, added up from the positions of it and its ancestors.</summary>
+    /// <param name="X">The distance from the left of the client area, in physical pixels.</param>
+    /// <param name="Y">The distance from the top of the client area, in physical pixels.</param>
+    private readonly record struct WindowOrigin(double X, double Y)
+    {
+        // Positions are added in double precision, where the order of the additions makes no difference to the result,
+        // so walking down from the root and walking up from an Element place it at exactly the same point.
+
+        /// <summary>Gets the origin of a child.</summary>
+        /// <param name="bounds">The rectangle of the child, placed from this origin.</param>
+        /// <returns>The origin of the child.</returns>
+        public WindowOrigin Offset(Rect bounds) => new(X + bounds.X, Y + bounds.Y);
+
+        /// <summary>Gets the origin as a point of the client area.</summary>
+        /// <returns>The point.</returns>
+        public Point ToPoint() => new((float)X, (float)Y);
     }
 
     /// <summary>The kinds of Element the store holds.</summary>

@@ -73,7 +73,7 @@ public sealed class ComponentTests
         headless.Window.Mount(Panel, new PanelProps(Children: static parent => parent.Mount(new Marker(Color.White).Build, 3f)));
         headless.RenderFrames();
 
-        await Assert.That(Positions(gpu.LastFrame)).IsEqualTo("1,2,3,4");
+        await Assert.That(Positions(gpu.LastFrame)).IsEqualTo("1,3,4,5");
     }
 
     /// <summary>Checks that unmounting cleans up the whole subtree once, children before parents, and each Component in reverse order of registration.</summary>

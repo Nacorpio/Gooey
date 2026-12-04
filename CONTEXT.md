@@ -7,7 +7,7 @@ A high-performance UI framework for .NET that owns its own windowing, input and 
 ### Building blocks
 
 **Element**:
-A single unit of UI in the tree, with a position, a size, an appearance and interaction logic.
+A single unit of UI in the tree, with a position measured from its parent, a size, an appearance and interaction logic.
 _Avoid_: Widget, control, view, node
 
 **Box**:

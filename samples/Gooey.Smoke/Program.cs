@@ -131,7 +131,7 @@ public static class Program
     private static Element Banner(ComponentSetup setup, Signal<string> message)
     {
         var box = setup.AddBox(new Rect(16f, 16f, 320f, 48f), Color.White, cornerRadius: 8f);
-        box.AddText(new Point(28f, 26f), "", new Font("Segoe UI", 20f), Color.Black).BindContent(message);
+        box.AddText(new Point(12f, 10f), "", new Font("Segoe UI", 20f), Color.Black).BindContent(message);
 
         return box;
     }
