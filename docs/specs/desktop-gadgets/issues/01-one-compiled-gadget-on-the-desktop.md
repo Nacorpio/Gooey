@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework 12 (draw a rounded rectangle Element), and core-framework M2 (Components), not yet ticketed
+Blocked by: core-framework 12 (draw a rounded rectangle Element) and 16 (function Components)
 
 **What to build:** an app shows one of its Components as a gadget: a borderless window on the desktop with per-pixel transparency, which never steals focus and never appears in the task switcher. This creates `Gooey.Gadgets`.
 

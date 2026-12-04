@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 05, and core-framework M2 (Animation Clock), not yet ticketed
+Blocked by: 05, and core-framework 21 (Animation Clock wake-ups)
 
 **What to build:** an app shows timestamps such as "5 min ago" that update by themselves without ticking.
 

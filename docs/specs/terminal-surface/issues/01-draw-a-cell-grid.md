@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework 13 (text), and core-framework M2 (Components), not yet ticketed
+Blocked by: core-framework 13 (text), 16 (function Components) and 20 (damage tracking)
 
 **What to build:** an app adds a Terminal Surface and writes styled text into its cells, and the grid draws crisply and cheaply. This creates the `Gooey.Terminal` package and the lowest of its three layers: the Terminal Surface knows nothing about commands or processes.
 
