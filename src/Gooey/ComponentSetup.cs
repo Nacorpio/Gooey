@@ -12,6 +12,9 @@ namespace Gooey;
 /// itself must therefore not do so for the first time while a Component runs.
 /// </para>
 /// <para>
+/// A <see cref="WakeUp"/> that is created while the Component runs is disposed when the Component is unmounted.
+/// </para>
+/// <para>
 /// Unmounting a Component first ends its subscriptions, then runs its cleanup, last registered first.
 /// </para>
 /// </remarks>

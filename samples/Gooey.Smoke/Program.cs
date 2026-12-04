@@ -13,7 +13,8 @@ namespace Gooey.Smoke;
 /// <para>
 /// The app invokes a Command by name. Then it opens a window that draws a Box and a line of text on its render thread,
 /// checks that it presents its first frame, one frame for a resize, one for a write to the bound text and none while
-/// idle, and closes it. With
+/// idle. Last it runs the message loop while Wake-ups of the window's Animation Clock are scheduled, checks that
+/// Windows wakes it for each in time without polling, and lets the last one close the window. With
 /// <c>--interactive</c> the window stays open until the user closes it.
 /// </para>
 /// <para>
@@ -29,6 +30,18 @@ public static class Program
 
     /// <summary>The start of the line that reports the cold start, followed by milliseconds with three decimals.</summary>
     private const string ColdStartPrefix = "Cold start to first frame (ms): ";
+
+    /// <summary>The number of times the repeating Wake-up runs.</summary>
+    internal const int Repeats = 10;
+
+    /// <summary>The time between two runs of the repeating Wake-up, in milliseconds.</summary>
+    internal const int RepeatMilliseconds = 40;
+
+    /// <summary>The time the app sleeps while it measures that waiting for a Wake-up is not polling, in milliseconds.</summary>
+    internal const int SleepMilliseconds = 1000;
+
+    /// <summary>The most a Wake-up may run after its time, in milliseconds, which is generous so a busy CI runner passes.</summary>
+    internal const int LatenessLimitMilliseconds = 1000;
 
     /// <summary>Runs the smoke app.</summary>
     /// <param name="args">The command line; <c>--interactive</c> keeps the window open.</param>
@@ -82,10 +95,33 @@ public static class Program
         if (window.Timeline.FramesPresented != 3)
             return Fail($"The window presented {window.Timeline.FramesPresented} frames instead of 3.");
 
-        window.Close();
-        Console.WriteLine("Gooey smoke app invoked a Command, drew a Box and a line of text, bound a Signal, presented 3 frames and none while idle, and ran to a clean exit.");
+        if (RunWakeUps(platform, window, message) is { } failure)
+            return Fail(failure);
+
+        Console.WriteLine("Gooey smoke app invoked a Command, drew a Box and a line of text, bound a Signal, presented 4 frames and none while idle, woke up on time, and ran to a clean exit.");
 
         return 0;
+    }
+
+    /// <summary>Runs the message loop of Windows while Wake-ups are scheduled, until the last one closes the window.</summary>
+    /// <param name="platform">The platform whose message loop to run.</param>
+    /// <param name="window">The window, which has presented three frames and has nothing left to do.</param>
+    /// <param name="message">The Signal bound to the text of the window.</param>
+    /// <returns>What went wrong, or <see langword="null"/> when every Wake-up ran as it should.</returns>
+    private static string? RunWakeUps(IPlatform platform, Window window, Signal<string> message)
+    {
+        // The message loop sleeps until a Wake-up is due, so a broken wait would hang instead of failing a check.
+        using var watchdog = new Timer(
+            static _ => Environment.Exit(Fail("The message loop did not wake up for a Wake-up.")),
+            null,
+            TimeSpan.FromSeconds(FrameTimeoutSeconds),
+            Timeout.InfiniteTimeSpan);
+        var check = new WakeUpCheck(window, message);
+        window.AnimationClock.Schedule(TimeSpan.FromMilliseconds(RepeatMilliseconds), check, static (check, wakeUp) => check.Repeat(wakeUp));
+
+        platform.Run();
+
+        return check.Failure ?? (check.IsComplete ? null : "The message loop ended before the last Wake-up ran.");
     }
 
     /// <summary>A Component that shows a line of text on a rounded Box.</summary>
@@ -162,6 +198,112 @@ public static class Program
         Console.Error.WriteLine(message);
 
         return 1;
+    }
+}
+
+/// <summary>The Wake-ups the smoke app runs, one after another, and what they found.</summary>
+/// <param name="window">The window whose Animation Clock runs them.</param>
+/// <param name="message">The Signal bound to the text of the window.</param>
+internal sealed class WakeUpCheck(Window window, Signal<string> message)
+{
+    /// <summary>The number of times the repeating Wake-up has run.</summary>
+    private int _runs;
+
+    /// <summary>The longest time a repeating Wake-up ran after it was due.</summary>
+    private TimeSpan _latest;
+
+    /// <summary>The processor time of the process when the app went to sleep.</summary>
+    private TimeSpan _processorTime;
+
+    /// <summary>Gets what went wrong, or <see langword="null"/> when nothing has.</summary>
+    public string? Failure { get; private set; }
+
+    /// <summary>Gets whether the last Wake-up has run.</summary>
+    public bool IsComplete { get; private set; }
+
+    /// <summary>Checks that a Wake-up that changes nothing ran in time, and repeats it, then goes to sleep.</summary>
+    /// <param name="wakeUp">The repeating Wake-up.</param>
+    public void Repeat(WakeUp wakeUp)
+    {
+        var lateness = window.AnimationClock.Now - wakeUp.Due;
+        if (lateness < TimeSpan.Zero)
+        {
+            End($"A Wake-up ran {-lateness.TotalMilliseconds:F3} ms before its time.");
+            return;
+        }
+
+        if (lateness > _latest)
+            _latest = lateness;
+
+        if (++_runs < Program.Repeats)
+        {
+            wakeUp.ScheduleAt(wakeUp.Due + TimeSpan.FromMilliseconds(Program.RepeatMilliseconds));
+            return;
+        }
+
+        if (window.Timeline.FramesPresented != 3)
+        {
+            End($"Wake-ups that changed nothing left {window.Timeline.FramesPresented} frames instead of 3.");
+            return;
+        }
+
+        if (_latest > TimeSpan.FromMilliseconds(Program.LatenessLimitMilliseconds))
+        {
+            End($"A Wake-up ran {_latest.TotalMilliseconds:F0} ms after its time.");
+            return;
+        }
+
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Latest of {_runs} Wake-ups (ms after its time): {_latest.TotalMilliseconds:F3}"));
+        _processorTime = ReadProcessorTime();
+        window.AnimationClock.Schedule(TimeSpan.FromMilliseconds(Program.SleepMilliseconds), this, static (check, _) => check.Change());
+    }
+
+    /// <summary>Checks that the sleep took little processor time, then changes the text.</summary>
+    private void Change()
+    {
+        var busy = ReadProcessorTime() - _processorTime;
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Processor time while waiting {Program.SleepMilliseconds} ms for a Wake-up (ms): {busy.TotalMilliseconds:F3}"));
+
+        // A loop that polled for the time would keep one processor busy for the whole sleep.
+        if (busy > TimeSpan.FromMilliseconds(Program.SleepMilliseconds / 2))
+        {
+            End($"Waiting for a Wake-up took {busy.TotalMilliseconds:F0} ms of processor time.");
+            return;
+        }
+
+        message.Value = "Gooey wakes up on time";
+        window.AnimationClock.Schedule(TimeSpan.FromMilliseconds(Program.RepeatMilliseconds), this, static (check, _) => check.Finish());
+    }
+
+    /// <summary>Checks that the change a Wake-up made was presented, then closes the window.</summary>
+    private void Finish()
+    {
+        window.Flush();
+        if (window.Timeline.FramesPresented != 4)
+        {
+            End($"The window presented {window.Timeline.FramesPresented} frames instead of 4 after a Wake-up changed the text.");
+            return;
+        }
+
+        IsComplete = true;
+        window.Close();
+    }
+
+    /// <summary>Keeps a failure and closes the window, which ends the message loop.</summary>
+    /// <param name="failure">What went wrong.</param>
+    private void End(string failure)
+    {
+        Failure = failure;
+        window.Close();
+    }
+
+    /// <summary>Gets the processor time this process has used.</summary>
+    /// <returns>The processor time of every thread.</returns>
+    private static TimeSpan ReadProcessorTime()
+    {
+        using var process = Process.GetCurrentProcess();
+
+        return process.TotalProcessorTime;
     }
 }
 

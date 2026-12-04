@@ -14,6 +14,9 @@ internal sealed class HeadlessPlatformWindow(HeadlessPlatform platform, PixelSiz
     /// <summary>Whether the window has closed.</summary>
     private bool _isClosed;
 
+    /// <summary>The timestamp of the platform's time source at which the delayed request is due, or <see langword="null"/> when there is none.</summary>
+    private long? _wakeAt;
+
     /// <inheritdoc/>
     public PixelSize ClientSize { get; private set; } = size;
 
@@ -25,8 +28,40 @@ internal sealed class HeadlessPlatformWindow(HeadlessPlatform platform, PixelSiz
     {
     }
 
+    /// <summary>Gets the time until the delayed request is due, zero when it is due now, or <see langword="null"/> when there is none.</summary>
+    public TimeSpan? TimeUntilWake
+    {
+        get
+        {
+            if (_wakeAt is not { } wakeAt)
+                return null;
+
+            var now = platform.Time.GetTimestamp();
+
+            return now >= wakeAt ? TimeSpan.Zero : platform.Time.GetElapsedTime(now, wakeAt);
+        }
+    }
+
     /// <inheritdoc/>
-    public void RequestFrame() => Interlocked.Exchange(ref _frameRequested, 1);
+    public void RequestFrame()
+    {
+        Interlocked.Exchange(ref _frameRequested, 1);
+        platform.Wake();
+    }
+
+    /// <inheritdoc/>
+    public void RequestFrameAfter(TimeSpan delay)
+    {
+        if (delay == Timeout.InfiniteTimeSpan)
+        {
+            _wakeAt = null;
+            return;
+        }
+
+        // The delay is rounded up to the next timestamp, so the frame is never asked for early.
+        var timestamps = Math.Ceiling(delay.Ticks * ((double)platform.Time.TimestampFrequency / TimeSpan.TicksPerSecond));
+        _wakeAt = platform.Time.GetTimestamp() + (long)timestamps;
+    }
 
     /// <inheritdoc/>
     public void Resize(PixelSize size)
@@ -49,9 +84,15 @@ internal sealed class HeadlessPlatformWindow(HeadlessPlatform platform, PixelSiz
     /// <inheritdoc/>
     public void Dispose() => Close();
 
-    /// <summary>Runs the requested frame, if there is one.</summary>
+    /// <summary>Runs the requested frame, if there is one, or if the delayed request is due.</summary>
     public void RunPendingFrame()
     {
+        if (_wakeAt <= platform.Time.GetTimestamp())
+        {
+            _wakeAt = null;
+            RequestFrame();
+        }
+
         if (Interlocked.Exchange(ref _frameRequested, 0) == 1)
             events.OnFrameRequested();
     }
