@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 01, 02, core-framework M3
+Blocked by: 01, 02, and core-framework M3 (tickets 24 to 35)
 
 **What to build:** the first path on screen: a solid fill drawn by the approach the probe chose, end to end.
 

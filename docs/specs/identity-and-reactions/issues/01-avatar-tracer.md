@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: components Wave 1, and core-framework M3 (Images), not yet ticketed
+Blocked by: components Wave 1, and core-framework 31 (Images)
 
 **What to build:** an app shows a person as an Avatar: their picture when there is one, otherwise their initials on a stable color.
 

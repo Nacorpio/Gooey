@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework 04 (Signal Collections), and core-framework M3 (layout, virtualized list), not yet ticketed
+Blocked by: core-framework 04 (Signal Collections) and 30 (virtualized list)
 
 **What to build:** an app binds a Signal Collection of plain-text messages to a Chat List, and it scrolls through 100,000 of them with the view held by a Scroll Anchor, so nothing the user is reading ever moves on its own.
 

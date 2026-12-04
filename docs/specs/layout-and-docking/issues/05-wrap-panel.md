@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework M3 (layout and virtualization), not yet ticketed
+Blocked by: core-framework 30 (virtualized list)
 
 **What to build:** a virtualized layout that wraps thousands of items onto new lines.
 

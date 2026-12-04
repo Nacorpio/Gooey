@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 02, core-framework 21 (Animation Clock wake-ups), and core-framework M3 (Images on the quad renderer)
+Blocked by: 02, core-framework 21 (Animation Clock wake-ups), and core-framework 31 (Images)
 
 **What to build:** the Animated Image Component. An app shows a GIF with it and the GIF plays at the right speed, looping as encoded. This is the first ticket a user can see.
 

@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: components Wave 1, and core-framework M3 (layout), not yet ticketed
+Blocked by: components Wave 1, and core-framework 26 (flexbox)
 
 **What to build:** a Component adapts to the width of its container through a size class, and `Adaptive` shows one Slot per size class.
 

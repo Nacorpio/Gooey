@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 03, and core-framework M3 (color emoji and font fallback), not yet ticketed
+Blocked by: 03, and core-framework 33 (color emoji and font fallback)
 
 **What to build:** tables, borders, progress bars and prompts built from symbols look pixel-perfect, and emoji show in color.
 

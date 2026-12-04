@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework 04 (Signal Collections), core-framework M3 (layout), not yet ticketed, and components Wave 1
+Blocked by: core-framework 04 (Signal Collections) and 30 (virtualized list), and components Wave 1
 
 **What to build:** an app binds a Signal Collection of its records to a Data Grid with hand-written typed columns, and scrolls through a million rows at 0 bytes per frame.
 

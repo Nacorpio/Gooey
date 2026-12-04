@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework M3 (layout) and M4 (input), not yet ticketed
+Blocked by: core-framework 26 (flexbox), and core-framework M4 (input), not yet ticketed
 
 **What to build:** a Custom-mode window drags by its Caption while interactive Elements inside it stay clickable, and tests ask which Chrome Role is at any point.
 

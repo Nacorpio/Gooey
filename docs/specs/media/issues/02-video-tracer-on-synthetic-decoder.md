@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework 21 (Animation Clock wake-ups), and core-framework M3 (texture upload)
+Blocked by: core-framework 21 (Animation Clock wake-ups) and 31 (texture upload)
 
 **What to build:** the `Gooey.Media` package and a Video Component that plays frames from a decoder, proven end to end with a synthetic decoder before any real codec exists.
 

@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 04, and core-framework M3 (virtualized list)
+Blocked by: 04, and core-framework 30 (virtualized list)
 
 **What to build:** a GIF that is scrolled out of view or virtualized away pauses and uses no decode time, and resumes when it becomes visible again. When to play, loop and pause is a replaceable playback policy.
 

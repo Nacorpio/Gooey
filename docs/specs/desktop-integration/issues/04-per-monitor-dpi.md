@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core-framework 13 (text), and core-framework M3 (layout), not yet ticketed
+Blocked by: core-framework 13 (text) and 25 (layout protocol)
 
 **What to build:** a Gooey window stays crisp and correctly sized on every monitor, including when it moves between monitors with different scale factors.
 

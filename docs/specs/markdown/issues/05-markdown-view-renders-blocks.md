@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 02, and core-framework M3 (layout), not yet ticketed
+Blocked by: 02, and core-framework 26 (flexbox) and 27 (wrapped Text)
 
 **What to build:** an app shows a Markdown string in a Markdown View and sees it rendered as native Gooey Elements, not HTML or a web view.
 

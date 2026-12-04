@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 11, and core-framework M3 (Images), not yet ticketed
+Blocked by: 11, and core-framework 31 (Images)
 
 **What to build:** a Command writes rich output to the Console through a C# API: styled spans, tables, progress bars, trees and images, all built from the same cell grid.
 
