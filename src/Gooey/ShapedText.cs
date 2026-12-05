@@ -83,7 +83,10 @@ internal sealed class ShapedText
     /// <summary>Gets the size of the content when no width breaks it, the spaces that end its lines included.</summary>
     public LayoutSize Natural { get; private set; }
 
-    /// <summary>Gets or sets whether a layout asked for the size at a width narrower than <see cref="Natural"/>.</summary>
+    /// <summary>Gets the width of the widest unit without the spaces that end it, which is the longest word of content that wraps.</summary>
+    public float LongestWord { get; private set; }
+
+    /// <summary>Gets or sets whether a layout asked for a size that new content of the same <see cref="Natural"/> size can change: at a narrower width, or the smallest one.</summary>
     public bool WasAskedNarrow { get; set; }
 
     /// <summary>Gets the number of lines.</summary>
@@ -536,9 +539,11 @@ internal sealed class ShapedText
         var width = 0f;
         var (ascent, descent) = FaceMetrics();
         var count = _units.Count;
+        LongestWord = 0f;
         for (var i = 0; i < count; i++)
         {
             ref readonly var unit = ref _units.Items[i];
+            LongestWord = Math.Max(LongestWord, unit.Visible);
             width += unit.Advance;
             ascent = Math.Max(ascent, unit.Ascent);
             descent = Math.Max(descent, unit.Descent);

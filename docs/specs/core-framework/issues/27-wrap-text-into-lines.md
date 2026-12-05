@@ -34,7 +34,7 @@ Blocked by: 25
 - No alignment, justification, ellipsis, largest number of lines, tab stops, or hyphen drawn at a soft hyphen.
 - Thai, Lao, Khmer, Burmese and other SA scripts have no dictionary; they break at spaces or as overlong words.
 - The data and rules are Unicode 15.0, while the emoji table is newer. The official `LineBreakTest.txt` conformance file was not available locally and was not run.
-- A horizontal stack gives a Text unlimited width, so it does not wrap there; flexbox (ticket 26) decides what shrinks. A layout that asks for the narrowest width gets one grapheme cluster per line, not the longest word.
+- A horizontal stack gives a Text unlimited width, so it does not wrap there; flexbox (ticket 26) decides what shrinks. A layout that measures with a width of nothing gets one grapheme cluster per line; one that asks for the smallest width (`LayoutChild.MeasureMinimum`, added when flexbox was merged) gets the longest word.
 - A layout that measures one Text at two different narrow widths in every pass breaks all its lines again each time, without shaping.
 - Startup cost of word-by-word shaping against the old line-at-a-time shaping was not measured.
 - `Golden/text-wrapped.png` was recorded on Windows 10 22H2 and depends on the advances and rasterization of Segoe UI; CI (`windows-latest`) was not run. The exact bytes gate depends on the number of lines staying between the same powers of two on the runner's Segoe UI.

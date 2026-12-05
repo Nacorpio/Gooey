@@ -54,7 +54,7 @@ internal sealed partial class ElementStore
     private float ComputeMinimum(int index, LayoutAxis axis, float across)
     {
         if (_kind[index] == ElementKind.Text)
-            return MathF.Ceiling(axis == LayoutAxis.Horizontal ? _line[index].Width : _line[index].Height);
+            return TextMinimum(index, axis, across);
 
         if (_layout[index] is not { } layout)
         {
@@ -81,6 +81,28 @@ internal sealed partial class ElementStore
             throw new InvalidOperationException($"The layout {layout.GetType().Name} measured a smallest extent of {extent}, which is not finite.");
 
         return Math.Max(extent, 0f);
+    }
+
+    /// <summary>
+    /// Works out the smallest extent of a Text: as narrow as its longest word, and as high as its lines at a width. A
+    /// Text that stays on one line takes no less than that line.
+    /// </summary>
+    /// <param name="index">The index of a Text.</param>
+    /// <param name="axis">The axis asked about.</param>
+    /// <param name="across">The extent on the other axis, which may be infinite.</param>
+    /// <returns>The extent, in whole pixels.</returns>
+    private float TextMinimum(int index, LayoutAxis axis, float across)
+    {
+        var line = _line[index];
+        if (_wrapping[index] != TextWrapping.Wrap)
+            return MathF.Ceiling(axis == LayoutAxis.Horizontal ? line.Width : line.Height);
+
+        var shaped = _shaped[index];
+        shaped.WasAskedNarrow = true;
+        if (axis == LayoutAxis.Horizontal)
+            return MathF.Ceiling(shaped.LongestWord);
+
+        return MathF.Ceiling(across < line.Width ? shaped.Wrap(_shaper, across).Height : line.Height);
     }
 
     /// <summary>Gets whether a layout above asked for a smallest extent of an Element that still holds.</summary>

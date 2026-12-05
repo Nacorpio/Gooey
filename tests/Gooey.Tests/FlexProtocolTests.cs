@@ -54,13 +54,14 @@ public sealed class FlexProtocolTests
         await Assert.That(Places(holder, other)).IsEqualTo(Format(new(0f, 0f, 80f, 10f), new(80f, 0f, 20f, 10f)));
     }
 
-    /// <summary>Checks that a Text in a row keeps the width of its line, and an Image that of its picture, however little room there is.</summary>
+    /// <summary>Checks that a Text that stays on one line keeps the width of that line in a row, and an Image that of its picture, however little room there is.</summary>
     [Test]
     public async Task Texts_and_images_do_not_shrink_below_their_content()
     {
         using var headless = new HeadlessWindow(new RecordingGpuBackend(), _size);
         var row = Container(headless, 20f, 0f, new FlexLayout { Alignment = LayoutAlignment.Start });
         var text = row.AddText(default, "A line that needs room", _font, Color.Black);
+        text.Wrapping = TextWrapping.SingleLine;
         var image = row.AddImage(default, new Picture(new PixelSize(30, 12), new Rgba32[360]));
         var filler = Child(row, 100f);
 

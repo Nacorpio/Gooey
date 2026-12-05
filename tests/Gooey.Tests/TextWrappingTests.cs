@@ -456,6 +456,81 @@ public sealed class TextWrappingTests
         public LineBreak FindNextBreak(ReadOnlySpan<char> text, int start) => new(start, false);
     }
 
+    /// <summary>Checks that a flex row shrinks a Text it has too little room for, so that the Text wraps, as CSS does.</summary>
+    [Test]
+    public async Task A_flex_row_shrinks_a_text_until_it_wraps_beside_what_does_not_shrink()
+    {
+        using var scene = new Scene();
+        var row = scene.Flex(100f, 100f, LayoutAxis.Horizontal);
+        var text = row.AddText(default, "aaa bbbbb ccc ddd", _latin, Color.Black);
+        Element held = row.AddBox(new Rect(0f, 0f, 60f, 10f), Color.Black);
+        held.SetLayoutValue(FlexLayout.Shrink, 0f);
+
+        scene.RenderFrames();
+
+        await Assert.That(text.Bounds).IsEqualTo(new Rect(0f, 0f, 40f, 30f));
+        await Assert.That(held.LayoutBounds).IsEqualTo(new Rect(40f, 0f, 60f, 10f));
+    }
+
+    /// <summary>Checks that a flex row shrinks a Text no further than its longest word, whatever the room.</summary>
+    [Test]
+    public async Task A_flex_row_shrinks_a_text_no_further_than_its_longest_word()
+    {
+        using var scene = new Scene();
+        var row = scene.Flex(20f, 100f, LayoutAxis.Horizontal);
+
+        var text = row.AddText(default, "aaa bbbbb", _latin, Color.Black);
+        scene.RenderFrames();
+
+        await Assert.That(text.Bounds).IsEqualTo(new Rect(0f, 0f, 25f, 20f));
+        await Assert.That(scene.Lines()).IsEqualTo("8:aaa  | 18:bbbbb");
+    }
+
+    /// <summary>Checks that new content of the same natural width but with a shorter longest word lets a flex row shrink the Text further.</summary>
+    [Test]
+    public async Task A_new_longest_word_is_seen_even_when_the_natural_width_stays()
+    {
+        using var scene = new Scene();
+        var row = scene.Flex(20f, 100f, LayoutAxis.Horizontal);
+        var text = row.AddText(default, "aaaaaa b", _latin, Color.Black);
+        scene.RenderFrames();
+
+        text.Content = "aaaa bbb";
+        scene.RenderFrames();
+
+        await Assert.That(text.Bounds).IsEqualTo(new Rect(0f, 0f, 20f, 20f));
+    }
+
+    /// <summary>Checks that a flex column does not shrink a wrapped Text below the height of its lines.</summary>
+    [Test]
+    public async Task A_flex_column_does_not_shrink_a_text_below_the_height_of_its_lines()
+    {
+        using var scene = new Scene();
+        var column = scene.Flex(40f, 20f, LayoutAxis.Vertical);
+
+        Element text = column.AddText(default, "aaa bbb ccc ddd eee", _latin, Color.Black);
+        Element after = column.AddBox(new Rect(0f, 0f, 0f, 5f), Color.Black);
+        after.SetLayoutValue(FlexLayout.Shrink, 0f);
+        scene.RenderFrames();
+
+        await Assert.That(text.LayoutBounds).IsEqualTo(new Rect(0f, 0f, 40f, 30f));
+        await Assert.That(after.LayoutBounds).IsEqualTo(new Rect(0f, 30f, 40f, 5f));
+    }
+
+    /// <summary>Checks that a flex column keeps a Text that starts from a basis of nothing as high as its lines.</summary>
+    [Test]
+    public async Task A_flex_column_keeps_a_text_with_a_basis_of_nothing_as_high_as_its_lines()
+    {
+        using var scene = new Scene();
+        var column = scene.Flex(40f, 20f, LayoutAxis.Vertical);
+        Element text = column.AddText(default, "aaa bbb ccc ddd eee", _latin, Color.Black);
+        text.SetLayoutValue(FlexLayout.Basis, 0f);
+
+        scene.RenderFrames();
+
+        await Assert.That(text.LayoutBounds).IsEqualTo(new Rect(0f, 0f, 40f, 30f));
+    }
+
     /// <summary>A window over a recording backend and fake fonts.</summary>
     private sealed class Scene : IDisposable
     {
@@ -491,6 +566,19 @@ public sealed class TextWrappingTests
             column.Layout = new StackLayout { Alignment = alignment };
 
             return column;
+        }
+
+        /// <summary>Adds a Box at the top-left corner of the window that places its children with flexbox, at their own size across it.</summary>
+        /// <param name="width">The width, in physical pixels.</param>
+        /// <param name="height">The height, in physical pixels.</param>
+        /// <param name="axis">The axis the children follow each other along.</param>
+        /// <returns>The Box.</returns>
+        public Box Flex(float width, float height, LayoutAxis axis)
+        {
+            var box = Window.AddBox(new Rect(0f, 0f, width, height), Color.White);
+            box.Layout = new FlexLayout { Axis = axis, Alignment = axis == LayoutAxis.Vertical ? LayoutAlignment.Stretch : LayoutAlignment.Start };
+
+            return box;
         }
 
         /// <summary>Runs the requested frame and waits until it is presented.</summary>
