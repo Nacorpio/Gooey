@@ -52,6 +52,16 @@ public sealed class FontFace
     /// <summary>Gets the distance from the baseline to the bottom of the line, in font units, which is zero or negative.</summary>
     public int Descender { get; }
 
+    /// <summary>Gets whether the face is a color font, such as an emoji font, which draws pictures in their own colors. The default is <see langword="false"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// Gooey draws a cluster that is shown as emoji with a color font of the Fallback Chain, even when the font of the
+    /// Text has it in one color. A backend draws each glyph in color where the font has colors for it, and tinted with
+    /// the Text color where it has none.
+    /// </para>
+    /// </remarks>
+    public bool HasColorGlyphs { get; init; }
+
     /// <inheritdoc/>
     public override string ToString() => Family;
 }

@@ -35,11 +35,15 @@ Shaped glyphs of one Text in one font face in a frame's draw list, each a glyph 
 _Avoid_: Text run, shaped string
 
 **Fallback Chain**:
-The ordered list of font families, resolved against the operating system's font list, that draw the characters the font of a Text lacks.
+The ordered list of font families, resolved against the operating system's font list, that draw the characters the font of a Text lacks, and its emoji.
 _Avoid_: Font stack, substitution list
 
+**Color Glyph**:
+A glyph that a color font, such as an emoji font, draws as a picture in its own colors, which the Text color never tints.
+_Avoid_: Emoji bitmap, colored character, icon glyph
+
 **Glyph Atlas**:
-The texture that holds the coverage of every glyph drawn so far, each rasterized once per size and quarter-pixel position.
+The textures that hold every glyph drawn so far: the coverage of plain glyphs, each rasterized once per size and quarter-pixel position, on a coverage page, and each Color Glyph, rasterized once per size, on color pages.
 _Avoid_: Font texture, glyph cache
 
 **Damage**:

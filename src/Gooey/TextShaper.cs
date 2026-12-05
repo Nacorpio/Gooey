@@ -6,12 +6,13 @@ using Gooey.Rendering;
 
 namespace Gooey;
 
-/// <summary>Shapes the lines of one window, drawing the characters the font of a line lacks from fallback fonts (ADR-0020).</summary>
+/// <summary>Shapes the lines of one window, drawing the characters the font of a line lacks, and its emoji, from fallback fonts (ADR-0020).</summary>
 /// <remarks>
 /// <para>
-/// A line is first shaped whole with its own font. Only when that gives a missing glyph is the line split into
-/// stretches of grapheme clusters that one font draws, and each stretch shaped with its font. The font found for a
-/// single character is kept, so reshaping allocates nothing once the fonts are found.
+/// A line is first shaped whole with its own font. Only when that gives a missing glyph, or the line may hold emoji and
+/// its font is not a color font, is the line split into stretches of grapheme clusters that one font draws, and each
+/// stretch shaped with its font. The font found for a single character is kept, so reshaping allocates nothing once the
+/// fonts are found.
 /// </para>
 /// <para>
 /// A line belongs to one UI thread, as its window does.
@@ -49,7 +50,7 @@ internal sealed class TextShaper(IFontSystem fonts)
         var count = Shape(face, size, text, ref glyphs, 0, out var advance, out var ink);
         var scale = size / face.UnitsPerEm;
         var line = new ShapedLine(count, 0, advance, ink, face.Ascender * size / face.UnitsPerEm, (face.Ascender - face.Descender) * scale);
-        if (!HasMissingGlyph(glyphs.AsSpan(0, count)))
+        if (!HasMissingGlyph(glyphs.AsSpan(0, count)) && (face.HasColorGlyphs || !EmojiPresentation.MayAppearIn(text)))
             return line;
 
         var stretches = Split(face, text);
@@ -214,32 +215,75 @@ internal sealed class TextShaper(IFontSystem fonts)
         return found;
     }
 
-    /// <summary>Finds the face that draws a grapheme cluster: the font of the line, else the first family of the Strategy that has the whole cluster.</summary>
+    /// <summary>
+    /// Finds the face that draws a grapheme cluster: the font of the line, else the first family of the Strategy that has
+    /// the whole cluster. A cluster shown as emoji takes a color font that has it before any font that has it in one color.
+    /// </summary>
     /// <param name="face">The font face of the line.</param>
     /// <param name="cluster">The cluster.</param>
     /// <returns>The face. When no font has the whole cluster, the first that has its first character, and else <paramref name="face"/>.</returns>
     private FontFace Resolve(FontFace face, ReadOnlySpan<char> cluster)
     {
-        if (Covers(face, cluster, out var first, out var needed))
+        var isEmoji = EmojiPresentation.Applies(cluster);
+        var covers = Covers(face, cluster, out var first, out var needed);
+        if (covers && (!isEmoji || face.HasColorGlyphs))
             return face;
 
         var families = Fallback.SelectFamilies(cluster, face);
-        for (var i = 0; i < families.Count; i++)
+        if (isEmoji && FindCovering(families, cluster, colorOnly: true) is { } color)
+            return color;
+
+        if (covers)
+            return face;
+
+        if (FindCovering(families, cluster, colorOnly: false) is { } whole)
+            return whole;
+
+        if (isEmoji)
         {
-            if (fonts.TryFindFace(families[i], out var candidate) && Covers(candidate, cluster, out _, out _))
-                return candidate;
+            if (face.HasColorGlyphs && fonts.HasGlyph(face, first))
+                return face;
+
+            if (FindWithCharacter(families, first, colorOnly: true) is { } partial)
+                return partial;
         }
 
         if (needed == 1 || fonts.HasGlyph(face, first))
             return face;
 
+        return FindWithCharacter(families, first, colorOnly: false) ?? face;
+    }
+
+    /// <summary>Finds the face of the first family that has every character of a cluster.</summary>
+    /// <param name="families">The families, in the order they are tried.</param>
+    /// <param name="cluster">The cluster.</param>
+    /// <param name="colorOnly">Whether only color fonts count.</param>
+    /// <returns>The face, or <see langword="null"/> when no family qualifies.</returns>
+    private FontFace? FindCovering(IReadOnlyList<string> families, ReadOnlySpan<char> cluster, bool colorOnly)
+    {
         for (var i = 0; i < families.Count; i++)
         {
-            if (fonts.TryFindFace(families[i], out var candidate) && fonts.HasGlyph(candidate, first))
+            if (fonts.TryFindFace(families[i], out var candidate) && (!colorOnly || candidate.HasColorGlyphs) && Covers(candidate, cluster, out _, out _))
                 return candidate;
         }
 
-        return face;
+        return null;
+    }
+
+    /// <summary>Finds the face of the first family that has a character.</summary>
+    /// <param name="families">The families, in the order they are tried.</param>
+    /// <param name="character">The character.</param>
+    /// <param name="colorOnly">Whether only color fonts count.</param>
+    /// <returns>The face, or <see langword="null"/> when no family qualifies.</returns>
+    private FontFace? FindWithCharacter(IReadOnlyList<string> families, Rune character, bool colorOnly)
+    {
+        for (var i = 0; i < families.Count; i++)
+        {
+            if (fonts.TryFindFace(families[i], out var candidate) && (!colorOnly || candidate.HasColorGlyphs) && fonts.HasGlyph(candidate, character))
+                return candidate;
+        }
+
+        return null;
     }
 
     /// <summary>Gets whether a face has every character of a cluster that needs a glyph.</summary>

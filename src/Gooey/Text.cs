@@ -16,6 +16,11 @@ namespace Gooey;
 /// ascender and the deepest descender of the fonts it uses, and each stretch of one font is a Glyph Run of its own.
 /// </para>
 /// <para>
+/// Emoji are drawn in color by a color font of the Fallback Chain, whatever the font of the Text, and the color of the
+/// Text does not tint them; only its opacity fades them. A sequence such as a flag, a skin tone or a joined family comes
+/// from one font, which draws it as one picture where it has one.
+/// </para>
+/// <para>
 /// The text is shaped once, before the next frame, when <see cref="Content"/> or <see cref="Font"/> changes; changing
 /// <see cref="Color"/> or <see cref="Origin"/> reuses the shaped glyphs, and no other Text is shaped again. Changing a
 /// property to a new value presents one frame; setting the value it already has presents none. A Text may only be

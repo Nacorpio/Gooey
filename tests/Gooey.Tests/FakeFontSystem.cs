@@ -29,10 +29,11 @@ public sealed class FakeFontSystem : IFontSystem
     /// <param name="advance">The advance of every glyph, in thousandths of an em.</param>
     /// <param name="ascender">The ascender, in thousandths of an em.</param>
     /// <param name="descender">The descender, in thousandths of an em, which is zero or negative.</param>
+    /// <param name="hasColorGlyphs">Whether the font is a color font, such as an emoji font.</param>
     /// <returns>The font system.</returns>
-    public FakeFontSystem Install(string family, Func<int, bool> covers, int advance, int ascender, int descender)
+    public FakeFontSystem Install(string family, Func<int, bool> covers, int advance, int ascender, int descender, bool hasColorGlyphs = false)
     {
-        var face = new FontFace(family, new FontFile(family + ".fake", 0), 1000, ascender, descender);
+        var face = new FontFace(family, new FontFile(family + ".fake", 0), 1000, ascender, descender) { HasColorGlyphs = hasColorGlyphs };
         var font = new FakeFont(face, covers, advance);
         _fonts.Add(family, font);
         _faces.Add(face, font);
