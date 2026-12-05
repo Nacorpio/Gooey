@@ -43,10 +43,22 @@ namespace Gooey.Rendering.D3D12;
 /// plain and color glyphs.
 /// </para>
 /// <para>
-/// <see cref="Prepare"/> turns every glyph of the runs to draw into a quad in the slot's persistently mapped upload buffer
-/// and records the upload of new atlas rows; <see cref="Draw"/> then draws one run. A frame allocates nothing once its
-/// glyphs are in the atlas and the buffers are large enough. A surface uses one slot per frame in flight and must only
-/// prepare a slot whose previous frame the GPU has finished.
+/// For each frame a surface calls <see cref="BeginFrame"/>. <see cref="Prepare"/> then turns the glyphs of the runs to
+/// draw into quads in the slot's persistently mapped upload buffer and records the upload of glyphs new to the atlas;
+/// <see cref="Draw"/> draws runs of them. A frame allocates nothing and uploads nothing once its glyphs are in the atlas
+/// and the buffers are large enough. A surface uses one slot per frame in flight and must only begin a frame in a slot
+/// whose previous frame the GPU has finished.
+/// </para>
+/// <para>
+/// A frame that needs more glyphs than the atlas holds is prepared in several passes: <see cref="Prepare"/> stops
+/// where no more room can be made, the caller records the draws of what it prepared, and the next call goes on from
+/// there, over room that earlier glyphs leave.
+/// </para>
+/// <para>
+/// The textures of the atlas are only written by copies recorded into command lists, between transitions out of and
+/// back into the pixel shader resource state, so the GPU orders each write after the draws recorded or submitted before
+/// it, whether of this frame or of one still in flight. The only memory the CPU writes for those copies is the staging
+/// memory of the slot.
 /// </para>
 /// </remarks>
 internal sealed unsafe class GlyphRenderer : IDisposable
@@ -59,6 +71,12 @@ internal sealed unsafe class GlyphRenderer : IDisposable
 
     /// <summary>The number of descriptors of the atlas: the coverage page and every color page.</summary>
     private const int PageSlots = 1 + GlyphAtlas.MaxColorPages;
+
+    /// <summary>The size of the smallest staging buffer, in bytes.</summary>
+    private const long SmallestStagingBytes = 256 * 1024;
+
+    /// <summary>The largest staging buffer a slot keeps after a frame, in bytes. A larger one is released.</summary>
+    private const long KeptStagingBytes = 4 * 1024 * 1024;
 
     /// <summary>
     /// The shader. Each quad covers whole pixels and reads the atlas one texel per pixel, since the subpixel offset is
@@ -123,8 +141,26 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <summary>The GPU objects of each atlas page added so far, by its index.</summary>
     private readonly PageResources[] _pages = new PageResources[PageSlots];
 
-    /// <summary>The atlas, which writes into the upload buffers of <see cref="_pages"/>.</summary>
+    /// <summary>The atlas, whose pages are copied into the textures of <see cref="_pages"/>.</summary>
     private readonly GlyphAtlas _atlas;
+
+    /// <summary>The staging buffer of each slot, which new atlas pixels are copied through.</summary>
+    private readonly Staging[] _staging;
+
+    /// <summary>The staging buffers of each slot that larger ones replaced, which its frame may still copy from.</summary>
+    private readonly List<nint>[] _retired;
+
+    /// <summary>The glyphs the atlas had rasterized when the frame began.</summary>
+    private long _rasterizedBefore;
+
+    /// <summary>The glyphs the atlas had evicted when the frame began.</summary>
+    private long _evictedBefore;
+
+    /// <summary>The bytes of atlas pixels the frame has copied.</summary>
+    private long _uploadedBytes;
+
+    /// <summary>The number of times the frame has had to draw before it could prepare more.</summary>
+    private int _extraPasses;
 
     /// <summary>The instance upload buffer of each slot.</summary>
     private readonly ID3D12Resource*[] _buffers;
@@ -148,9 +184,10 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
     /// <param name="srgbFormat">The <c>_SRGB</c> format of the render target views glyphs are drawn into.</param>
     /// <param name="slotCount">The number of frames that may be in flight at once.</param>
+    /// <param name="eviction">Picks the glyphs that leave the atlas when it is full.</param>
     /// <exception cref="COMException">Direct3D 12 or DirectWrite failed.</exception>
     /// <exception cref="InvalidOperationException">The shader did not compile.</exception>
-    public GlyphRenderer(ID3D12Device* device, DXGI_FORMAT srgbFormat, int slotCount)
+    public GlyphRenderer(ID3D12Device* device, DXGI_FORMAT srgbFormat, int slotCount, IGlyphEvictionStrategy eviction)
     {
         // The input layout reads GlyphInstance's fields at fixed offsets, so a change to Rect or Color must fail loudly here.
         if (sizeof(GlyphInstance) != 48)
@@ -181,8 +218,8 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         for (var page = 1; page < PageSlots; page++)
             _device->CreateShaderResourceView(null, &view, PageDescriptor(page));
 
-        var coverage = CreatePage(0, GlyphAtlas.Size, 1, DXGI_FORMAT_R8_UNORM);
-        _atlas = new GlyphAtlas((byte*)coverage, AddColorPage);
+        _atlas = new GlyphAtlas(eviction);
+        CreatePage(0);
 
         _buffers = new ID3D12Resource*[slotCount];
         _mapped = new GlyphInstance*[slotCount];
@@ -193,6 +230,11 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             CreateInstanceBuffer(slot, InitialCapacity);
             _runRanges[slot] = new int[32];
         }
+
+        _staging = new Staging[slotCount];
+        _retired = new List<nint>[slotCount];
+        for (var slot = 0; slot < slotCount; slot++)
+            _retired[slot] = [];
     }
 
     /// <summary>Compiles the shaders once per process, if no earlier call did, so creating a renderer later skips that work.</summary>
@@ -203,35 +245,99 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         _ = _pixelShader.Bytecode;
     }
 
-    /// <summary>Writes the quad of every glyph of some Glyph Runs into a slot, and records the upload of glyphs new to the atlas.</summary>
-    /// <param name="list">The command list, open for recording, before any draw that reads the atlas.</param>
-    /// <param name="slot">The slot whose upload buffer the GPU has finished reading.</param>
-    /// <param name="runs">The Glyph Runs to draw, back to front.</param>
-    /// <param name="glyphs">The glyphs the runs index into.</param>
-    /// <exception cref="InvalidOperationException">The atlas has no room left for a new glyph.</exception>
-    public void Prepare(ID3D12GraphicsCommandList* list, int slot, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<Glyph> glyphs)
+    /// <summary>Gets what the atlas holds, and what the frame begun last did to it.</summary>
+    public GlyphStatistics Statistics
     {
-        if (runs.IsEmpty)
+        get
+        {
+            var textureBytes = 0L;
+            for (var i = 0; i < _atlas.PageCount; i++)
+            {
+                var page = _atlas.GetPage(i);
+                textureBytes += (long)page.Size * page.Size * page.BytesPerPixel;
+            }
+
+            var stagingBytes = 0L;
+            foreach (var staging in _staging)
+                stagingBytes += staging.Capacity;
+
+            return new GlyphStatistics((int)(_atlas.Rasterized - _rasterizedBefore), (int)(_atlas.Evicted - _evictedBefore), _uploadedBytes,
+                _extraPasses, _atlas.PageCount, textureBytes, stagingBytes);
+        }
+    }
+
+    /// <summary>Starts a frame in a slot.</summary>
+    /// <param name="slot">The slot, whose previous frame the GPU has finished.</param>
+    public void BeginFrame(int slot)
+    {
+        ReleaseRetired(slot);
+        _staging[slot].Used = 0;
+        _rasterizedBefore = _atlas.Rasterized;
+        _evictedBefore = _atlas.Evicted;
+        _uploadedBytes = 0;
+        _extraPasses = 0;
+    }
+
+    /// <summary>Gets whether a slot holds more staging memory than it keeps between frames.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <returns><see langword="true"/> when <see cref="ReleaseStaging"/> should be called once the GPU has finished its frame.</returns>
+    public bool HasStagingToRelease(int slot) => _staging[slot].Capacity > KeptStagingBytes;
+
+    /// <summary>Releases the staging memory of a slot, if it holds more than it keeps. The GPU must have finished the frame of the slot.</summary>
+    /// <param name="slot">The slot.</param>
+    public void ReleaseStaging(int slot)
+    {
+        if (!HasStagingToRelease(slot))
             return;
 
-        if (glyphs.Length > _capacities[slot])
-        {
-            _buffers[slot]->Release();
-            CreateInstanceBuffer(slot, Math.Max(glyphs.Length, _capacities[slot] * 2));
-        }
+        ReleaseRetired(slot);
+        _staging[slot].Buffer->Release();
+        _staging[slot] = default;
+    }
 
-        if (_runRanges[slot].Length < runs.Length * 2)
-            _runRanges[slot] = new int[Math.Max(runs.Length * 2, _runRanges[slot].Length * 2)];
+    /// <summary>
+    /// Writes the quads of the glyphs of some Glyph Runs into a slot, from where the pass before stopped and as far as
+    /// the atlas has room, and records the upload of glyphs new to the atlas.
+    /// </summary>
+    /// <param name="list">The command list, open for recording, before the draws of the pass.</param>
+    /// <param name="slot">The slot the frame was begun in.</param>
+    /// <param name="runs">The Glyph Runs to draw, back to front, the same in every pass of a frame.</param>
+    /// <param name="glyphs">The glyphs the runs index into.</param>
+    /// <param name="cursor">Where the pass begins, which is the default for the first pass, and is moved to where the next one begins.</param>
+    /// <returns>
+    /// <see langword="true"/> when every run is prepared. Otherwise the run at <see cref="GlyphCursor.Run"/> is prepared in
+    /// part and those before it whole, and their draws must be recorded before the next call.
+    /// </returns>
+    /// <exception cref="COMException">Direct3D 12 or DirectWrite failed.</exception>
+    public bool Prepare(ID3D12GraphicsCommandList* list, int slot, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<Glyph> glyphs, ref GlyphCursor cursor)
+    {
+        if (runs.IsEmpty)
+            return true;
+
+        // The buffers only grow before the first pass, since the draws of earlier passes read them.
+        if (cursor == default)
+        {
+            if (glyphs.Length > _capacities[slot])
+            {
+                _buffers[slot]->Release();
+                CreateInstanceBuffer(slot, Math.Max(glyphs.Length, _capacities[slot] * 2));
+            }
+
+            if (_runRanges[slot].Length < runs.Length * 2)
+                _runRanges[slot] = new int[Math.Max(runs.Length * 2, _runRanges[slot].Length * 2)];
+        }
 
         var instances = _mapped[slot];
         var ranges = _runRanges[slot];
-        var count = 0;
-        for (var r = 0; r < runs.Length; r++)
+        var count = cursor.Instances;
+        for (var r = cursor.Run; r < runs.Length; r++)
         {
             var run = runs[r];
             var start = count;
-            foreach (var glyph in glyphs.Slice(run.Start, run.Count))
+            for (var i = r == cursor.Run ? cursor.Glyph : 0; i < run.Count; i++)
             {
+                var glyph = glyphs[run.Start + i];
+
                 // Glyphs snap to the pixel grid vertically and to a quarter of a pixel horizontally, as in Skia.
                 var whole = MathF.Floor(glyph.X);
                 var bin = (int)MathF.Floor(((glyph.X - whole) * GlyphAtlas.SubpixelBins) + 0.5f);
@@ -241,7 +347,17 @@ internal sealed unsafe class GlyphRenderer : IDisposable
                     bin = 0;
                 }
 
-                var image = _atlas.Get(run.Face, run.Size, glyph.Id, bin);
+                if (!_atlas.TryGet(run.Face, run.Size, glyph.Id, bin, out var image))
+                {
+                    ranges[r * 2] = start;
+                    ranges[(r * 2) + 1] = count - start;
+                    cursor = new GlyphCursor(r, i, count);
+                    _extraPasses++;
+                    EndPass(list, slot);
+
+                    return false;
+                }
+
                 if (image.Width == 0)
                     continue;
 
@@ -257,7 +373,9 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             ranges[(r * 2) + 1] = count - start;
         }
 
-        RecordAtlasUploads(list);
+        EndPass(list, slot);
+
+        return true;
     }
 
     /// <summary>Records consecutive Glyph Runs of those last prepared into a slot as one draw call, over what the render target already holds.</summary>
@@ -307,14 +425,18 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         foreach (var buffer in _buffers)
             buffer->Release();
 
+        for (var slot = 0; slot < _staging.Length; slot++)
+        {
+            ReleaseRetired(slot);
+            if (_staging[slot].Buffer != null)
+                _staging[slot].Buffer->Release();
+        }
+
         _atlas.Dispose();
         foreach (var page in _pages)
         {
             if (page.Texture != null)
-            {
-                page.Upload->Release();
                 page.Texture->Release();
-            }
         }
 
         _srvHeap->Release();
@@ -322,57 +444,142 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         _rootSignature->Release();
     }
 
-    /// <summary>Records the copy of the rows written since the last upload into the texture of each atlas page.</summary>
+    /// <summary>Records the upload of the glyphs a pass added to the atlas, and ends the pass.</summary>
     /// <param name="list">The command list, open for recording.</param>
-    private void RecordAtlasUploads(ID3D12GraphicsCommandList* list)
+    /// <param name="slot">The slot the frame was begun in.</param>
+    private void EndPass(ID3D12GraphicsCommandList* list, int slot)
     {
+        var bytes = 0L;
         for (var i = 0; i < _atlas.PageCount; i++)
         {
-            // The coverage page is made readable by the first upload, even one of color glyphs only.
+            if (_pages[i].Texture == null)
+                CreatePage(i);
+
             var page = _atlas.GetPage(i);
-            ref var resources = ref _pages[i];
-            if (!page.HasDirtyRows && resources.IsReadable)
-                continue;
-
-            if (page.HasDirtyRows)
-            {
-                if (resources.IsReadable)
-                    Transition(list, resources.Texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-
-                RecordCopy(list, page, resources);
-                page.ClearDirtyRows();
-            }
-
-            Transition(list, resources.Texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-            resources.IsReadable = true;
+            foreach (var row in page.DirtyRows)
+                bytes += StagedBytes(page, row);
         }
+
+        if (bytes > 0)
+        {
+            // Room for the whole pass is taken at once, so the staging buffer is replaced at most once a pass.
+            var offset = Reserve(slot, bytes);
+            for (var i = 0; i < _atlas.PageCount; i++)
+            {
+                var page = _atlas.GetPage(i);
+                if (page.DirtyRows.IsEmpty)
+                    continue;
+
+                var resources = _pages[i];
+                Transition(list, resources.Texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+                foreach (var row in page.DirtyRows)
+                {
+                    RecordCopy(list, slot, offset, page, row, resources);
+                    offset += StagedBytes(page, row);
+                }
+
+                Transition(list, resources.Texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                page.ClearDirty();
+            }
+        }
+
+        _atlas.EndPass();
     }
 
-    /// <summary>Records the copy of the dirty rows of a page from its upload buffer into its texture.</summary>
-    /// <param name="list">The command list, open for recording.</param>
+    /// <summary>Gets the room the part of a row written since the last upload takes in a staging buffer.</summary>
     /// <param name="page">The page.</param>
-    /// <param name="resources">The texture of the page, in the copy destination state, and its upload buffer.</param>
-    private static void RecordCopy(ID3D12GraphicsCommandList* list, AtlasPage page, in PageResources resources)
+    /// <param name="row">The row.</param>
+    /// <returns>The bytes, a multiple of the alignment of a texture copy.</returns>
+    private static long StagedBytes(AtlasPage page, AtlasRow row) =>
+        Align(RowPitch(page, row) * row.Height, TerraFX.Interop.DirectX.D3D12.D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+
+    /// <summary>Gets the distance between two lines of the written part of a row in a staging buffer.</summary>
+    /// <param name="page">The page.</param>
+    /// <param name="row">The row.</param>
+    /// <returns>The bytes.</returns>
+    private static long RowPitch(AtlasPage page, AtlasRow row) =>
+        Align((long)(row.PenX - row.DirtyLeft) * page.BytesPerPixel, TerraFX.Interop.DirectX.D3D12.D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
+
+    /// <summary>Copies the part of a row written since the last upload into the slot's staging buffer, and records its copy into the texture.</summary>
+    /// <param name="list">The command list, open for recording.</param>
+    /// <param name="slot">The slot.</param>
+    /// <param name="offset">The offset of the room taken for the row in the staging buffer.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="resources">The texture of the page, in the copy destination state.</param>
+    private void RecordCopy(ID3D12GraphicsCommandList* list, int slot, long offset, AtlasPage page, AtlasRow row, in PageResources resources)
     {
-        var top = page.DirtyTop;
-        var rowPitch = page.Size * page.BytesPerPixel;
-        var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = resources.Upload, Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
+        var width = row.PenX - row.DirtyLeft;
+        var rowBytes = width * page.BytesPerPixel;
+        var rowPitch = RowPitch(page, row);
+
+        var target = _staging[slot].Mapped + offset;
+        var pixels = page.Pixels + ((((long)row.Top * page.Size) + row.DirtyLeft) * page.BytesPerPixel);
+        for (var line = 0; line < row.Height; line++)
+            new ReadOnlySpan<byte>(pixels + ((long)line * page.Size * page.BytesPerPixel), rowBytes).CopyTo(new Span<byte>(target + ((long)line * rowPitch), rowBytes));
+
+        var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = _staging[slot].Buffer, Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
         source.PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
         {
-            Offset = (ulong)top * (ulong)rowPitch,
+            Offset = (ulong)offset,
             Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
             {
                 Format = resources.Format,
-                Width = (uint)page.Size,
-                Height = (uint)(page.DirtyBottom - top),
+                Width = (uint)width,
+                Height = (uint)row.Height,
                 Depth = 1,
                 RowPitch = (uint)rowPitch,
             },
         };
         var destination = new D3D12_TEXTURE_COPY_LOCATION { pResource = resources.Texture, Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
         destination.SubresourceIndex = 0;
-        list->CopyTextureRegion(&destination, 0, (uint)top, 0, &source, null);
+        list->CopyTextureRegion(&destination, (uint)row.DirtyLeft, (uint)row.Top, 0, &source, null);
+        _uploadedBytes += (long)rowBytes * row.Height;
     }
+
+    /// <summary>Takes room in a slot's staging buffer, replacing the buffer by a larger one when it has too little left.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="bytes">The room, in bytes.</param>
+    /// <returns>The offset of the room in the buffer, aligned for a texture copy.</returns>
+    private long Reserve(int slot, long bytes)
+    {
+        ref var staging = ref _staging[slot];
+        var offset = Align(staging.Used, TerraFX.Interop.DirectX.D3D12.D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+        if (offset + bytes > staging.Capacity)
+        {
+            var capacity = Math.Max(bytes, Math.Max(staging.Capacity * 2, SmallestStagingBytes));
+            var buffer = CreateUploadBuffer((ulong)capacity, out var mapped);
+
+            // Copies the frame has recorded read the old buffer, so then it lives until the frame has finished.
+            if (staging.Used > 0)
+                _retired[slot].Add((nint)staging.Buffer);
+            else if (staging.Buffer != null)
+                staging.Buffer->Release();
+
+            staging = new Staging { Buffer = buffer, Mapped = (byte*)mapped, Capacity = capacity };
+            offset = 0;
+        }
+
+        staging.Used = offset + bytes;
+
+        return offset;
+    }
+
+    /// <summary>Releases the staging buffers a slot has replaced. The GPU must have finished the frame of the slot.</summary>
+    /// <param name="slot">The slot.</param>
+    private void ReleaseRetired(int slot)
+    {
+        foreach (var buffer in _retired[slot])
+            ((ID3D12Resource*)buffer)->Release();
+
+        _retired[slot].Clear();
+    }
+
+    /// <summary>Rounds a number up to a multiple of a power of two.</summary>
+    /// <param name="value">The number.</param>
+    /// <param name="alignment">The power of two.</param>
+    /// <returns>The multiple.</returns>
+    private static long Align(long value, long alignment) => (value + alignment - 1) & ~(alignment - 1);
 
     /// <summary>Records a state transition of a page texture.</summary>
     /// <param name="list">The command list, open for recording.</param>
@@ -385,24 +592,17 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         list->ResourceBarrier(1, &barrier);
     }
 
-    /// <summary>Creates the texture of a new color page of the atlas.</summary>
-    /// <param name="index">The index of the color page, from <c>0</c>.</param>
-    /// <returns>The memory the page is written into.</returns>
-    private nint AddColorPage(int index) => CreatePage(index + 1, GlyphAtlas.ColorSize, 4, DXGI_FORMAT_B8G8R8A8_UNORM);
-
-    /// <summary>Creates the texture, the upload buffer and the view of an atlas page.</summary>
-    /// <param name="index">The index of the page, whose descriptor no frame in flight reads yet.</param>
-    /// <param name="size">The width and height, in pixels.</param>
-    /// <param name="bytesPerPixel">The bytes of one pixel.</param>
-    /// <param name="format">The format of the texture.</param>
-    /// <returns>The mapped memory of the upload buffer, all zero.</returns>
-    private nint CreatePage(int index, int size, int bytesPerPixel, DXGI_FORMAT format)
+    /// <summary>Creates the texture and the view of an atlas page.</summary>
+    /// <param name="index">The index of the page, whose descriptor no draw recorded so far reads.</param>
+    private void CreatePage(int index)
     {
+        var page = _atlas.GetPage(index);
+        var format = page.BytesPerPixel == 1 ? DXGI_FORMAT_R8_UNORM : DXGI_FORMAT_B8G8R8A8_UNORM;
         var desc = new D3D12_RESOURCE_DESC
         {
             Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-            Width = (ulong)size,
-            Height = (uint)size,
+            Width = (ulong)page.Size,
+            Height = (uint)page.Size,
             DepthOrArraySize = 1,
             MipLevels = 1,
             Format = format,
@@ -411,16 +611,13 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         };
         var defaultHeap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_DEFAULT };
         ID3D12Resource* texture;
+
+        // The shader's ternary reads every color page, so draws recorded before this page was added read it too once its
+        // descriptor is written. It must therefore be readable from the start, not only after its first upload.
         Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &desc,
-            D3D12_RESOURCE_STATE_COPY_DEST, null, __uuidof<ID3D12Resource>(), (void**)&texture));
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, null, __uuidof<ID3D12Resource>(), (void**)&texture));
         _device->CreateShaderResourceView(texture, null, PageDescriptor(index));
-
-        var bytes = (long)size * size * bytesPerPixel;
-        var upload = CreateUploadBuffer((ulong)bytes, out var mapped);
-        NativeMemory.Clear(mapped, (nuint)bytes);
-        _pages[index] = new PageResources { Texture = texture, Upload = upload, Format = format };
-
-        return (nint)mapped;
+        _pages[index] = new PageResources { Texture = texture, Format = format };
     }
 
     /// <summary>Gets the place of the descriptor of an atlas page.</summary>
@@ -584,14 +781,24 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         /// <summary>The texture the shader reads, or <see langword="null"/> before the page was added.</summary>
         public ID3D12Resource* Texture;
 
-        /// <summary>The upload buffer the page is written into, and new rows are copied from.</summary>
-        public ID3D12Resource* Upload;
-
         /// <summary>The format of the texture.</summary>
         public DXGI_FORMAT Format;
+    }
 
-        /// <summary>Whether the texture is in the pixel shader resource state, rather than the copy destination state.</summary>
-        public bool IsReadable;
+    /// <summary>The staging buffer of one slot.</summary>
+    private struct Staging
+    {
+        /// <summary>The upload buffer, or <see langword="null"/> before the slot first uploaded.</summary>
+        public ID3D12Resource* Buffer;
+
+        /// <summary>The mapped memory of the buffer.</summary>
+        public byte* Mapped;
+
+        /// <summary>The size of the buffer, in bytes.</summary>
+        public long Capacity;
+
+        /// <summary>The bytes the frame of the slot has used.</summary>
+        public long Used;
     }
 
     /// <summary>One glyph quad as the vertex shader reads it.</summary>

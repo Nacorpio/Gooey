@@ -18,18 +18,24 @@ namespace Gooey.Rendering.D3D12;
 /// A surface uses one slot per frame in flight and must only draw into a slot whose previous frame the GPU has
 /// finished. Quads and Images are drawn through the plain view of the render target and glyphs through its <c>_SRGB</c> view.
 /// </para>
+/// <para>
+/// A frame that needs more glyphs than the Glyph Atlas holds is drawn in several passes, each of which draws the
+/// regions as far as the glyphs prepared so far reach, so everything stays back to front.
+/// </para>
 /// </remarks>
 /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
 /// <param name="format">The format of the render target views quads are drawn into.</param>
 /// <param name="srgbFormat">The <c>_SRGB</c> format of the render target views glyphs are drawn into.</param>
 /// <param name="slotCount">The number of frames that may be in flight at once.</param>
-internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT format, DXGI_FORMAT srgbFormat, int slotCount) : IDisposable
+/// <param name="eviction">Picks the glyphs that leave the Glyph Atlas when it is full.</param>
+internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT format, DXGI_FORMAT srgbFormat, int slotCount, IGlyphEvictionStrategy eviction)
+    : IDisposable
 {
     /// <summary>Draws the quads.</summary>
     private readonly QuadRenderer _quads = new(device, format, slotCount);
 
     /// <summary>Draws the Glyph Runs.</summary>
-    private readonly GlyphRenderer _glyphs = new(device, srgbFormat, slotCount);
+    private readonly GlyphRenderer _glyphs = new(device, srgbFormat, slotCount, eviction);
 
     /// <summary>The Glyph Runs that reach a region, each placed among the uploaded quads, reused from frame to frame.</summary>
     private GlyphRun[] _runs = new GlyphRun[32];
@@ -52,12 +58,16 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
     /// <summary>Gets what is held of pictures, and what the last frame uploaded of them.</summary>
     public PictureStatistics Pictures => _images?.Textures.Statistics ?? default;
 
+    /// <summary>Gets what the Glyph Atlas holds, and what the last frame did to it.</summary>
+    public GlyphStatistics Glyphs => _glyphs.Statistics;
+
     /// <summary>Starts a frame, letting go of the textures of pictures it names no more.</summary>
     /// <param name="slot">The slot whose upload buffers the GPU has finished reading.</param>
     /// <param name="packet">The frame.</param>
     /// <returns><see langword="true"/> when <see cref="ReleaseRetired"/> must be called before <see cref="Draw"/>.</returns>
     public bool BeginFrame(int slot, in FramePacket packet)
     {
+        _glyphs.BeginFrame(slot);
         if (_images is null)
         {
             if (packet.Images.IsEmpty)
@@ -79,11 +89,15 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
     /// <summary>Gets whether upload memory of the frame last drawn is to be released.</summary>
     /// <param name="slot">The slot of the frame.</param>
     /// <returns><see langword="true"/> when <see cref="ReleaseStaging"/> should be called once the GPU has finished the frame.</returns>
-    public bool HasStagingToRelease(int slot) => _images?.Textures.HasStagingToRelease(slot) ?? false;
+    public bool HasStagingToRelease(int slot) => _glyphs.HasStagingToRelease(slot) || (_images?.Textures.HasStagingToRelease(slot) ?? false);
 
-    /// <summary>Releases upload memory that grew large for new textures. The GPU must have finished the frame of the slot.</summary>
+    /// <summary>Releases upload memory that grew large for new textures or glyphs. The GPU must have finished the frame of the slot.</summary>
     /// <param name="slot">The slot.</param>
-    public void ReleaseStaging(int slot) => _images?.Textures.ReleaseStaging(slot);
+    public void ReleaseStaging(int slot)
+    {
+        _glyphs.ReleaseStaging(slot);
+        _images?.Textures.ReleaseStaging(slot);
+    }
 
     /// <summary>Records the redraw of regions of a frame into a command list.</summary>
     /// <param name="list">The command list, open for recording.</param>
@@ -93,7 +107,6 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
     /// <param name="slot">The slot whose upload buffers the GPU has finished reading.</param>
     /// <param name="packet">The frame.</param>
     /// <param name="regions">The regions to redraw, within the render target and not overlapping.</param>
-    /// <exception cref="InvalidOperationException">The Glyph Atlas has no room left for a new glyph.</exception>
     public void Draw(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, D3D12_CPU_DESCRIPTOR_HANDLE srgbTarget,
         PixelSize size, int slot, in FramePacket packet, ReadOnlySpan<PixelRect> regions)
     {
@@ -108,7 +121,6 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         var (quadCount, runCount, imageCount) = Upload(slot, packet, regions, everything);
         var runs = new ReadOnlySpan<GlyphRun>(_runs, 0, runCount);
         var images = new ReadOnlySpan<ImageQuad>(_keptImages, 0, imageCount);
-        _glyphs.Prepare(list, slot, runs, packet.Glyphs.Span);
         if (!images.IsEmpty)
             _images!.Prepare(list, slot, images);
 
@@ -117,8 +129,22 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         {
             var scissor = new RECT(region.X, region.Y, region.Right, region.Bottom);
             list->ClearRenderTargetView(target, color, 1, &scissor);
-            DrawInOrder(list, target, srgbTarget, size, scissor, slot, quadCount, runs, images);
         }
+
+        var cursor = default(GlyphCursor);
+        var from = default(Position);
+        bool isLast;
+        do
+        {
+            isLast = _glyphs.Prepare(list, slot, runs, packet.Glyphs.Span, ref cursor);
+            var to = isLast ? new Position(quadCount, runs.Length, images.Length) : Through(cursor.Run, runs, images);
+            foreach (var region in regions)
+                DrawInOrder(list, target, srgbTarget, size, new RECT(region.X, region.Y, region.Right, region.Bottom), slot, runs, images, from, to);
+
+            // The run the pass ended in has glyphs left, so the next pass begins with it.
+            from = to with { Runs = cursor.Run };
+        }
+        while (!isLast);
 
         // The pictures and pixels of the frame are not kept past it.
         Array.Clear(_keptImages, 0, imageCount);
@@ -232,37 +258,52 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         return false;
     }
 
-    /// <summary>Records the draw calls of the uploaded draw list, within a scissor.</summary>
+    /// <summary>Gets how far the draw list can be drawn when a pass has prepared a Glyph Run in part.</summary>
+    /// <param name="run">The index of the run prepared in part.</param>
+    /// <param name="runs">The Glyph Runs kept.</param>
+    /// <param name="images">The Image quads kept.</param>
+    /// <returns>The position just after the run, with everything below it before it.</returns>
+    private static Position Through(int run, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<ImageQuad> images)
+    {
+        var image = 0;
+        while (image < images.Length && images[image].GlyphRunIndex <= run)
+            image++;
+
+        return new Position(runs[run].QuadIndex, run + 1, image);
+    }
+
+    /// <summary>Records the draw calls of a stretch of the uploaded draw list, within a scissor.</summary>
     /// <param name="list">The command list, open for recording.</param>
     /// <param name="target">The render target view.</param>
     /// <param name="srgbTarget">The <c>_SRGB</c> view of the same render target.</param>
     /// <param name="size">The size of the render target, in physical pixels.</param>
     /// <param name="scissor">The pixels that may be drawn.</param>
     /// <param name="slot">The slot.</param>
-    /// <param name="quadCount">The number of quads uploaded.</param>
-    /// <param name="runs">The Glyph Runs prepared.</param>
+    /// <param name="runs">The Glyph Runs kept.</param>
     /// <param name="images">The Image quads prepared.</param>
+    /// <param name="from">Where the stretch begins.</param>
+    /// <param name="to">Where it ends.</param>
     private void DrawInOrder(ID3D12GraphicsCommandList* list, D3D12_CPU_DESCRIPTOR_HANDLE target, D3D12_CPU_DESCRIPTOR_HANDLE srgbTarget,
-        PixelSize size, RECT scissor, int slot, int quadCount, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<ImageQuad> images)
+        PixelSize size, RECT scissor, int slot, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<ImageQuad> images, Position from, Position to)
     {
-        var drawn = 0;
-        var run = 0;
-        var image = 0;
-        while (image < images.Length)
+        var drawn = from.Quads;
+        var run = from.Runs;
+        var image = from.Images;
+        while (image < to.Images)
         {
             var quadsBefore = images[image].QuadIndex;
             var runsBefore = images[image].GlyphRunIndex;
             DrawThrough(list, target, srgbTarget, size, scissor, slot, runs, ref drawn, ref run, quadsBefore, runsBefore);
 
             var end = image + 1;
-            while (end < images.Length && images[end].QuadIndex == quadsBefore && images[end].GlyphRunIndex == runsBefore)
+            while (end < to.Images && images[end].QuadIndex == quadsBefore && images[end].GlyphRunIndex == runsBefore)
                 end++;
 
             _images!.Draw(list, target, size, scissor, slot, images, image, end - image);
             image = end;
         }
 
-        DrawThrough(list, target, srgbTarget, size, scissor, slot, runs, ref drawn, ref run, quadCount, runs.Length);
+        DrawThrough(list, target, srgbTarget, size, scissor, slot, runs, ref drawn, ref run, to.Quads, to.Runs);
     }
 
     /// <summary>Records the draw calls of the quads and Glyph Runs from those drawn so far up to an end.</summary>
@@ -304,4 +345,10 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
             drawn = quadEnd;
         }
     }
+
+    /// <summary>A place in the draw list: how many of each kind come before it.</summary>
+    /// <param name="Quads">The number of quads.</param>
+    /// <param name="Runs">The number of Glyph Runs.</param>
+    /// <param name="Images">The number of Image quads.</param>
+    private readonly record struct Position(int Quads, int Runs, int Images);
 }

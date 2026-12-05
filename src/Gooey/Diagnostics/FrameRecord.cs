@@ -14,6 +14,7 @@ namespace Gooey.Diagnostics;
 /// earlier, because its <see cref="Text.Bounds"/> were read, is not counted.
 /// </param>
 /// <param name="Pictures">What the surface uploaded of pictures for the frame, and what it holds of them after it.</param>
+/// <param name="Glyphs">What the frame rasterized, evicted and uploaded of glyphs, and what the Glyph Atlas holds after it.</param>
 public readonly record struct FrameRecord(
     long FrameNumber,
     TimeSpan UiTime,
@@ -22,4 +23,5 @@ public readonly record struct FrameRecord(
     long RenderAllocatedBytes,
     long PresentedTimestamp,
     int ShapedTextElements = 0,
-    PictureStatistics Pictures = default);
+    PictureStatistics Pictures = default,
+    GlyphStatistics Glyphs = default);

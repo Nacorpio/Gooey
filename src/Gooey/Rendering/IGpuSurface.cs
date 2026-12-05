@@ -12,4 +12,7 @@ public interface IGpuSurface : IDisposable
 
     /// <summary>Gets what the surface holds of the pictures that Images show, and what the last <see cref="Render"/> uploaded of them. The default is all zeros, for a surface that uploads nothing.</summary>
     public PictureStatistics Pictures => default;
+
+    /// <summary>Gets what the surface holds of its Glyph Atlas, and what the last <see cref="Render"/> did to it. The default is all zeros, for a surface without one.</summary>
+    public GlyphStatistics Glyphs => default;
 }

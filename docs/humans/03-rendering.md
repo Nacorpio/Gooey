@@ -14,7 +14,7 @@ flowchart LR
     end
     Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs,<br/>Image quads, Damage"]
     subgraph Render["Render thread"]
-        Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>each glyph once:<br/>coverage, or a color picture"]
+        Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>glyphs it does not hold:<br/>coverage, or a color picture"]
         Atlas --> Buffer["Persistently mapped<br/>upload buffers:<br/>only what reaches the Damage,<br/>new pictures into textures"]
         Buffer --> Draw["Clear and redraw<br/>each damaged region,<br/>back to front"]
         Draw --> GPU["Pixel shaders<br/>SDF for rounded corners,<br/>atlas coverage and color for glyphs,<br/>textures for pictures"]
@@ -26,7 +26,7 @@ The UI thread shapes a Text with HarfBuzz (ADR-0020) only when its text or font 
 
 The Element store keeps each position as the app gave it, measured from the parent (see `02-elements-and-components.md`). Writing the draw list walks parents before children, so it places each Element within the window with one addition, to where its parent is. A frame packet holds only window coordinates, and a backend knows nothing of parents.
 
-A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it once at one of four positions within a pixel; a Color Glyph reads its picture instead (below). Quads, Glyph Runs and Image quads are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
+A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it at one of four positions within a pixel; a Color Glyph reads its picture instead (below). Quads, Glyph Runs and Image quads are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
 
 Glyphs blend in linear light: they are drawn through an sRGB view of the render target, so the GPU decodes the pixels below, blends, and encodes the result. Everything else blends in gamma-encoded sRGB, as browsers do (ADR-0027).
 
@@ -97,8 +97,8 @@ flowchart LR
 - **Sequences stay whole.** A sequence is one grapheme cluster, so it comes from one font and one Glyph Run, and the font draws it as one picture where it has one. Segoe UI Emoji composes some families from several glyphs placed on each other. It has no country flags, so on Windows 🇸🇪 shows as the letters SE; a color font with flags, put first in the chain, draws them.
 - **Never tinted.** The Text color does not change the colors of a Color Glyph. Its opacity does fade it, so a faded Text fades as a whole.
 - **Color pages.** The Glyph Atlas keeps color pictures in pages of 1024 by 1024 pixels beside its coverage page. A page is added only when needed, up to four, and takes 4 MiB of video memory and as much upload memory. A window with no emoji has none. A color picture is rasterized once per size and drawn at the nearest whole pixel.
-- **Cost.** One Glyph Run mixes both kinds in one draw call. A frame whose emoji are in the atlas allocates 0 bytes.
-- **Limits.** Only color glyphs made of layers (`COLR` version 0, as in Segoe UI Emoji) are drawn in color. Fonts with only bitmaps, SVG or `COLR` version 1 paint graphs are not treated as color fonts. A layer painted "in the text color" within a color picture is painted black. Edges of color pictures blend in linear light, as glyph edges do. When the four pages are full, drawing another emoji throws (core-framework ticket 34).
+- **Cost.** One Glyph Run mixes both kinds in one draw call. A frame whose emoji are in the atlas allocates 0 bytes. When the four pages are full, emoji not drawn recently make room (below).
+- **Limits.** Only color glyphs made of layers (`COLR` version 0, as in Segoe UI Emoji) are drawn in color. Fonts with only bitmaps, SVG or `COLR` version 1 paint graphs are not treated as color fonts. A layer painted "in the text color" within a color picture is painted black. Edges of color pictures blend in linear light, as glyph edges do. A color picture larger than 1,022 pixels is drawn in one color from the coverage page.
 
 ```csharp
 // Emoji are drawn in color whatever the font of the Text, and the letters take the Text color.
@@ -110,6 +110,66 @@ window.FontFallback = new FontFallbackChain(["Noto Color Emoji", .. FontFallback
 // A font system says which of its faces are color fonts.
 var face = new FontFace("My Emoji", file, unitsPerEm, ascender, descender) { HasColorGlyphs = true };
 ```
+
+## When the Glyph Atlas is full
+
+The atlas has a fixed size: one coverage page of 2048 by 2048 pixels and up to four color pages. A dense screen with many sizes and scripts can need more over time, or even in one frame. The window keeps drawing either way.
+
+```mermaid
+flowchart TB
+    Need["A glyph reaches the Damage"] --> Has{"In the atlas?"}
+    Has -- yes --> Use["Add its instance;<br/>mark its row as drawn from"]
+    Has -- no --> Room{"Room in a row,<br/>or for a new row or page?"}
+    Room -- yes --> Raster["Rasterize into CPU memory;<br/>mark the row for upload"]
+    Room -- no --> Pick["IGlyphEvictionStrategy picks adjacent rows<br/>that this pass has not drawn from"]
+    Pick -- picked --> Evict["Evict their glyphs,<br/>join them into one empty room"] --> Raster
+    Pick -- "none free" --> Flush["End the pass: upload, draw every region<br/>back to front up to this glyph"]
+    Flush --> Need
+```
+
+- **Rows.** Glyphs of about the same height share a row. Rows are evicted whole, adjacent rows together when a taller glyph needs the room, so eviction never leaves holes too odd to fill.
+- **Least recently drawn first.** The default `LeastRecentGlyphEvictionStrategy` picks the rows whose most recent use is oldest. "Used" means drawn: a glyph on screen that no Damage reaches ages too. It may be evicted, and is rasterized again when it is next redrawn. The pixels already in the window are not touched.
+- **More than the atlas holds in one frame.** The renderer draws in passes. When every row is in use by the current pass, it draws what it has in every damaged region, in order, and then reuses the rows for the glyphs that follow. The order of Boxes, Glyph Runs and Images is kept, even within one Glyph Run.
+- **Frames on the GPU are safe.** The atlas pixels live in CPU memory. The textures change only through copies recorded in the command list, so they happen after earlier frames have read the textures and before the draws that need the new pixels.
+- **Cost.** A frame whose glyphs are all in the atlas allocates 0 bytes and uploads nothing. A frame that rasterizes copies only the written parts of rows. A frame that needs more than the atlas holds rasterizes many glyphs again on every redraw and is much slower than one that fits.
+- **Seeing it.** `FrameRecord.Glyphs` reports the glyphs rasterized and evicted, the bytes uploaded, the extra passes, and the memory the atlas holds.
+- **Limits.** A glyph larger than a coverage page (about 2,046 pixels) is not drawn. Color pages, once added, are kept until the window closes.
+
+```csharp
+// Look at what the atlas did in the last frame.
+if (window.Timeline.TryGetLatest(out var frame))
+    Console.WriteLine($"{frame.Glyphs.Rasterized} rasterized, {frame.Glyphs.Evicted} evicted, {frame.Glyphs.ExtraPasses} extra passes");
+
+// Replace how rows are chosen for eviction.
+var gpu = new Direct3D12Backend { GlyphEviction = new TopmostRows() };
+
+public sealed class TopmostRows : IGlyphEvictionStrategy
+{
+    public bool TrySelectRows(ReadOnlySpan<GlyphAtlasRow> rows, int height, out int first, out int count)
+    {
+        for (first = 0; first < rows.Length; first++)
+        {
+            var total = 0;
+            for (count = 0; first + count < rows.Length && !rows[first + count].IsInUse; count++)
+            {
+                total += rows[first + count].Height;
+                if (total >= height)
+                {
+                    count++;
+                    return true;
+                }
+            }
+        }
+
+        count = 0;
+        return false;
+    }
+}
+```
+
+A strategy that picks rows in use, or rows too low for the glyph, makes drawing throw. When it declines and the current pass has drawn from a page in question, the renderer ends the pass and asks again. When ending the pass would free nothing more, the default strategy chooses instead, so the glyph is still drawn.
+
+`dotnet run -c Release --project scenarios/Gooey.Scenarios -- --glyph-churn` runs a dense Scenario that cycles through many sizes and scripts, and prints these numbers (`--hardware` uses the GPU instead of WARP).
 
 ## Images
 
@@ -154,7 +214,7 @@ Console.WriteLine($"{frames[0].Pictures.Uploads} uploads, {frames[0].Pictures.Te
 ## Why this is fast
 
 - **Few draw calls**: one per run of quads and one per run of Glyph Runs between them, whatever the number of glyphs and fonts.
-- **No allocations**: instances are written straight into GPU-visible memory that stays mapped, and the draw list buffers are reused, so a frame allocates 0 bytes once its glyphs are in the atlas. A Text that grows past the room for its glyphs doubles that room, so a streamed reply allocates now and then, not for every token.
+- **No allocations**: instances are written straight into GPU-visible memory that stays mapped, and the draw list buffers are reused, so a frame allocates 0 bytes and uploads no glyph once its glyphs are in the atlas. A Text that grows past the room for its glyphs doubles that room, so a streamed reply allocates now and then, not for every token.
 - **Shared glyphs**: every "e" on screen uses the same atlas entry (the Flyweight pattern).
 - **Shaping only on change**: changing one Text reshapes that Text and no other.
 - **Damage tracking**: a change redraws the part of the window it changed (below), and an unchanged window presents no frame at all.

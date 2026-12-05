@@ -803,7 +803,7 @@ public sealed partial class Window : IDisposable
                 var presentedTimestamp = Stopwatch.GetTimestamp();
                 var renderTime = Stopwatch.GetElapsedTime(startTime, presentedTimestamp);
                 var renderBytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
-                Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes, presentedTimestamp, uiCost.ShapedTextElements, surface.Pictures));
+                Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes, presentedTimestamp, uiCost.ShapedTextElements, surface.Pictures, surface.Glyphs));
 
                 lock (_gate)
                 {

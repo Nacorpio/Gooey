@@ -6,7 +6,7 @@ using static TerraFX.Interop.Windows.Windows;
 namespace Gooey.Rendering.D3D12;
 
 /// <summary>
-/// Every glyph drawn so far, rasterized by DirectWrite on first use and packed in rows into square pages: the coverage
+/// The glyphs drawn of late, rasterized by DirectWrite on first use and packed in rows into square pages: the coverage
 /// of plain glyphs into one 8-bit page, and color glyphs, such as emoji, into color pages beside it (ADR-0002).
 /// </summary>
 /// <remarks>
@@ -19,11 +19,17 @@ namespace Gooey.Rendering.D3D12;
 /// <para>
 /// A color glyph is rasterized once and drawn at the nearest whole pixel, since a picture gains nothing from four copies.
 /// Color pages are added when the first color glyph needs one and when the others have no room, so a window with no emoji
-/// pays for none. A color glyph too large for a color page, which is over 1,000 pixels across, is drawn as coverage.
+/// pays for none. A color glyph too large for a color page, which is over 1,000 pixels across, is drawn as coverage, and
+/// one too large for the coverage page too, which is over 2,000 pixels across, is not drawn.
 /// </para>
 /// <para>
-/// The atlas writes straight into memory the caller maps, usually an upload buffer, and only ever into pixels it has
-/// not used before; see <see cref="AtlasPage"/>.
+/// When a glyph finds no room, an <see cref="IGlyphEvictionStrategy"/> picks rows whose glyphs leave. Glyphs are looked
+/// up in draw passes, which <see cref="EndPass"/> separates, and a row that the current pass draws from never leaves.
+/// When no room can be made, <see cref="TryGet"/> says so, and the caller draws what it has looked up and ends the pass.
+/// </para>
+/// <para>
+/// The atlas keeps its pixels in the CPU's memory. The caller copies the parts <see cref="AtlasPage.DirtyRows"/> names
+/// to its textures before it draws.
 /// </para>
 /// </remarks>
 internal sealed unsafe class GlyphAtlas : IDisposable
@@ -41,19 +47,22 @@ internal sealed unsafe class GlyphAtlas : IDisposable
     public const int SubpixelBins = 4;
 
     /// <summary>The bin a color glyph is kept under, which is none a plain glyph is rasterized at.</summary>
-    private const int ColorBin = SubpixelBins;
+    public const int ColorBin = SubpixelBins;
+
+    /// <summary>
+    /// The largest number of glyphs with no pixels, such as spaces, that are remembered. They take no room in a page, so
+    /// they never leave with a row, and are forgotten all at once beyond this.
+    /// </summary>
+    private const int MaxEmptyGlyphs = 8192;
 
     /// <summary>The DirectWrite factory that rasterizes glyphs.</summary>
     private readonly IDWriteFactory2* _factory;
 
-    /// <summary>The coverage page.</summary>
-    private readonly AtlasPage _coverage;
+    /// <summary>Picks the rows that leave a full page.</summary>
+    private readonly IGlyphEvictionStrategy _eviction;
 
-    /// <summary>The color pages added so far.</summary>
-    private readonly List<AtlasPage> _colorPages = [];
-
-    /// <summary>Gets the mapped and cleared memory of a new color page, by its index.</summary>
-    private readonly Func<int, nint> _addColorPage;
+    /// <summary>The pages: the coverage page, then the color pages added so far.</summary>
+    private readonly List<AtlasPage> _pages = [new AtlasPage(Size, 1)];
 
     /// <summary>Rasterizes color glyphs.</summary>
     private readonly ColorGlyphRasterizer _color = new();
@@ -61,57 +70,80 @@ internal sealed unsafe class GlyphAtlas : IDisposable
     /// <summary>The DirectWrite font face of each font face drawn so far.</summary>
     private readonly Dictionary<FontFace, Face> _faces = [];
 
-    /// <summary>Every glyph rasterized so far, including the ones with no pixels.</summary>
-    private readonly Dictionary<GlyphKey, AtlasGlyph> _glyphs = [];
+    /// <summary>Every glyph the atlas holds, including the ones with no pixels.</summary>
+    private readonly Dictionary<GlyphKey, Entry> _glyphs = [];
 
     /// <summary>The buffer DirectWrite rasterizes one glyph into, tightly packed.</summary>
     private byte[] _scratch = new byte[64 * 64];
 
-    /// <summary>Creates an empty atlas over memory the caller maps and clears.</summary>
-    /// <param name="coveragePixels">The coverage page, <see cref="Size"/> rows of <see cref="Size"/> bytes, all zero.</param>
-    /// <param name="addColorPage">
-    /// Called with the index of each new color page, from <c>0</c>, for its memory: <see cref="ColorSize"/> rows of
-    /// <see cref="ColorSize"/> pixels of 4 bytes, all zero.
-    /// </param>
+    /// <summary>The number of the draw pass being prepared.</summary>
+    private long _pass = 1;
+
+    /// <summary>The number of glyphs with no pixels among <see cref="_glyphs"/>.</summary>
+    private int _emptyGlyphs;
+
+    /// <summary>Creates an empty atlas with a coverage page and no color page.</summary>
+    /// <param name="eviction">Picks the rows that leave a full page.</param>
     /// <exception cref="System.Runtime.InteropServices.COMException">DirectWrite failed.</exception>
-    public GlyphAtlas(byte* coveragePixels, Func<int, nint> addColorPage)
+    public GlyphAtlas(IGlyphEvictionStrategy eviction)
     {
         IDWriteFactory2* factory;
         Direct3D12Surface.ThrowIfFailed(DWriteCreateFactory(DWRITE_FACTORY_TYPE.DWRITE_FACTORY_TYPE_SHARED, __uuidof<IDWriteFactory2>(), (IUnknown**)&factory));
         _factory = factory;
-        _coverage = new AtlasPage(coveragePixels, Size, 1);
-        _addColorPage = addColorPage;
+        _eviction = eviction;
     }
 
     /// <summary>Gets the number of pages: the coverage page and the color pages added so far.</summary>
-    public int PageCount => 1 + _colorPages.Count;
+    public int PageCount => _pages.Count;
+
+    /// <summary>Gets the number of glyph pictures rasterized into pages since the atlas was created.</summary>
+    public long Rasterized { get; private set; }
+
+    /// <summary>Gets the number of glyph pictures that left pages since the atlas was created.</summary>
+    public long Evicted { get; private set; }
 
     /// <summary>Gets a page.</summary>
     /// <param name="index">The index of the page: <c>0</c> for the coverage page, and from <c>1</c> for the color pages.</param>
     /// <returns>The page.</returns>
-    public AtlasPage GetPage(int index) => index == 0 ? _coverage : _colorPages[index - 1];
+    public AtlasPage GetPage(int index) => _pages[index];
 
-    /// <summary>Gets a glyph, rasterizing it into the atlas on first use.</summary>
+    /// <summary>Gets a glyph, rasterizing it into the atlas when the atlas does not hold it.</summary>
     /// <param name="face">The font face.</param>
     /// <param name="size">The em size, in physical pixels.</param>
     /// <param name="glyph">The glyph index.</param>
     /// <param name="bin">The horizontal offset within the pixel, in steps of one <see cref="SubpixelBins"/>th of a pixel.</param>
-    /// <returns>The glyph's place in the atlas, with a width of <c>0</c> when it has no pixels, such as a space.</returns>
-    /// <exception cref="InvalidOperationException">The atlas has no room left for the glyph.</exception>
-    public AtlasGlyph Get(FontFace face, float size, ushort glyph, int bin)
+    /// <param name="image">The glyph's place in the atlas, with a width of <c>0</c> when it has no pixels, such as a space.</param>
+    /// <returns>
+    /// <see langword="false"/> when no room can be made for the glyph while the current pass keeps its rows. After
+    /// <see cref="EndPass"/> the next call for the glyph succeeds.
+    /// </returns>
+    /// <exception cref="System.Runtime.InteropServices.COMException">DirectWrite failed.</exception>
+    public bool TryGet(FontFace face, float size, ushort glyph, int bin, out AtlasGlyph image)
     {
         var key = new GlyphKey(face, size, glyph, (byte)bin);
         if (_glyphs.TryGetValue(key, out var entry))
-            return entry;
+        {
+            if (entry.Row is not null)
+                entry.Row.LastPass = _pass;
+
+            image = entry.Image;
+
+            return true;
+        }
 
         var opened = GetFace(face);
-        if (!opened.IsColor || !TryGetColor(opened.Pointer, key, out entry))
-            entry = Rasterize(opened.Pointer, size, glyph, bin);
+        if (opened.IsColor)
+        {
+            var placement = TryAddColor(opened.Pointer, key, out image);
+            if (placement != Placement.NotColor)
+                return placement == Placement.Placed;
+        }
 
-        _glyphs.Add(key, entry);
-
-        return entry;
+        return TryAddCoverage(opened.Pointer, key, out image);
     }
+
+    /// <summary>Ends the draw pass being prepared, so the rows it drew from may leave for the glyphs of a later one.</summary>
+    public void EndPass() => _pass++;
 
     /// <inheritdoc/>
     public void Dispose()
@@ -119,66 +151,234 @@ internal sealed unsafe class GlyphAtlas : IDisposable
         foreach (var face in _faces.Values)
             face.Pointer->Release();
 
+        foreach (var page in _pages)
+            page.Dispose();
+
         _factory->Release();
     }
 
-    /// <summary>Gets a color glyph for a position within the pixel, rasterizing its picture into a color page on first use.</summary>
+    /// <summary>Adds a color glyph for a position within the pixel, rasterizing its picture into a color page when the atlas does not hold it.</summary>
     /// <param name="face">The DirectWrite font face, of a color font.</param>
     /// <param name="key">The glyph and the position asked for.</param>
-    /// <param name="entry">The glyph's place in the atlas, moved to the nearest whole pixel.</param>
-    /// <returns><see langword="false"/> when the glyph has no colors, or its picture is too large for a color page.</returns>
-    /// <exception cref="InvalidOperationException">The atlas has no room left for the glyph.</exception>
-    private bool TryGetColor(IDWriteFontFace* face, GlyphKey key, out AtlasGlyph entry)
+    /// <param name="image">The glyph's place in the atlas, moved to the nearest whole pixel.</param>
+    /// <returns><see cref="Placement.NotColor"/> when the glyph has no colors, or its picture is too large for a color page.</returns>
+    private Placement TryAddColor(IDWriteFontFace* face, GlyphKey key, out AtlasGlyph image)
     {
         var color = key with { Bin = ColorBin };
-        if (!_glyphs.TryGetValue(color, out entry))
+        if (!_glyphs.TryGetValue(color, out var entry))
         {
+            image = default;
             if (!_color.TryRasterize(_factory, face, key.Size, key.Glyph, out var bounds, out var pixels))
-                return false;
+                return Placement.NotColor;
 
             if (!pixels.IsEmpty)
             {
                 var width = bounds.right - bounds.left;
                 var height = bounds.bottom - bounds.top;
                 if (width > ColorSize - 2 || height > ColorSize - 2)
-                    return false;
+                    return Placement.NotColor;
 
-                var (page, x, y) = AddColor(pixels, width, height);
-                entry = new AtlasGlyph((short)x, (short)y, (short)width, (short)height, (short)bounds.left, (short)bounds.top, (byte)page);
+                var (row, page, x, y) = AddColorPicture(pixels, width, height);
+                if (row is null)
+                    return Placement.NoRoom;
+
+                entry = new Entry(new AtlasGlyph((short)x, (short)y, (short)width, (short)height, (short)bounds.left, (short)bounds.top, (byte)page), row);
             }
 
-            _glyphs.Add(color, entry);
+            Add(color, entry);
         }
 
         // The pen position was floored to a whole pixel, so the second half of the pixel rounds up to the next.
-        if (key.Bin >= SubpixelBins / 2)
-            entry = entry with { Left = (short)(entry.Left + 1) };
+        image = key.Bin >= SubpixelBins / 2 ? entry.Image with { Left = (short)(entry.Image.Left + 1) } : entry.Image;
+        Add(key, entry with { Image = image });
 
-        return true;
+        return Placement.Placed;
     }
 
-    /// <summary>Copies a color picture into the first color page with room for it, adding a page when none has.</summary>
+    /// <summary>Copies a color picture into a color page, adding a page or evicting rows when none has room.</summary>
     /// <param name="pixels">The pixels.</param>
     /// <param name="width">The width, in pixels, which an empty page has room for.</param>
     /// <param name="height">The height, in pixels, which an empty page has room for.</param>
-    /// <returns>The index of the page, from <c>1</c>, and the top-left corner of the picture in it.</returns>
-    /// <exception cref="InvalidOperationException">The atlas has no room left for the glyph.</exception>
-    private (int Page, int X, int Y) AddColor(ReadOnlySpan<byte> pixels, int width, int height)
+    /// <returns>The row that holds the picture, or <see langword="null"/> when no room can be made, the index of its page and its top-left corner.</returns>
+    private (AtlasRow? Row, int Page, int X, int Y) AddColorPicture(ReadOnlySpan<byte> pixels, int width, int height)
     {
-        for (var i = 0; i < _colorPages.Count; i++)
+        int x, y;
+        for (var i = 1; i < _pages.Count; i++)
         {
-            if (_colorPages[i].TryAdd(pixels, width, height, out var left, out var top))
-                return (i + 1, left, top);
+            if (_pages[i].TryAdd(pixels, width, height, out x, out y) is { } row)
+                return (row, i, x, y);
         }
 
-        if (_colorPages.Count == MaxColorPages)
-            throw new InvalidOperationException($"The {MaxColorPages} color pages of the glyph atlas, {ColorSize} by {ColorSize} each, are full.");
+        int page;
+        if (_pages.Count <= MaxColorPages)
+        {
+            page = _pages.Count;
+            _pages.Add(new AtlasPage(ColorSize, 4));
+        }
+        else
+        {
+            page = MakeRoom(1, _pages.Count, height);
+            if (page < 0)
+                return default;
+        }
 
-        var page = new AtlasPage((byte*)_addColorPage(_colorPages.Count), ColorSize, 4);
-        _colorPages.Add(page);
-        page.TryAdd(pixels, width, height, out var x, out var y);
+        var added = _pages[page].TryAdd(pixels, width, height, out x, out y);
 
-        return (_colorPages.Count, x, y);
+        return (added, page, x, y);
+    }
+
+    /// <summary>Rasterizes one glyph as coverage with grayscale antialiasing and packs it into the coverage page.</summary>
+    /// <param name="face">The DirectWrite font face.</param>
+    /// <param name="key">The glyph and the position.</param>
+    /// <param name="image">The glyph's place in the atlas.</param>
+    /// <returns><see langword="false"/> when no room can be made for the glyph.</returns>
+    private bool TryAddCoverage(IDWriteFontFace* face, GlyphKey key, out AtlasGlyph image)
+    {
+        image = default;
+        var advance = 0f;
+        var glyph = key.Glyph;
+        var run = new DWRITE_GLYPH_RUN
+        {
+            fontFace = face,
+            fontEmSize = key.Size,
+            glyphCount = 1,
+            glyphIndices = &glyph,
+            glyphAdvances = &advance,
+        };
+        IDWriteGlyphRunAnalysis* analysis;
+        Direct3D12Surface.ThrowIfFailed(_factory->CreateGlyphRunAnalysis(&run, null, DWRITE_RENDERING_MODE.DWRITE_RENDERING_MODE_NATURAL,
+            DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL, DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
+            DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, (float)key.Bin / SubpixelBins, 0f, &analysis));
+
+        try
+        {
+            // With grayscale antialiasing, the 1x1 texture holds one byte of coverage per pixel.
+            RECT bounds;
+            Direct3D12Surface.ThrowIfFailed(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &bounds));
+            var width = bounds.right - bounds.left;
+            var height = bounds.bottom - bounds.top;
+            if (width <= 0 || height <= 0 || !_pages[0].CanHold(width, height))
+            {
+                Add(key, default);
+
+                return true;
+            }
+
+            if (_scratch.Length < width * height)
+                _scratch = new byte[width * height];
+
+            fixed (byte* scratch = _scratch)
+                Direct3D12Surface.ThrowIfFailed(analysis->CreateAlphaTexture(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &bounds, scratch, (uint)(width * height)));
+
+            var pixels = _scratch.AsSpan(0, width * height);
+            var row = _pages[0].TryAdd(pixels, width, height, out var x, out var y);
+            if (row is null)
+            {
+                if (MakeRoom(0, 1, height) < 0)
+                    return false;
+
+                row = _pages[0].TryAdd(pixels, width, height, out x, out y);
+            }
+
+            image = new AtlasGlyph((short)x, (short)y, (short)width, (short)height, (short)bounds.left, (short)bounds.top);
+            Add(key, new Entry(image, row));
+
+            return true;
+        }
+        finally
+        {
+            analysis->Release();
+        }
+    }
+
+    /// <summary>Remembers a glyph, and marks its row as drawn from by the current pass.</summary>
+    /// <param name="key">The key the glyph is found by.</param>
+    /// <param name="entry">The glyph.</param>
+    private void Add(GlyphKey key, Entry entry)
+    {
+        if (entry.Row is null)
+        {
+            if (_emptyGlyphs == MaxEmptyGlyphs)
+                ForgetEmptyGlyphs();
+
+            _emptyGlyphs++;
+        }
+        else
+        {
+            entry.Row.Keys.Add(key);
+            if (key.Bin == ColorBin || entry.Image.Page == 0)
+                Rasterized++;
+
+            entry.Row.LastPass = _pass;
+        }
+
+        _glyphs.Add(key, entry);
+    }
+
+    /// <summary>Forgets every glyph with no pixels.</summary>
+    private void ForgetEmptyGlyphs()
+    {
+        foreach (var (key, entry) in _glyphs)
+        {
+            if (entry.Row is null)
+                _glyphs.Remove(key);
+        }
+
+        _emptyGlyphs = 0;
+    }
+
+    /// <summary>Evicts rows of one of some pages, so a glyph fits it.</summary>
+    /// <param name="start">The index of the first page the glyph may go to.</param>
+    /// <param name="end">The index after the last such page.</param>
+    /// <param name="height">The glyph's height, in pixels.</param>
+    /// <returns>The index of the page that now has room, or <c>-1</c> when the current pass must end first.</returns>
+    private int MakeRoom(int start, int end, int height)
+    {
+        var page = Select(_eviction, start, end, height, out var selection);
+        if (page < 0)
+        {
+            for (var i = start; i < end; i++)
+            {
+                if (_pages[i].IsDrawnFrom(_pass))
+                    return -1;
+            }
+
+            // With no row in use, ending the pass would free nothing more, so a glyph the strategy declines still gets room.
+            page = Select(LeastRecentGlyphEvictionStrategy.Default, start, end, height, out selection);
+        }
+
+        for (var i = selection.First; i < selection.First + selection.Count; i++)
+        {
+            var row = _pages[page].GetRow(i);
+            foreach (var key in row.Keys)
+                _glyphs.Remove(key);
+
+            Evicted += row.Glyphs;
+        }
+
+        _pages[page].Clear(selection.First, selection.Count);
+
+        return page;
+    }
+
+    /// <summary>Asks a strategy about each of some pages, and takes the choice whose most recently drawn row is oldest.</summary>
+    /// <param name="strategy">The strategy.</param>
+    /// <param name="start">The index of the first page.</param>
+    /// <param name="end">The index after the last page.</param>
+    /// <param name="height">The glyph's height, in pixels.</param>
+    /// <param name="best">The rows picked.</param>
+    /// <returns>The index of the page of the rows picked, or <c>-1</c> when the strategy picked none.</returns>
+    private int Select(IGlyphEvictionStrategy strategy, int start, int end, int height, out AtlasSelection best)
+    {
+        best = default;
+        var page = -1;
+        for (var i = start; i < end; i++)
+        {
+            if (_pages[i].TrySelect(strategy, height, _pass, out var selection) && (page < 0 || selection.Age > best.Age))
+                (page, best) = (i, selection);
+        }
+
+        return page;
     }
 
     /// <summary>Gets the DirectWrite font face of a font face, opening its file on first use.</summary>
@@ -232,62 +432,23 @@ internal sealed unsafe class GlyphAtlas : IDisposable
         return isColor;
     }
 
-    /// <summary>Rasterizes one glyph as coverage with grayscale antialiasing and packs it into the coverage page.</summary>
-    /// <param name="face">The DirectWrite font face.</param>
-    /// <param name="size">The em size, in physical pixels.</param>
-    /// <param name="glyph">The glyph index.</param>
-    /// <param name="bin">The horizontal offset within the pixel, in steps of one <see cref="SubpixelBins"/>th of a pixel.</param>
-    /// <returns>The glyph's place in the atlas.</returns>
-    /// <exception cref="InvalidOperationException">The atlas has no room left for the glyph.</exception>
-    private AtlasGlyph Rasterize(IDWriteFontFace* face, float size, ushort glyph, int bin)
+    /// <summary>What became of a color glyph.</summary>
+    private enum Placement
     {
-        var advance = 0f;
-        var run = new DWRITE_GLYPH_RUN
-        {
-            fontFace = face,
-            fontEmSize = size,
-            glyphCount = 1,
-            glyphIndices = &glyph,
-            glyphAdvances = &advance,
-        };
-        IDWriteGlyphRunAnalysis* analysis;
-        Direct3D12Surface.ThrowIfFailed(_factory->CreateGlyphRunAnalysis(&run, null, DWRITE_RENDERING_MODE.DWRITE_RENDERING_MODE_NATURAL,
-            DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL, DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
-            DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, (float)bin / SubpixelBins, 0f, &analysis));
+        /// <summary>The atlas holds its picture.</summary>
+        Placed,
 
-        try
-        {
-            // With grayscale antialiasing, the 1x1 texture holds one byte of coverage per pixel.
-            RECT bounds;
-            Direct3D12Surface.ThrowIfFailed(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &bounds));
-            var width = bounds.right - bounds.left;
-            var height = bounds.bottom - bounds.top;
-            if (width <= 0 || height <= 0)
-                return default;
+        /// <summary>No room can be made for its picture before the pass ends.</summary>
+        NoRoom,
 
-            if (_scratch.Length < width * height)
-                _scratch = new byte[width * height];
-
-            fixed (byte* scratch = _scratch)
-                Direct3D12Surface.ThrowIfFailed(analysis->CreateAlphaTexture(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &bounds, scratch, (uint)(width * height)));
-
-            if (!_coverage.TryAdd(_scratch.AsSpan(0, width * height), width, height, out var x, out var y))
-                throw new InvalidOperationException($"The {Size} by {Size} glyph atlas is full.");
-
-            return new AtlasGlyph((short)x, (short)y, (short)width, (short)height, (short)bounds.left, (short)bounds.top);
-        }
-        finally
-        {
-            analysis->Release();
-        }
+        /// <summary>It is to be drawn as coverage.</summary>
+        NotColor,
     }
 
-    /// <summary>Identifies one rasterized glyph image.</summary>
-    /// <param name="Face">The font face.</param>
-    /// <param name="Size">The em size, in physical pixels.</param>
-    /// <param name="Glyph">The glyph index.</param>
-    /// <param name="Bin">The horizontal offset within the pixel, in steps of one <see cref="SubpixelBins"/>th of a pixel, or <see cref="ColorBin"/>.</param>
-    private readonly record struct GlyphKey(FontFace Face, float Size, ushort Glyph, byte Bin);
+    /// <summary>A glyph the atlas holds.</summary>
+    /// <param name="Image">The glyph's place in the atlas.</param>
+    /// <param name="Row">The row that holds its pixels, or <see langword="null"/> for a glyph with none.</param>
+    private readonly record struct Entry(AtlasGlyph Image, AtlasRow? Row);
 
     /// <summary>A font face opened in DirectWrite.</summary>
     /// <param name="pointer">The DirectWrite font face.</param>
