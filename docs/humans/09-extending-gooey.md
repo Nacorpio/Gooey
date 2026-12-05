@@ -44,7 +44,7 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 
 | Pattern | Where | Why it fits |
 | --- | --- | --- |
-| Strategy | Behaviors, layouts (`ILayout`), GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
+| Strategy | Behaviors, layouts (`ILayout`), GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), Glyph Atlas eviction (`IGlyphEvictionStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
 | Chain of responsibility | Interceptors, then Behaviors | Each link can handle an Input Event or pass it on, in a fixed and inspectable order |
 | Command | Commands and the Command registry | One intent, many triggers: keys, buttons, palette, Agents |
 | Observer | Signals | Only readers of a changed value update |

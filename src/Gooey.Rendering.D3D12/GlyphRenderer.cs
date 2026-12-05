@@ -449,48 +449,69 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <param name="slot">The slot the frame was begun in.</param>
     private void EndPass(ID3D12GraphicsCommandList* list, int slot)
     {
+        var bytes = 0L;
         for (var i = 0; i < _atlas.PageCount; i++)
         {
             if (_pages[i].Texture == null)
                 CreatePage(i);
 
-            // The coverage page is made readable by the first upload, even one of color glyphs only.
             var page = _atlas.GetPage(i);
-            ref var resources = ref _pages[i];
-            var isDirty = !page.DirtyRows.IsEmpty;
-            if (!isDirty && resources.IsReadable)
-                continue;
+            foreach (var row in page.DirtyRows)
+                bytes += StagedBytes(page, row);
+        }
 
-            if (isDirty)
+        if (bytes > 0)
+        {
+            // Room for the whole pass is taken at once, so the staging buffer is replaced at most once a pass.
+            var offset = Reserve(slot, bytes);
+            for (var i = 0; i < _atlas.PageCount; i++)
             {
-                if (resources.IsReadable)
-                    Transition(list, resources.Texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+                var page = _atlas.GetPage(i);
+                if (page.DirtyRows.IsEmpty)
+                    continue;
 
+                var resources = _pages[i];
+                Transition(list, resources.Texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
                 foreach (var row in page.DirtyRows)
-                    RecordCopy(list, slot, page, row, resources);
+                {
+                    RecordCopy(list, slot, offset, page, row, resources);
+                    offset += StagedBytes(page, row);
+                }
 
+                Transition(list, resources.Texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
                 page.ClearDirty();
             }
-
-            Transition(list, resources.Texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-            resources.IsReadable = true;
         }
 
         _atlas.EndPass();
     }
 
+    /// <summary>Gets the room the part of a row written since the last upload takes in a staging buffer.</summary>
+    /// <param name="page">The page.</param>
+    /// <param name="row">The row.</param>
+    /// <returns>The bytes, a multiple of the alignment of a texture copy.</returns>
+    private static long StagedBytes(AtlasPage page, AtlasRow row) =>
+        Align(RowPitch(page, row) * row.Height, TerraFX.Interop.DirectX.D3D12.D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+
+    /// <summary>Gets the distance between two lines of the written part of a row in a staging buffer.</summary>
+    /// <param name="page">The page.</param>
+    /// <param name="row">The row.</param>
+    /// <returns>The bytes.</returns>
+    private static long RowPitch(AtlasPage page, AtlasRow row) =>
+        Align((long)(row.PenX - row.DirtyLeft) * page.BytesPerPixel, TerraFX.Interop.DirectX.D3D12.D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
+
     /// <summary>Copies the part of a row written since the last upload into the slot's staging buffer, and records its copy into the texture.</summary>
     /// <param name="list">The command list, open for recording.</param>
     /// <param name="slot">The slot.</param>
+    /// <param name="offset">The offset of the room taken for the row in the staging buffer.</param>
     /// <param name="page">The page.</param>
     /// <param name="row">The row.</param>
     /// <param name="resources">The texture of the page, in the copy destination state.</param>
-    private void RecordCopy(ID3D12GraphicsCommandList* list, int slot, AtlasPage page, AtlasRow row, in PageResources resources)
+    private void RecordCopy(ID3D12GraphicsCommandList* list, int slot, long offset, AtlasPage page, AtlasRow row, in PageResources resources)
     {
         var width = row.PenX - row.DirtyLeft;
         var rowBytes = width * page.BytesPerPixel;
-        var rowPitch = (int)Align(rowBytes, TerraFX.Interop.DirectX.D3D12.D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
-        var offset = Reserve(slot, (long)rowPitch * row.Height);
+        var rowPitch = RowPitch(page, row);
 
         var target = _staging[slot].Mapped + offset;
         var pixels = page.Pixels + ((((long)row.Top * page.Size) + row.DirtyLeft) * page.BytesPerPixel);
@@ -529,9 +550,11 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             var capacity = Math.Max(bytes, Math.Max(staging.Capacity * 2, SmallestStagingBytes));
             var buffer = CreateUploadBuffer((ulong)capacity, out var mapped);
 
-            // Copies already recorded read the old buffer, so it lives until the frame has finished.
-            if (staging.Buffer != null)
+            // Copies the frame has recorded read the old buffer, so then it lives until the frame has finished.
+            if (staging.Used > 0)
                 _retired[slot].Add((nint)staging.Buffer);
+            else if (staging.Buffer != null)
+                staging.Buffer->Release();
 
             staging = new Staging { Buffer = buffer, Mapped = (byte*)mapped, Capacity = capacity };
             offset = 0;
@@ -588,8 +611,11 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         };
         var defaultHeap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_DEFAULT };
         ID3D12Resource* texture;
+
+        // The shader's ternary reads every color page, so draws recorded before this page was added read it too once its
+        // descriptor is written. It must therefore be readable from the start, not only after its first upload.
         Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &desc,
-            D3D12_RESOURCE_STATE_COPY_DEST, null, __uuidof<ID3D12Resource>(), (void**)&texture));
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, null, __uuidof<ID3D12Resource>(), (void**)&texture));
         _device->CreateShaderResourceView(texture, null, PageDescriptor(index));
         _pages[index] = new PageResources { Texture = texture, Format = format };
     }
@@ -757,9 +783,6 @@ internal sealed unsafe class GlyphRenderer : IDisposable
 
         /// <summary>The format of the texture.</summary>
         public DXGI_FORMAT Format;
-
-        /// <summary>Whether the texture is in the pixel shader resource state, rather than the copy destination state.</summary>
-        public bool IsReadable;
     }
 
     /// <summary>The staging buffer of one slot.</summary>

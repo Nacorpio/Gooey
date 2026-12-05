@@ -47,7 +47,7 @@ A glyph that a color font, such as an emoji font, draws as a picture in its own 
 _Avoid_: Emoji bitmap, colored character, icon glyph
 
 **Glyph Atlas**:
-The textures that hold every glyph drawn so far: the coverage of plain glyphs, each rasterized once per size and quarter-pixel position, on a coverage page, and each Color Glyph, rasterized once per size, on color pages.
+The textures that hold the glyphs drawn lately: the coverage of plain glyphs, per size and quarter-pixel position, on a coverage page, and each Color Glyph, per size, on color pages. A glyph is rasterized when it is first drawn; when the pages are full, glyphs not drawn recently are evicted to make room.
 _Avoid_: Font texture, glyph cache
 
 **Damage**:
