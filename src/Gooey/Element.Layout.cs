@@ -34,6 +34,28 @@ public readonly partial struct Element
         set => _window.SetLayout(_id, value);
     }
 
+    /// <summary>Gets or sets which side of the screen the start of a line is on in the Element and below it. The default is <see cref="FlowDirection.Inherited"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// It mirrors what the layout of the Element places, and what the layouts below it place, until an Element below
+    /// gives another direction. Where the Element itself goes is up to its parent. The property returns what was set.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// Element chat = window.AddGroup();
+    /// chat.Layout = new FlexLayout();
+    /// chat.FlowDirection = FlowDirection.Mirrored; // The first child of the row is now the rightmost one.
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">The property is set to a value that is not defined.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the property is set from a thread other than the UI thread or while a layout runs.</exception>
+    public FlowDirection FlowDirection
+    {
+        get => _window.Elements.Flow(_id);
+        set => _window.SetElementFlowDirection(_id, value);
+    }
+
     /// <summary>Gets where the Element is and how large it is, in physical pixels from the top-left corner of its parent, or of the client area for a child of the window.</summary>
     /// <remarks>
     /// <para>

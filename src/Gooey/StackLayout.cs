@@ -5,7 +5,7 @@ namespace Gooey;
 /// <para>
 /// Along its axis each child takes the size it wants, with <see cref="Gap"/> between neighbors; children that do not fit
 /// run past the end. Across the axis <see cref="Alignment"/> decides. A child with a size of its own across the axis
-/// keeps it, even where it is larger than the stack.
+/// keeps it, even where it is larger than the stack. A <see cref="FlowDirection.Mirrored"/> flow mirrors the result.
 /// </para>
 /// <para>
 /// The stack wants the sum of its children and gaps along its axis, and the largest child across it. It uses only the
@@ -81,6 +81,25 @@ public sealed record StackLayout : ILayout
                 : new LayoutRect(offset, across, wanted.Width, wanted.Height));
             offset += Along(wanted) + Gap;
         }
+    }
+
+    /// <inheritdoc/>
+    public float MeasureMinimum(LayoutChildren children, LayoutAxis axis, float across)
+    {
+        var isAlong = (axis == LayoutAxis.Vertical) == (Axis == LayoutAxis.Vertical);
+        var total = 0f;
+        var largest = 0f;
+        foreach (var child in children)
+        {
+            var own = axis == LayoutAxis.Horizontal ? child.OwnSize.Width : child.OwnSize.Height;
+
+            // Only across a stack do its children share the extent of the stack.
+            var extent = own > 0f ? own : child.MeasureMinimum(axis, isAlong ? float.PositiveInfinity : across);
+            total += extent;
+            largest = Math.Max(largest, extent);
+        }
+
+        return isAlong ? total + (Gap * Math.Max(children.Count - 1, 0)) : largest;
     }
 
     /// <summary>Gets the constraints a child is measured with.</summary>

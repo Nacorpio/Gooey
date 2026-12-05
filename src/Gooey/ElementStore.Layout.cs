@@ -246,8 +246,8 @@ internal sealed partial class ElementStore
         if (!float.IsFinite(rectangle.Start) || !float.IsFinite(rectangle.Top) || !IsExtent(rectangle.Width) || !IsExtent(rectangle.Height))
             throw new ArgumentException($"A layout cannot place an Element at {rectangle}.", nameof(rectangle));
 
-        // The one place where the start of a line becomes a side of the screen, which a flow direction will decide.
-        _bounds[index] = new Rect(rectangle.Start, rectangle.Top, rectangle.Width, rectangle.Height);
+        // The one place where the start of a line becomes a side of the screen.
+        _bounds[index] = new Rect(HorizontalPosition(_parent[index], rectangle), rectangle.Top, rectangle.Width, rectangle.Height);
         ArrangeChildren(index, rectangle.Size);
     }
 
@@ -266,7 +266,7 @@ internal sealed partial class ElementStore
     /// <param name="index">The index of an Element, which is not the root.</param>
     private void InvalidateSize(int index)
     {
-        _measurementCount[index] = 0;
+        ForgetMeasurements(index);
         var parent = _parent[index];
         if (_layout[parent] is not null)
         {
@@ -290,9 +290,11 @@ internal sealed partial class ElementStore
     {
         while (true)
         {
-            _measurementCount[index] = 0;
+            // A layout above that asked for the smallest size of the content depends on it even where the size is given.
+            var isFixed = HasSizeWhateverItHolds(index) && !HasMinimum(index);
+            ForgetMeasurements(index);
             _needsArrange[index] = true;
-            if (index == None || HasSizeWhateverItHolds(index) || _layout[_parent[index]] is null)
+            if (index == None || isFixed || _layout[_parent[index]] is null)
                 break;
 
             index = _parent[index];
@@ -425,6 +427,14 @@ internal sealed partial class ElementStore
         return size;
     }
 
+    /// <summary>Drops what was measured about an Element.</summary>
+    /// <param name="index">The index of an Element.</param>
+    private void ForgetMeasurements(int index)
+    {
+        _measurementCount[index] = 0;
+        ForgetMinimums(index);
+    }
+
     /// <summary>Puts the indices of the children of an Element on the child stack.</summary>
     /// <param name="index">The index of the Element.</param>
     /// <param name="count">The number of children.</param>
@@ -482,9 +492,10 @@ internal sealed partial class ElementStore
         _layout[index] = null;
         _given[index] = default;
         _line[index] = default;
-        _measurementCount[index] = 0;
+        ForgetMeasurements(index);
         _needsArrange[index] = false;
         ClearLayoutValues(index);
+        ClearFlowDirection(index);
     }
 
     /// <summary>Grows the columns of layout, which also makes room for the queue and the child stack of any pass.</summary>
@@ -503,6 +514,8 @@ internal sealed partial class ElementStore
         Array.Resize(ref _isQueued, capacity);
         Array.Resize(ref _childStack, capacity);
         GrowLayoutValues(capacity);
+        GrowMinimums(capacity);
+        GrowFlowDirections(capacity);
     }
 
     /// <summary>Records why layout must run again.</summary>

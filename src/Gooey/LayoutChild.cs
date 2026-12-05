@@ -52,6 +52,31 @@ public readonly ref struct LayoutChild
     /// <exception cref="InvalidOperationException">The layout of the child measured an infinite or undefined size.</exception>
     public LayoutSize Measure(LayoutConstraints constraints) => _store.Measure(_index, constraints);
 
+    /// <summary>Gets the room the layout of the child keeps inside its edges, which is none for a child without a layout.</summary>
+    public LayoutInsets Padding => _store.PaddingOf(_index);
+
+    /// <summary>Gets the smallest width or height the content of the child can take without overflowing.</summary>
+    /// <param name="axis">The axis asked about: <see cref="LayoutAxis.Horizontal"/> for the width, and <see cref="LayoutAxis.Vertical"/> for the height.</param>
+    /// <param name="across">The extent of the child on the other axis, in physical pixels, or <see cref="float.PositiveInfinity"/> when it is not decided.</param>
+    /// <returns>The extent along <paramref name="axis"/>, zero or more.</returns>
+    /// <remarks>
+    /// <para>
+    /// The size the child was given on <paramref name="axis"/> plays no part, so a layout can ask what its content needs
+    /// even then; one it was given on the other axis stands in for <paramref name="across"/>. A Text needs its shaped
+    /// line, rounded up to whole pixels; a child with a layout what <see cref="ILayout.MeasureMinimum"/> of it says; an
+    /// Image the size of its picture; and any other Element nothing. The answer is kept until something changes it.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="across"/> is negative or not a number.</exception>
+    /// <exception cref="InvalidOperationException">The layout of the child gave an infinite or undefined extent.</exception>
+    public float MeasureMinimum(LayoutAxis axis, float across)
+    {
+        if (!(across >= 0f))
+            throw new ArgumentOutOfRangeException(nameof(across), across, "The extent must be zero or more.");
+
+        return _store.MeasureMinimum(_index, axis, across);
+    }
+
     /// <summary>Places the child, which arranges its own children too if it has a layout and its size or content changed.</summary>
     /// <param name="rectangle">Where the child goes, measured from the Element the layout is on.</param>
     /// <exception cref="ArgumentException">A value of <paramref name="rectangle"/> is infinite or undefined, or a size is negative.</exception>

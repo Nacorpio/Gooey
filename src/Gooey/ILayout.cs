@@ -9,8 +9,9 @@ namespace Gooey;
 /// with the same power.
 /// </para>
 /// <para>
-/// All coordinates are logical: <c>Start</c> is measured from the edge a line of the flow starts at, which is the left
-/// edge today (ADR-0019), and every rectangle is measured from the Element the layout is on (ADR-0028).
+/// All coordinates are logical: <c>Start</c> is measured from the edge a line of the flow starts at (ADR-0019), and every
+/// rectangle is measured from the Element the layout is on (ADR-0028). A layout is written the same for every
+/// <see cref="FlowDirection"/>: the framework mirrors what it places.
 /// </para>
 /// <para>
 /// A layout is asked only when something that can change its answer changed: its children, their sizes or layout values,
@@ -74,4 +75,33 @@ public interface ILayout
     /// <para>Call <see cref="LayoutChild.Arrange"/> once for every child. A child left out keeps the rectangle it had.</para>
     /// </remarks>
     public void Arrange(LayoutChildren children, LayoutSize size);
+
+    /// <summary>Gets the room the layout keeps inside the edges of the Element, which a layout above never takes from the Element. The default is none.</summary>
+    public LayoutInsets Padding => default;
+
+    /// <summary>Gets the smallest width or height the content of the Element can take without overflowing.</summary>
+    /// <param name="children">The children of the Element, in tree order.</param>
+    /// <param name="axis">The axis asked about: <see cref="LayoutAxis.Horizontal"/> for the width, and <see cref="LayoutAxis.Vertical"/> for the height.</param>
+    /// <param name="across">The extent of the Element on the other axis, in physical pixels, or <see cref="float.PositiveInfinity"/> when it is not decided.</param>
+    /// <returns>The extent along <paramref name="axis"/>, zero or more, <see cref="Padding"/> included.</returns>
+    /// <remarks>
+    /// <para>
+    /// A layout above asks, through <see cref="LayoutChild.MeasureMinimum"/>, before it shrinks the Element, as
+    /// <c>min-width: auto</c> does in CSS. The size the Element was given on <paramref name="axis"/> plays no part.
+    /// </para>
+    /// <para>
+    /// By default it is what <see cref="Measure"/> returns with no limit along <paramref name="axis"/>, and <c>0</c>
+    /// where that is infinite. Implement it when the content can take less than it wants, such as by wrapping.
+    /// </para>
+    /// </remarks>
+    public float MeasureMinimum(LayoutChildren children, LayoutAxis axis, float across)
+    {
+        var width = float.IsPositiveInfinity(across) ? 0f : across;
+        var size = Measure(children, axis == LayoutAxis.Horizontal
+            ? new LayoutConstraints(0f, float.PositiveInfinity, 0f, across)
+            : new LayoutConstraints(width, across, 0f, float.PositiveInfinity));
+        var extent = axis == LayoutAxis.Horizontal ? size.Width : size.Height;
+
+        return float.IsFinite(extent) ? extent : 0f;
+    }
 }
