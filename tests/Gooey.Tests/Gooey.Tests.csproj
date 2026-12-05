@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- Golden images are compared from the test output, so a run never depends on the working directory. -->
     <None Include="Golden\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The color font of the emoji tests, which Fonts/build-test-emoji-font.py builds. -->
+    <None Include="Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

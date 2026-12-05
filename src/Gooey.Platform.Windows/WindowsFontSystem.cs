@@ -19,6 +19,10 @@ namespace Gooey.Platform.Windows;
 /// UI threads may share it, and it keeps each family it has found, so a family is looked up once per process.
 /// </para>
 /// <para>
+/// A face is a color font when its <c>COLR</c> table layers color glyphs (version 0, with a <c>CPAL</c> table), as Segoe
+/// UI Emoji does. Fonts that keep color glyphs only as bitmaps, SVG or <c>COLR</c> version 1 paint graphs are not.
+/// </para>
+/// <para>
 /// HarfBuzz is loaded from the app's own <c>libHarfBuzzSharp.dll</c>, never from a copy elsewhere on <c>PATH</c>, and
 /// must be version 15 or later.
 /// </para>
@@ -220,10 +224,27 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
         var font = new HarfBuzzFont(harfBuzzFace);
         font.TryGetHorizontalFontExtents(out var extents);
 
-        var face = new FontFace(family, file, harfBuzzFace.UnitsPerEm, extents.Ascender, extents.Descender);
+        var face = new FontFace(family, file, harfBuzzFace.UnitsPerEm, extents.Ascender, extents.Descender) { HasColorGlyphs = HasColorLayers(harfBuzzFace) };
         _harfBuzzFonts.Add(face, font);
 
         return face;
+    }
+
+    /// <summary>Gets whether a face has color glyphs that Gooey can draw: a <c>CPAL</c> table, and a <c>COLR</c> table with glyphs made of layers.</summary>
+    /// <param name="face">The HarfBuzz face.</param>
+    /// <returns><see langword="true"/> for a color font.</returns>
+    private static bool HasColorLayers(Face face)
+    {
+        var tags = face.Tables;
+        var colr = Tag.Parse("COLR");
+        if (!tags.Contains(colr) || !tags.Contains(Tag.Parse("CPAL")))
+            return false;
+
+        // The third and fourth bytes of the table count the glyphs made of layers, which a table of version 1 may have none of.
+        using var table = face.ReferenceTable(colr);
+        var header = table.AsSpan();
+
+        return header.Length >= 4 && (header[2] | header[3]) != 0;
     }
 
     /// <summary>Makes HarfBuzzSharp load the app's own HarfBuzz library, and checks its version.</summary>

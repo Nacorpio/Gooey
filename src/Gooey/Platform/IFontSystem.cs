@@ -14,6 +14,9 @@ namespace Gooey.Platform;
 /// <para>
 /// A font system does not fall back to other fonts itself: Gooey finds a missing glyph in what shaping gives, asks
 /// <see cref="HasGlyph"/> which face has the character, and shapes that part with it (see <see cref="IFontFallbackStrategy"/>).
+/// It says which faces are color fonts with <see cref="FontFace.HasColorGlyphs"/>, so emoji can be drawn in color, and a
+/// face it calls one is one whose color glyphs the GPU backend can draw. The ink it measures for a color glyph holds
+/// every layer of it.
 /// </para>
 /// <para>
 /// Windows call it on their UI threads, so an implementation shared by several windows must be thread-safe.

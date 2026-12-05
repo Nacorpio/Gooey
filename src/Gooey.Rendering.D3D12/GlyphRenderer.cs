@@ -3,6 +3,7 @@ using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.DirectX.D3D_PRIMITIVE_TOPOLOGY;
 using static TerraFX.Interop.DirectX.D3D_ROOT_SIGNATURE_VERSION;
+using static TerraFX.Interop.DirectX.D3D12;
 using static TerraFX.Interop.DirectX.D3D12_BLEND;
 using static TerraFX.Interop.DirectX.D3D12_BLEND_OP;
 using static TerraFX.Interop.DirectX.D3D12_CULL_MODE;
@@ -18,6 +19,7 @@ using static TerraFX.Interop.DirectX.D3D12_RESOURCE_DIMENSION;
 using static TerraFX.Interop.DirectX.D3D12_RESOURCE_STATES;
 using static TerraFX.Interop.DirectX.D3D12_ROOT_PARAMETER_TYPE;
 using static TerraFX.Interop.DirectX.D3D12_ROOT_SIGNATURE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_SRV_DIMENSION;
 using static TerraFX.Interop.DirectX.D3D12_SHADER_VISIBILITY;
 using static TerraFX.Interop.DirectX.D3D12_TEXTURE_COPY_TYPE;
 using static TerraFX.Interop.DirectX.D3D12_TEXTURE_LAYOUT;
@@ -36,6 +38,11 @@ namespace Gooey.Rendering.D3D12;
 /// (ADR-0027), and the shader decodes them.
 /// </para>
 /// <para>
+/// A glyph from a color page keeps its own colors, which the Text color never tints; only the opacity of the Text color
+/// fades it. Which page a glyph is in travels in its atlas coordinates, so one Glyph Run, and one draw call, mixes
+/// plain and color glyphs.
+/// </para>
+/// <para>
 /// <see cref="Prepare"/> turns every glyph of the runs to draw into a quad in the slot's persistently mapped upload buffer
 /// and records the upload of new atlas rows; <see cref="Draw"/> then draws one run. A frame allocates nothing once its
 /// glyphs are in the atlas and the buffers are large enough. A surface uses one slot per frame in flight and must only
@@ -47,17 +54,28 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <summary>The number of glyph quads an upload buffer holds before it first grows.</summary>
     private const int InitialCapacity = 1024;
 
+    /// <summary>The distance between the horizontal atlas coordinates of one page and the next, which the shader divides by.</summary>
+    private const int PageStride = 4096;
+
+    /// <summary>The number of descriptors of the atlas: the coverage page and every color page.</summary>
+    private const int PageSlots = 1 + GlyphAtlas.MaxColorPages;
+
     /// <summary>
     /// The shader. Each quad covers whole pixels and reads the atlas one texel per pixel, since the subpixel offset is
     /// already in the rasterized glyph. Coverage gets the enhanced contrast curve of Direct2D, at 0.5, so stems that
-    /// blending in linear light makes lighter keep the weight Skia gives them.
+    /// blending in linear light makes lighter keep the weight Skia gives them. Color pages hold premultiplied
+    /// gamma-encoded pixels, which are turned into straight alpha and linear light for the same blending.
     /// </summary>
     private static ReadOnlySpan<byte> ShaderSource => """
         cbuffer Constants : register(b0) { float2 Viewport; };
         Texture2D<float> Atlas : register(t0);
+        Texture2D<float4> Color0 : register(t1);
+        Texture2D<float4> Color1 : register(t2);
+        Texture2D<float4> Color2 : register(t3);
+        Texture2D<float4> Color3 : register(t4);
         static const float EnhancedContrast = 0.5;
         struct VertexInput { float4 rect : RECT; float4 uv : UV; float4 color : COLOR; uint vertex : SV_VertexID; };
-        struct PixelInput { float4 position : SV_Position; float2 uv : UV; nointerpolation float4 color : COLOR; };
+        struct PixelInput { float4 position : SV_Position; float2 uv : UV; nointerpolation float4 color : COLOR; nointerpolation uint page : PAGE; };
         float3 ToLinear(float3 c)
         {
             float3 magnitude = abs(c);
@@ -69,12 +87,21 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             float2 position = input.rect.xy + corner * input.rect.zw;
             PixelInput output;
             output.position = float4(position / Viewport * float2(2, -2) + float2(-1, 1), 0, 1);
-            output.uv = lerp(input.uv.xy, input.uv.zw, corner);
+            output.page = (uint)(input.uv.x / 4096);
+            output.uv = lerp(input.uv.xy, input.uv.zw, corner) - float2(output.page * 4096, 0);
             output.color = float4(ToLinear(input.color.rgb), input.color.a);
             return output;
         }
         float4 ps(PixelInput input) : SV_Target
         {
+            if (input.page != 0)
+            {
+                int3 texel = int3(input.uv, 0);
+                float4 picture = input.page == 1 ? Color0.Load(texel) : input.page == 2 ? Color1.Load(texel)
+                    : input.page == 3 ? Color2.Load(texel) : Color3.Load(texel);
+                float3 straight = picture.a > 0 ? picture.rgb / picture.a : 0;
+                return float4(ToLinear(straight), picture.a * input.color.a);
+            }
             float coverage = Atlas.Load(int3(input.uv, 0));
             coverage = coverage * (EnhancedContrast + 1) / (coverage * EnhancedContrast + 1);
             return float4(input.color.rgb, input.color.a * coverage);
@@ -84,22 +111,19 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;
 
-    /// <summary>The root signature: the viewport size as root constants, and the atlas as a descriptor table.</summary>
+    /// <summary>The root signature: the viewport size as root constants, and the atlas pages as a descriptor table.</summary>
     private readonly ID3D12RootSignature* _rootSignature;
 
     /// <summary>The pipeline that draws glyph quads with straight-alpha blending into an sRGB view.</summary>
     private readonly ID3D12PipelineState* _pipeline;
 
-    /// <summary>The shader-visible heap that holds the atlas's shader resource view.</summary>
+    /// <summary>The shader-visible heap that holds the shader resource view of each atlas page, null for pages not added yet.</summary>
     private readonly ID3D12DescriptorHeap* _srvHeap;
 
-    /// <summary>The atlas texture the shader reads.</summary>
-    private readonly ID3D12Resource* _atlasTexture;
+    /// <summary>The GPU objects of each atlas page added so far, by its index.</summary>
+    private readonly PageResources[] _pages = new PageResources[PageSlots];
 
-    /// <summary>The upload buffer the atlas rasterizes into, and new rows are copied from.</summary>
-    private readonly ID3D12Resource* _atlasUpload;
-
-    /// <summary>The atlas, which writes into <see cref="_atlasUpload"/>.</summary>
+    /// <summary>The atlas, which writes into the upload buffers of <see cref="_pages"/>.</summary>
     private readonly GlyphAtlas _atlas;
 
     /// <summary>The instance upload buffer of each slot.</summary>
@@ -113,9 +137,6 @@ internal sealed unsafe class GlyphRenderer : IDisposable
 
     /// <summary>For each slot, the first quad of each Glyph Run followed by the run's number of quads.</summary>
     private readonly int[][] _runRanges;
-
-    /// <summary>Whether the atlas texture is in the pixel shader resource state, rather than the copy destination state.</summary>
-    private bool _atlasReadable;
 
     /// <summary>The vertex shader, compiled once per process.</summary>
     private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
@@ -142,34 +163,26 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC
         {
             Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-            NumDescriptors = 1,
+            NumDescriptors = PageSlots,
             Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
         };
         ID3D12DescriptorHeap* srvHeap;
         Direct3D12Surface.ThrowIfFailed(_device->CreateDescriptorHeap(&heapDesc, __uuidof<ID3D12DescriptorHeap>(), (void**)&srvHeap));
         _srvHeap = srvHeap;
 
-        var textureDesc = new D3D12_RESOURCE_DESC
+        // Every descriptor of the table must be valid, so the color pages not added yet get null views.
+        var view = new D3D12_SHADER_RESOURCE_VIEW_DESC
         {
-            Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-            Width = GlyphAtlas.Size,
-            Height = GlyphAtlas.Size,
-            DepthOrArraySize = 1,
-            MipLevels = 1,
-            Format = DXGI_FORMAT_R8_UNORM,
-            SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-            Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
+            Format = DXGI_FORMAT_B8G8R8A8_UNORM,
+            ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
+            Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
         };
-        var defaultHeap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_DEFAULT };
-        ID3D12Resource* texture;
-        Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &textureDesc,
-            D3D12_RESOURCE_STATE_COPY_DEST, null, __uuidof<ID3D12Resource>(), (void**)&texture));
-        _atlasTexture = texture;
-        _device->CreateShaderResourceView(texture, null, srvHeap->GetCPUDescriptorHandleForHeapStart());
+        view.Texture2D.MipLevels = 1;
+        for (var page = 1; page < PageSlots; page++)
+            _device->CreateShaderResourceView(null, &view, PageDescriptor(page));
 
-        _atlasUpload = CreateUploadBuffer((ulong)GlyphAtlas.Size * GlyphAtlas.Size, out var atlasPixels);
-        NativeMemory.Clear(atlasPixels, (nuint)GlyphAtlas.Size * GlyphAtlas.Size);
-        _atlas = new GlyphAtlas((byte*)atlasPixels);
+        var coverage = CreatePage(0, GlyphAtlas.Size, 1, DXGI_FORMAT_R8_UNORM);
+        _atlas = new GlyphAtlas((byte*)coverage, AddColorPage);
 
         _buffers = new ID3D12Resource*[slotCount];
         _mapped = new GlyphInstance*[slotCount];
@@ -233,9 +246,10 @@ internal sealed unsafe class GlyphRenderer : IDisposable
                     continue;
 
                 var baseline = MathF.Floor(glyph.Y + 0.5f);
+                var left = (image.Page * PageStride) + image.X;
                 instances[count++] = new GlyphInstance(
                     new Rect(whole + image.Left, baseline + image.Top, image.Width, image.Height),
-                    new Rect(image.X, image.Y, image.X + image.Width, image.Y + image.Height),
+                    new Rect(left, image.Y, left + image.Width, image.Y + image.Height),
                     run.Color);
             }
 
@@ -243,8 +257,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             ranges[(r * 2) + 1] = count - start;
         }
 
-        if (_atlas.HasDirtyRows)
-            RecordAtlasUpload(list);
+        RecordAtlasUploads(list);
     }
 
     /// <summary>Records consecutive Glyph Runs of those last prepared into a slot as one draw call, over what the render target already holds.</summary>
@@ -295,51 +308,130 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             buffer->Release();
 
         _atlas.Dispose();
-        _atlasUpload->Release();
-        _atlasTexture->Release();
+        foreach (var page in _pages)
+        {
+            if (page.Texture != null)
+            {
+                page.Upload->Release();
+                page.Texture->Release();
+            }
+        }
+
         _srvHeap->Release();
         _pipeline->Release();
         _rootSignature->Release();
     }
 
-    /// <summary>Records the copy of the atlas rows written since the last upload into the atlas texture.</summary>
+    /// <summary>Records the copy of the rows written since the last upload into the texture of each atlas page.</summary>
     /// <param name="list">The command list, open for recording.</param>
-    private void RecordAtlasUpload(ID3D12GraphicsCommandList* list)
+    private void RecordAtlasUploads(ID3D12GraphicsCommandList* list)
     {
-        if (_atlasReadable)
-            Transition(list, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-
-        var top = _atlas.DirtyTop;
-        var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = _atlasUpload, Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
-        source.PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+        for (var i = 0; i < _atlas.PageCount; i++)
         {
-            Offset = (ulong)top * GlyphAtlas.Size,
-            Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
-            {
-                Format = DXGI_FORMAT_R8_UNORM,
-                Width = GlyphAtlas.Size,
-                Height = (uint)(_atlas.DirtyBottom - top),
-                Depth = 1,
-                RowPitch = GlyphAtlas.Size,
-            },
-        };
-        var destination = new D3D12_TEXTURE_COPY_LOCATION { pResource = _atlasTexture, Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
-        destination.SubresourceIndex = 0;
-        list->CopyTextureRegion(&destination, 0, (uint)top, 0, &source, null);
+            // The coverage page is made readable by the first upload, even one of color glyphs only.
+            var page = _atlas.GetPage(i);
+            ref var resources = ref _pages[i];
+            if (!page.HasDirtyRows && resources.IsReadable)
+                continue;
 
-        Transition(list, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        _atlasReadable = true;
-        _atlas.ClearDirtyRows();
+            if (page.HasDirtyRows)
+            {
+                if (resources.IsReadable)
+                    Transition(list, resources.Texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+
+                RecordCopy(list, page, resources);
+                page.ClearDirtyRows();
+            }
+
+            Transition(list, resources.Texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            resources.IsReadable = true;
+        }
     }
 
-    /// <summary>Records a state transition of the atlas texture.</summary>
+    /// <summary>Records the copy of the dirty rows of a page from its upload buffer into its texture.</summary>
     /// <param name="list">The command list, open for recording.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="resources">The texture of the page, in the copy destination state, and its upload buffer.</param>
+    private static void RecordCopy(ID3D12GraphicsCommandList* list, AtlasPage page, in PageResources resources)
+    {
+        var top = page.DirtyTop;
+        var rowPitch = page.Size * page.BytesPerPixel;
+        var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = resources.Upload, Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
+        source.PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+        {
+            Offset = (ulong)top * (ulong)rowPitch,
+            Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+            {
+                Format = resources.Format,
+                Width = (uint)page.Size,
+                Height = (uint)(page.DirtyBottom - top),
+                Depth = 1,
+                RowPitch = (uint)rowPitch,
+            },
+        };
+        var destination = new D3D12_TEXTURE_COPY_LOCATION { pResource = resources.Texture, Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
+        destination.SubresourceIndex = 0;
+        list->CopyTextureRegion(&destination, 0, (uint)top, 0, &source, null);
+    }
+
+    /// <summary>Records a state transition of a page texture.</summary>
+    /// <param name="list">The command list, open for recording.</param>
+    /// <param name="texture">The texture.</param>
     /// <param name="before">The state it is in.</param>
     /// <param name="after">The state it moves to.</param>
-    private void Transition(ID3D12GraphicsCommandList* list, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
+    private static void Transition(ID3D12GraphicsCommandList* list, ID3D12Resource* texture, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
     {
-        var barrier = D3D12_RESOURCE_BARRIER.InitTransition(_atlasTexture, before, after);
+        var barrier = D3D12_RESOURCE_BARRIER.InitTransition(texture, before, after);
         list->ResourceBarrier(1, &barrier);
+    }
+
+    /// <summary>Creates the texture of a new color page of the atlas.</summary>
+    /// <param name="index">The index of the color page, from <c>0</c>.</param>
+    /// <returns>The memory the page is written into.</returns>
+    private nint AddColorPage(int index) => CreatePage(index + 1, GlyphAtlas.ColorSize, 4, DXGI_FORMAT_B8G8R8A8_UNORM);
+
+    /// <summary>Creates the texture, the upload buffer and the view of an atlas page.</summary>
+    /// <param name="index">The index of the page, whose descriptor no frame in flight reads yet.</param>
+    /// <param name="size">The width and height, in pixels.</param>
+    /// <param name="bytesPerPixel">The bytes of one pixel.</param>
+    /// <param name="format">The format of the texture.</param>
+    /// <returns>The mapped memory of the upload buffer, all zero.</returns>
+    private nint CreatePage(int index, int size, int bytesPerPixel, DXGI_FORMAT format)
+    {
+        var desc = new D3D12_RESOURCE_DESC
+        {
+            Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width = (ulong)size,
+            Height = (uint)size,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            Format = format,
+            SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+            Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
+        };
+        var defaultHeap = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_DEFAULT };
+        ID3D12Resource* texture;
+        Direct3D12Surface.ThrowIfFailed(_device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &desc,
+            D3D12_RESOURCE_STATE_COPY_DEST, null, __uuidof<ID3D12Resource>(), (void**)&texture));
+        _device->CreateShaderResourceView(texture, null, PageDescriptor(index));
+
+        var bytes = (long)size * size * bytesPerPixel;
+        var upload = CreateUploadBuffer((ulong)bytes, out var mapped);
+        NativeMemory.Clear(mapped, (nuint)bytes);
+        _pages[index] = new PageResources { Texture = texture, Upload = upload, Format = format };
+
+        return (nint)mapped;
+    }
+
+    /// <summary>Gets the place of the descriptor of an atlas page.</summary>
+    /// <param name="index">The index of the page.</param>
+    /// <returns>The descriptor handle.</returns>
+    private D3D12_CPU_DESCRIPTOR_HANDLE PageDescriptor(int index)
+    {
+        var handle = _srvHeap->GetCPUDescriptorHandleForHeapStart();
+        handle.ptr += (nuint)index * _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+
+        return handle;
     }
 
     /// <summary>Creates and maps the instance upload buffer of a slot.</summary>
@@ -388,7 +480,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         var range = new D3D12_DESCRIPTOR_RANGE
         {
             RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-            NumDescriptors = 1,
+            NumDescriptors = PageSlots,
             BaseShaderRegister = 0,
         };
         var parameters = stackalloc D3D12_ROOT_PARAMETER[2];
@@ -486,9 +578,25 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         }
     }
 
+    /// <summary>The GPU objects of one atlas page.</summary>
+    private struct PageResources
+    {
+        /// <summary>The texture the shader reads, or <see langword="null"/> before the page was added.</summary>
+        public ID3D12Resource* Texture;
+
+        /// <summary>The upload buffer the page is written into, and new rows are copied from.</summary>
+        public ID3D12Resource* Upload;
+
+        /// <summary>The format of the texture.</summary>
+        public DXGI_FORMAT Format;
+
+        /// <summary>Whether the texture is in the pixel shader resource state, rather than the copy destination state.</summary>
+        public bool IsReadable;
+    }
+
     /// <summary>One glyph quad as the vertex shader reads it.</summary>
     /// <param name="Bounds">The rectangle the glyph covers, in whole physical pixels.</param>
-    /// <param name="Atlas">The left, top, right and bottom of the glyph in the atlas, in texels.</param>
+    /// <param name="Atlas">The left, top, right and bottom of the glyph in its page, in texels, with <see cref="PageStride"/> times the page added across.</param>
     /// <param name="Color">The text color, gamma-encoded.</param>
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct GlyphInstance(Rect Bounds, Rect Atlas, Color Color);

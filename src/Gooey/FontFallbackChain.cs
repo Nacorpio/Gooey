@@ -9,6 +9,10 @@ namespace Gooey;
 /// fallback, so text falls back the same way on every platform that has the same fonts (ADR-0020).
 /// </para>
 /// <para>
+/// Emoji take the first color font of the chain, even where an earlier family has them in one color, so the place of
+/// <c>Segoe UI Emoji</c> in <see cref="Default"/> matters only to characters shown as text.
+/// </para>
+/// <para>
 /// <see cref="Default"/> names fonts of Windows. Han characters are shared by Chinese, Japanese and Korean but drawn
 /// differently in each; the default draws them in their Simplified Chinese forms, so an app for another language puts
 /// its own font first.

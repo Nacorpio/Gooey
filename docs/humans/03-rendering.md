@@ -14,10 +14,10 @@ flowchart LR
     end
     Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs,<br/>Image quads, Damage"]
     subgraph Render["Render thread"]
-        Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>each glyph once"]
+        Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>each glyph once:<br/>coverage, or a color picture"]
         Atlas --> Buffer["Persistently mapped<br/>upload buffers:<br/>only what reaches the Damage,<br/>new pictures into textures"]
         Buffer --> Draw["Clear and redraw<br/>each damaged region,<br/>back to front"]
-        Draw --> GPU["Pixel shaders<br/>SDF for rounded corners,<br/>atlas coverage for glyphs,<br/>textures for pictures"]
+        Draw --> GPU["Pixel shaders<br/>SDF for rounded corners,<br/>atlas coverage and color for glyphs,<br/>textures for pictures"]
     end
     GPU --> Present["Present"]
 ```
@@ -26,7 +26,7 @@ The UI thread shapes a Text with HarfBuzz (ADR-0020) only when its text or font 
 
 The Element store keeps each position as the app gave it, measured from the parent (see `02-elements-and-components.md`). Writing the draw list walks parents before children, so it places each Element within the window with one addition, to where its parent is. A frame packet holds only window coordinates, and a backend knows nothing of parents.
 
-A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it once at one of four positions within a pixel. Quads, Glyph Runs and Image quads are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
+A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it once at one of four positions within a pixel; a Color Glyph reads its picture instead (below). Quads, Glyph Runs and Image quads are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
 
 Glyphs blend in linear light: they are drawn through an sRGB view of the render target, so the GPU decodes the pixels below, blends, and encodes the result. Everything else blends in gamma-encoded sRGB, as browsers do (ADR-0027).
 
@@ -36,23 +36,27 @@ A chat message mixes scripts and symbols that no single font has. Gooey draws th
 
 ```mermaid
 flowchart TB
-    Whole["Shape the whole line<br/>with the font of the Text"] --> Missing{"A missing glyph<br/>(index 0)?"}
+    Whole["Shape the whole line<br/>with the font of the Text"] --> Missing{"A missing glyph (index 0),<br/>or maybe an emoji?"}
     Missing -- "no: nearly every Text" --> Done["One Glyph Run"]
     Missing -- yes --> Split["Split into grapheme clusters"]
-    Split --> Has{"Font of the Text<br/>has the cluster?"}
+    Split --> Emoji{"Shown as emoji?"}
+    Emoji -- yes --> Color["First color font of the chain<br/>that has the whole cluster"]
+    Color -- "none has it" --> Has
+    Emoji -- no --> Has{"Font of the Text<br/>has the cluster?"}
     Has -- yes --> Join["Join adjacent clusters<br/>of one font"]
     Has -- no --> Ask["IFontFallbackStrategy:<br/>first installed family<br/>that has the whole cluster"]
+    Color --> Join
     Ask --> Join
     Join --> Each["Shape each stretch<br/>with its font"]
     Each --> Line["One baseline; the line is as tall as<br/>the tallest ascender and deepest descender;<br/>a Glyph Run per stretch"]
 ```
 
-- **A Text that needs no fallback pays for none of it.** It is shaped once, as before, and the only addition is a look through the glyphs for a missing one.
+- **A Text that needs no fallback pays for none of it.** It is shaped once, as before, and the only additions are a look through the glyphs for a missing one, and through the characters for one high enough to be part of an emoji.
 - **Clusters stay whole.** A letter and its combining marks, or an emoji made of several code points, come from one font. When no font has the whole cluster, the font that has its first character draws it. When no font has that either, the Text's own font draws its missing-glyph box.
 - **One baseline.** Every run of a line sits on the same baseline. The line keeps at least the height of the Text's own font and grows when a fallback font reaches higher or lower, so `Text.Bounds` and the Damage cover what is drawn.
 - **Found once.** A window keeps the face found for each character, so reshaping mixed text allocates 0 bytes once its fonts are found.
 - **Default order.** `FontFallbackChain.Default` tries Segoe UI, Segoe UI Symbol and Segoe UI Emoji, then the Chinese, Japanese and Korean fonts, then fonts for other scripts. Han characters get their Simplified Chinese forms; an app for another language puts its own font first.
-- **Not built yet.** Color emoji (they draw in one color for now), bidirectional text (a line whose first letter is right-to-left places its runs from right to left, and no more), and bold or italic faces.
+- **Not built yet.** Bidirectional text (a line whose first letter is right-to-left places its runs from right to left, and no more), and bold or italic faces.
 
 ```csharp
 // Put a Japanese font first, so Han characters take their Japanese forms.
@@ -70,6 +74,41 @@ public sealed class IconsFirst : IFontFallbackStrategy
 // Tests assert on the Glyph Runs with a font system of their own on the recording backend.
 var platform = new HeadlessPlatform { Fonts = new TestFonts() }; // Your IFontSystem, with coverage you know.
 using var window = new Window(platform, new RecordingGpuBackend(), new WindowOptions("Test", new PixelSize(200, 100)));
+```
+
+## Color emoji
+
+Emoji are **Color Glyphs**: a color font, such as Segoe UI Emoji, draws each as a picture in its own colors.
+
+```mermaid
+flowchart LR
+    Cluster["Grapheme cluster<br/>shown as emoji"] --> Font["Color font of the<br/>Fallback Chain"]
+    Font --> Shape["HarfBuzz: a sequence becomes<br/>the picture the font has for it"]
+    Shape --> Run["Glyph Run<br/>(color and plain glyphs)"]
+    Run --> Which{"Layers in the<br/>COLR table?"}
+    Which -- yes --> Compose["DirectWrite rasterizes each layer;<br/>composed once into a color page"]
+    Which -- no --> Coverage["Coverage page"]
+    Compose --> Draw["Drawn in its own colors"]
+    Coverage --> Tinted["Tinted with the Text color"]
+```
+
+- **Which clusters.** An emoji that Unicode shows in color by default (😀 🚀 ☕), a character followed by the emoji variation selector (❤️, the keycap 1️⃣), and a sequence that holds an emoji: a flag, a skin tone, a joined family, a tag flag. A symbol that is text by default (❤ ☂ ✔), or an emoji followed by the text variation selector (☕︎), falls back like any other character and takes the Text color where its font draws it in one color.
+- **The color font comes first.** An emoji takes the first color font of the chain that has it, even when the font of the Text, or an earlier family such as Segoe UI Symbol, has it in one color.
+- **Sequences stay whole.** A sequence is one grapheme cluster, so it comes from one font and one Glyph Run, and the font draws it as one picture where it has one. Segoe UI Emoji composes some families from several glyphs placed on each other. It has no country flags, so on Windows 🇸🇪 shows as the letters SE; a color font with flags, put first in the chain, draws them.
+- **Never tinted.** The Text color does not change the colors of a Color Glyph. Its opacity does fade it, so a faded Text fades as a whole.
+- **Color pages.** The Glyph Atlas keeps color pictures in pages of 1024 by 1024 pixels beside its coverage page. A page is added only when needed, up to four, and takes 4 MiB of video memory and as much upload memory. A window with no emoji has none. A color picture is rasterized once per size and drawn at the nearest whole pixel.
+- **Cost.** One Glyph Run mixes both kinds in one draw call. A frame whose emoji are in the atlas allocates 0 bytes.
+- **Limits.** Only color glyphs made of layers (`COLR` version 0, as in Segoe UI Emoji) are drawn in color. Fonts with only bitmaps, SVG or `COLR` version 1 paint graphs are not treated as color fonts. A layer painted "in the text color" within a color picture is painted black. Edges of color pictures blend in linear light, as glyph edges do. When the four pages are full, drawing another emoji throws (core-framework ticket 34).
+
+```csharp
+// Emoji are drawn in color whatever the font of the Text, and the letters take the Text color.
+window.AddText(new Point(8f, 8f), "Ship it 🚀 👨‍👩‍👧 ❤️", new Font("Segoe UI", 16f), Color.Black);
+
+// An app with an emoji font of its own puts it first.
+window.FontFallback = new FontFallbackChain(["Noto Color Emoji", .. FontFallbackChain.Default.Families]);
+
+// A font system says which of its faces are color fonts.
+var face = new FontFace("My Emoji", file, unitsPerEm, ascender, descender) { HasColorGlyphs = true };
 ```
 
 ## Images
@@ -227,4 +266,4 @@ The storage design (ADR-0003) was accepted. A second measurement with frames pac
 
 ## Text quality comes first
 
-Speed does not excuse worse text: the renderer's glyphs must match Skia's quality (ADR-0002). Glyphs are placed at quarter-pixel horizontal positions and blended in linear light, and a line of Segoe UI at 16 pixels differs from Skia's rendering of the same glyph positions by 0.33 levels out of 255 on average, with the same number of solid and antialiased pixels (`docs/specs/core-framework/issues/13-draw-one-line-of-text.md`). Color emoji are still to do. See the design principles in `AGENTS.md`.
+Speed does not excuse worse text: the renderer's glyphs must match Skia's quality (ADR-0002). Glyphs are placed at quarter-pixel horizontal positions and blended in linear light, and a line of Segoe UI at 16 pixels differs from Skia's rendering of the same glyph positions by 0.33 levels out of 255 on average, with the same number of solid and antialiased pixels (`docs/specs/core-framework/issues/13-draw-one-line-of-text.md`). Color emoji are drawn from their own pages of the atlas (above). See the design principles in `AGENTS.md`.

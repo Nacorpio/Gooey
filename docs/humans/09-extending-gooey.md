@@ -64,6 +64,8 @@ The fonts that draw the characters a Text's font lacks are chosen by a Strategy,
 window.FontFallback = new FontFallbackChain(["Yu Gothic", .. FontFallbackChain.Default.Families]);
 ```
 
+The same Strategy chooses the font of emoji: the first color font it names that has the emoji wins (see "Color emoji" in `03-rendering.md`).
+
 ## Example: another picture decoder
 
 Encoded pictures reach Gooey through `IPictureDecoder`. An app that needs a format Windows has no codec for, or wants to decode with a library of its own, provides one: to every window through its platform, or to a window or a subtree through the Environment.
