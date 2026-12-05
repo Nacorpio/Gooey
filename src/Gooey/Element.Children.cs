@@ -42,7 +42,7 @@ public readonly partial struct Element
     /// </para>
     /// <para>
     /// The order of the items is the order the children are drawn in. Each child is placed from the top-left corner of the
-    /// returned Group, at the position it was built with, until layout arrives.
+    /// returned Group, at the position it was built with, unless the Group has a <see cref="Element.Layout"/>.
     /// </para>
     /// <para>
     /// A child whose Element is removed other than through <paramref name="items"/> stays away until its item is

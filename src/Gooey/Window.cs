@@ -25,6 +25,10 @@ namespace Gooey;
 /// <see cref="DamageStrategy"/> decides how regions are merged.
 /// </para>
 /// <para>
+/// Elements stand where they are put, unless the window or their parent has a <see cref="Layout"/>. Before a frame, the
+/// window lays out what changes affect, with the client size as the size of the window.
+/// </para>
+/// <para>
 /// The <see cref="Timeline"/> counts presented frames and records what each cost on both threads.
 /// </para>
 /// </remarks>
@@ -132,6 +136,7 @@ public sealed partial class Window : IDisposable
         // Loading the GPU driver is most of the time a window takes to open, so it starts before anything else.
         gpu.Prepare();
 
+        Elements = new() { WindowId = Id };
         _platform = platform;
         _fonts = platform.Fonts;
         _shaper = new TextShaper(_fonts);
@@ -145,6 +150,7 @@ public sealed partial class Window : IDisposable
         Elements.PictureChanged = OnPictureChanged;
         _platformWindow = platform.CreateWindow(options, new Events(this));
         _size = _platformWindow.ClientSize;
+        Elements.ResizeRoot(_size);
         _nativeSurface = _platformWindow.Surface;
         FrameQueue.WriteWaiting += _platformWindow.RequestFrame;
 
@@ -221,7 +227,7 @@ public sealed partial class Window : IDisposable
     public FrameTimeline Timeline { get; } = new();
 
     /// <summary>Gets the Elements of the window.</summary>
-    internal ElementStore Elements { get; } = new();
+    internal ElementStore Elements { get; }
 
     /// <summary>Adds a filled rectangle with rounded corners to the window, drawn over the background and over the Elements added to the window before it and their children.</summary>
     /// <param name="bounds">The rectangle, in physical pixels from the top-left corner of the client area.</param>
@@ -484,6 +490,8 @@ public sealed partial class Window : IDisposable
     /// <exception cref="InvalidOperationException">The Text must be shaped, and the method is called from a thread other than the UI thread.</exception>
     internal Rect GetShapedBounds(ElementId id)
     {
+        Elements.VerifyAlive(id);
+        UpdateLayout();
         if (Elements.NeedsShaping(id))
         {
             VerifyUiThread();
@@ -658,6 +666,7 @@ public sealed partial class Window : IDisposable
 
         _invalid = false;
         var shaped = Elements.ShapeChangedTexts(_shaper);
+        var layoutFailure = TryLayOut();
         ReserveDrawLists();
 
         int buffer;
@@ -684,6 +693,8 @@ public sealed partial class Window : IDisposable
             _lastHandedOver = packet.FrameNumber;
             Monitor.PulseAll(_gate);
         }
+
+        layoutFailure?.Throw();
     }
 
     /// <summary>Picks the draw list buffer that neither the render thread nor the waiting packet uses.</summary>
@@ -731,6 +742,7 @@ public sealed partial class Window : IDisposable
             return;
 
         _size = size;
+        Elements.ResizeRoot(size);
         RedrawEverything(InvalidationReason.WindowResized);
     }
 
@@ -856,12 +868,15 @@ public sealed partial class Window : IDisposable
         }
     }
 
-    /// <summary>Throws unless the caller is on the UI thread.</summary>
-    /// <exception cref="InvalidOperationException">The caller is on another thread.</exception>
+    /// <summary>Throws unless the caller may change the window: it is on the UI thread, and no layout is running.</summary>
+    /// <exception cref="InvalidOperationException">The caller is on another thread, or a layout is running.</exception>
     internal void VerifyUiThread()
     {
         if (System.Environment.CurrentManagedThreadId != _uiThreadId)
             throw new InvalidOperationException("A window may only be changed on the thread that created it.");
+
+        if (_isLayingOut)
+            throw new InvalidOperationException("A window may not be changed while a layout runs; a layout only measures and arranges its children.");
     }
 
     /// <summary>What the UI thread spent building one frame packet.</summary>

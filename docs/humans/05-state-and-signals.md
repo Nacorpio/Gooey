@@ -44,7 +44,7 @@ await foreach (var token in model.StreamAsync(prompt))
     reply.Value = text.Append(token).ToString();
 ```
 
-One streamed token updates one text Element: only that Text is shaped again and only its region is redrawn. The token stream Scenario checks this on every change (see `07-frame-loop.md`). A reply is one line today; line breaking, and a Chat List around it, arrive with layout in M3.
+One streamed token updates one text Element: only that Text is shaped again and only its region is redrawn. The token stream Scenario checks this on every change (see `07-frame-loop.md`). A reply is one line today; line breaking, and a Chat List around it, arrive later in M3.
 
 ## Binding a Signal to an Element
 
@@ -281,7 +281,7 @@ flowchart LR
 - Edits from another thread are applied at the next frame boundary, in the order they were made. As for Signals, a queued edit requests that frame.
 - Each edit is an Invalidation Cause with the collection's `Id`.
 - Removing the Group, or any Element above it, unmounts every child and ends the subscription to the collection.
-- Order is draw order. Rows are placed from the Group, which `Position` moves with all of them, but a row stays where it was built among the others until layout and the virtualized list arrive in M3. Every item gets a child, visible or not.
+- Order is draw order. Rows are placed from the Group, which `Position` moves with all of them. A row stays where it was built until the Group gets a Layout, such as `list.Layout = new StackLayout()`, which stacks the rows in the order of their items. Every item gets a child, visible or not, until the virtualized list arrives.
 - A child removed through its own Element stays away until its item is replaced, and a child that throws when a later edit mounts it leaves its item without one. Edits keep landing in the right places either way. A child that throws while `MountEach` mounts the first items fails the whole `MountEach`, which leaves nothing behind.
 
 `MountEach` uses only public APIs (`AddGroup`, `Mount`, `MoveBefore`, `MoveToEnd`, `IsRemoved` and `Subscribe`), so an app or Extension can write a list of its own that treats changes differently.

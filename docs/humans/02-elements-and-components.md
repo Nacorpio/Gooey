@@ -94,7 +94,67 @@ Rect local = button.Bounds;               // Still at (32, 0) of the toolbar.
 - `WindowPosition` is where the top-left corner of an Element is within the window. It is correct as soon as something changes, before a frame draws it, and reading it allocates nothing: it adds up the positions of the Element and its ancestors.
 - Moving a parent runs no Component again and shapes no Text again. The next frame redraws where the moved Elements were and where they are now (see `03-rendering.md`). Resizing a parent moves nothing inside it.
 - A parent does not clip: a child with a negative position, or one beyond the size of its parent, is drawn all the same.
-- Positions are in physical pixels, x growing to the right and y downwards. Layout, with its logical start and end directions, arrives in M3.
+- Positions are in physical pixels, x growing to the right and y downwards. A parent with a Layout places its children instead (see below).
+
+## Layout
+
+A **Layout** places the children of a window or an Element. Without one, children stay where they are put. `StackLayout` is the built-in Layout: it places children one after another along one axis. Flexbox, wrapping text, positioning, scrolling and the virtualized list build on the same protocol in later tickets (ADR-0028).
+
+```csharp
+window.Layout = new StackLayout();                          // The window's size reaches it, also after a resize.
+var header = window.AddBox(new Rect(0f, 0f, 0f, 48f), Color.Black); // No width of its own: as wide as the window.
+
+var toolbar = window.AddGroup();                            // As high as what it holds.
+toolbar.Layout = new StackLayout { Axis = LayoutAxis.Horizontal, Gap = 8f, Alignment = LayoutAlignment.Center };
+toolbar.AddBox(new Rect(0f, 0f, 24f, 24f), Color.Black);
+var title = toolbar.AddText(default, "Inbox", new Font("Segoe UI", 16f), Color.Black);
+
+Rect placed = title.Bounds;                                 // Laid out as soon as it is read.
+```
+
+A Layout answers two questions. How large does the Element want to be, within these constraints? And where, in the size it got, does each child go?
+
+```mermaid
+sequenceDiagram
+    participant W as Window (frame)
+    participant L as Layout of an Element
+    participant C as Children
+    W->>L: Measure(children, constraints)
+    L->>C: child.Measure(constraints)
+    C-->>L: size it wants
+    L-->>W: size the Element wants
+    W->>L: Arrange(children, size)
+    L->>C: child.Arrange(rectangle from top and start)
+```
+
+An Element decides its size like this, on each axis separately.
+
+| The child | Its size |
+| --- | --- |
+| Was given a width or height above `0` | That, brought within the constraints |
+| Is a Text | The shaped line, rounded up to whole pixels |
+| Has a Layout | What the Layout measures |
+| Is an Image | The size of its Picture |
+| Anything else | Nothing, unless the constraints ask for more |
+
+- A parent's Layout ignores the position a child was given. `Bounds`, `Position` and `Origin` still return what the app set, and removing the Layout puts the children back there. `LayoutBounds`, `WindowPosition` and `Text.Bounds` say where an Element is.
+- A Group in a Layout takes room only if it has a Layout of its own. Give the Group that `MountEach` returns one to stack its rows.
+- Directions are logical: a Layout places a child from its **start**. Start is the left edge until right-to-left subtrees arrive with flexbox.
+- A child may carry values for the Layout of its parent, such as how many columns it spans (see `09-extending-gooey.md`).
+- Layout runs once before a frame, and only for what a change affects.
+
+```mermaid
+flowchart TD
+    Change["A child is added, removed, moved or resized,<br/>or a line or Picture changes size"] --> Parent["Invalidate the parent's Layout"]
+    Parent --> Fixed{"Can its size depend<br/>on its content?"}
+    Fixed -- "yes: no size of its own" --> Up["Invalidate its parent too"]
+    Up --> Fixed
+    Fixed -- "no: window, Text, both sizes given,<br/>or no Layout above" --> Pass["The next pass starts here"]
+    Pass --> Skip["Subtrees with unchanged size and content<br/>are not measured or arranged again"]
+```
+
+- Each Invalidation Cause says why Layout ran: `LayoutChanged`, `LayoutChildrenChanged` or `LayoutSizeChanged`, with the Element.
+- Changing a color lays out nothing. Layout that ends in the same places adds no Damage. A steady frame with Layout allocates 0 bytes.
 
 ## Images
 

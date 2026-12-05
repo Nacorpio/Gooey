@@ -19,8 +19,12 @@ public sealed partial class Window
     {
         VerifyUiThread();
 
-        // Nothing visible changes, so no frame is requested.
-        return new Element(this, Elements.AddGroup(parent));
+        // Nothing visible changes unless a layout makes room for the Group, so only then is a frame requested.
+        var group = Elements.AddGroup(parent);
+        if (Elements.Layout(parent) is not null)
+            Changed(group, InvalidationReason.ElementAdded);
+
+        return new Element(this, group);
     }
 
     /// <summary>Mounts the Component that shows the children of a Signal Collection inside an Element.</summary>

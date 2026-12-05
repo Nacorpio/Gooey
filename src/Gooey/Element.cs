@@ -102,12 +102,13 @@ public readonly partial struct Element : IEquatable<Element>
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
     public IDisposable Bind<TTarget, TValue>(Signal<TValue> signal, TTarget target, Action<TTarget, TValue> apply) => _window.BindTo(_id, signal, target, apply);
 
-    /// <summary>Gets or sets the top-left corner of the Element, in physical pixels from the top-left corner of its parent, or of the client area for a child of the window. The default for a Group is <c>(0, 0)</c>.</summary>
+    /// <summary>Gets or sets the top-left corner the Element is given, in physical pixels from the top-left corner of its parent, or of the client area for a child of the window. The default for a Group is <c>(0, 0)</c>.</summary>
     /// <remarks>
     /// <para>
     /// Every Element below moves with it, without running any Component again or shaping any Text again. For a Box this
     /// is the position in <see cref="Box.Bounds"/>, and for a Text it is <see cref="Text.Origin"/>.
     /// </para>
+    /// <para>Under a parent with a <see cref="Layout"/> it is ignored, and <see cref="LayoutBounds"/> says where the Element is.</para>
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -121,23 +122,19 @@ public readonly partial struct Element : IEquatable<Element>
     {
         get
         {
-            var bounds = _window.Elements.Bounds(_id);
+            var bounds = _window.Elements.Given(_id);
 
             return new Point(bounds.X, bounds.Y);
         }
-        set
-        {
-            ref var bounds = ref _window.Elements.Bounds(_id);
-            _window.SetElement(_id, ref bounds, bounds with { X = value.X, Y = value.Y });
-        }
+        set => _window.SetGivenPosition(_id, value);
     }
 
     /// <summary>Gets where the top-left corner of the Element is within the window, in physical pixels from the top-left corner of the client area.</summary>
     /// <remarks>
-    /// <para>It follows every change at once, before a frame draws it, and reading it allocates nothing.</para>
+    /// <para>It follows every change at once, before a frame draws it: a change that waits for layout is laid out first. Reading it allocates nothing once that is done.</para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The Element was removed.</exception>
-    public Point WindowPosition => _window.Elements.WindowPosition(_id);
+    /// <exception cref="InvalidOperationException">The Element was removed, or a change waits for layout and the property is read from a thread other than the UI thread.</exception>
+    public Point WindowPosition => _window.GetWindowPosition(_id);
 
     /// <summary>Gets the ID of the Element within its window.</summary>
     public ElementId Id => _id;

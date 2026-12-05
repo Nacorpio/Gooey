@@ -75,9 +75,9 @@ public readonly partial struct Text : IEquatable<Text>
         set => _window.SetElement(_id, ref _window.Elements.Fill(_id), value);
     }
 
-    /// <summary>Gets or sets the top-left corner of the line, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
+    /// <summary>Gets or sets the top-left corner the line is given, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
     /// <remarks>
-    /// <para>A new origin moves every Element below the Text with it.</para>
+    /// <para>A new origin moves every Element below the Text with it. Under a parent with a layout it is ignored.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
     [SignalBindable]
@@ -85,19 +85,18 @@ public readonly partial struct Text : IEquatable<Text>
     {
         get
         {
-            var bounds = _window.Elements.Bounds(_id);
+            var bounds = _window.Elements.Given(_id);
 
             return new Point(bounds.X, bounds.Y);
         }
-        set
-        {
-            ref var bounds = ref _window.Elements.Bounds(_id);
-            _window.SetElement(_id, ref bounds, bounds with { X = value.X, Y = value.Y });
-        }
+        set => _window.SetGivenPosition(_id, value);
     }
 
     /// <summary>Gets the rectangle of the line: its <see cref="Origin"/>, which is measured from the parent, the advance of its glyphs, and the height from the tallest ascender to the deepest descender of its font and the fallback fonts it uses.</summary>
-    /// <exception cref="InvalidOperationException">The text or font changed since the last frame, and the property is read from a thread other than the UI thread.</exception>
+    /// <remarks>
+    /// <para>Under a parent with a layout it is the rectangle the layout gave the Text.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The text or font changed since the last frame, or a change waits for layout, and the property is read from a thread other than the UI thread.</exception>
     public Rect Bounds => _window.GetShapedBounds(_id);
 
     /// <summary>Adds a Box as the last child of the Text.</summary>
@@ -114,7 +113,7 @@ public readonly partial struct Text : IEquatable<Text>
 
     /// <inheritdoc cref="Element.WindowPosition"/>
     /// <summary>Gets where the top-left corner of the Text is within the window, in physical pixels from the top-left corner of the client area.</summary>
-    public Point WindowPosition => _window.Elements.WindowPosition(_id);
+    public Point WindowPosition => _window.GetWindowPosition(_id);
 
     /// <summary>Gets the ID of the Text within its window.</summary>
     public ElementId Id => _id;
