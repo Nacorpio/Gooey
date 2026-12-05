@@ -25,6 +25,37 @@ public sealed partial class Window
         set => SetLayout(ElementId.Root, value);
     }
 
+    /// <summary>Gets or sets which side of the screen the start of a line is on in the window. The default is <see cref="FlowDirection.Inherited"/>, which for a window is <see cref="FlowDirection.Standard"/>.</summary>
+    /// <remarks><para>Every Element inherits it until one gives another direction. See <see cref="Element.FlowDirection"/>.</para></remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// window.FlowDirection = FlowDirection.Mirrored; // For an app shown in Arabic or Hebrew.
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">The property is set to a value that is not defined.</exception>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread, or while a layout runs.</exception>
+    public FlowDirection FlowDirection
+    {
+        get => Elements.Flow(ElementId.Root);
+        set => SetElementFlowDirection(ElementId.Root, value);
+    }
+
+    /// <summary>Gives an Element a flow direction, and presents a frame if a layout places its children differently for it.</summary>
+    /// <param name="id">The Element, or <see cref="ElementId.Root"/> for the window.</param>
+    /// <param name="direction">The direction.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="direction"/> is not defined.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
+    internal void SetElementFlowDirection(ElementId id, FlowDirection direction)
+    {
+        if (direction is < FlowDirection.Inherited or > FlowDirection.Mirrored)
+            throw new ArgumentOutOfRangeException(nameof(direction), direction, "The flow direction is not defined.");
+
+        VerifyUiThread();
+
+        if (Elements.SetFlow(id, direction))
+            RequestFrame();
+    }
+
     /// <summary>Changes the layout of an Element, and presents a frame if it is another layout.</summary>
     /// <param name="id">The Element, or <see cref="ElementId.Root"/> for the window.</param>
     /// <param name="layout">The layout, or <see langword="null"/> for none.</param>

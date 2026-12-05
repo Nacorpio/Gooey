@@ -14,10 +14,14 @@ A layout is an object that implements `ILayout` and is assigned to a window or a
 - **Given and actual rectangles are separate.** `Bounds`, `Position` and `Origin` return what the app gave. `LayoutBounds`, `WindowPosition` and `Text.Bounds` return where the Element is. Under a parent layout the given position is ignored; removing the layout restores it.
 - **A given width or height of `0` means no own size on that axis.** The Element then takes its natural size: a Text the whole pixels around its line, an Element with a layout what the layout measures, an Image its picture, and any other Element nothing.
 - **Directions are logical.** The protocol says start, never left. One method of the core maps start to a side of the screen.
+- **A Flow Direction mirrors a subtree.** `Window.FlowDirection` and `Element.FlowDirection` take `Inherited`, `Standard` or `Mirrored`, names that say no side of the screen. The core mirrors what a layout places, so layouts neither read the direction nor change, and a new direction arranges again without measuring.
+- **Smallest sizes and padding are part of the protocol.** `ILayout.MeasureMinimum` (with `LayoutChild.MeasureMinimum`) says how small content can get along an axis, which `min-width: auto` of CSS needs; `ILayout.Padding` (with `LayoutChild.Padding`) says what room a layout keeps inside its Element, which a layout above must not take. Both have defaults, so a layout without them keeps working. Constraints cannot ask the first question, because the framework brings every answer within them.
 
 ## When layout runs
 
 A change invalidates the layout of the parent and of each ancestor whose size can depend on it, and stops at the first Element whose size cannot: the window, a Text, an Element with both sizes given, or a child of an Element without a layout. The pass before a frame starts there. Each Element keeps its two latest measurements, and its layout is not asked to arrange again unless it was invalidated or got another size. Reading where an Element is runs the pending pass at once.
+
+The core also keeps two smallest sizes for each axis of each Element. An Element that was asked for one passes a change on to its parent even when both its sizes are given, because the parent depends on its content.
 
 Two rules follow, and layouts must respect them. `Arrange` cannot rely on `Measure` having run, because an Element whose size is already decided is not measured. A layout may not change the window while it runs; the attempt throws.
 
@@ -34,8 +38,8 @@ Ticket 30 confirms or revises this section.
 
 ## What later layout work adds
 
-- **Flexbox**: its per-child values (grow, shrink, basis, margin) are layout properties. A flow direction mirrors start in the one place that maps it.
-- **Wrapping Text**: a Text answers `Measure` from the width in the constraints; the protocol does not change.
+- **Flexbox** (built, ticket 26): `FlexLayout` is written on the protocol alone. Its per-child values (grow, shrink, basis, margin, self alignment, minimum and maximum sizes) are layout properties, and what a pass keeps about each child lives in an array per thread that only grows.
+- **Wrapping Text**: a Text answers `Measure` from the width in the constraints, and `MeasureMinimum` with its longest word.
 - **Positioning and stacking**: absolute and fixed children are left out of the `LayoutChildren` of their parent's layout and placed afterwards.
 - **Scrolling**: the content is measured with no limit along the scroll axis, and the offset moves it without measuring or arranging it again.
 

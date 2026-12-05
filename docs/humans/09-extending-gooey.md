@@ -175,6 +175,8 @@ classDiagram
     class ILayout {
         Measure(children, constraints) LayoutSize
         Arrange(children, size)
+        Padding LayoutInsets
+        MeasureMinimum(children, axis, across) float
     }
     class LayoutChildren {
         Count
@@ -184,9 +186,12 @@ classDiagram
         OwnSize
         Get(property)
         Measure(constraints) LayoutSize
+        MeasureMinimum(axis, across) float
+        Padding LayoutInsets
         Arrange(rectangle)
     }
     ILayout <|.. StackLayout
+    ILayout <|.. FlexLayout
     ILayout <|.. MasonryLayout
     ILayout ..> LayoutChildren
     LayoutChildren o-- LayoutChild
@@ -198,8 +203,31 @@ Rules for a layout:
 - Declare each value a child can set as a static `LayoutProperty<T>`. Reading one allocates nothing.
 - `Measure` returns a finite size, also when a constraint has no limit. A layout that fills the width it is offered, as this one does, needs a given width.
 - `Arrange` must not rely on `Measure` having run: an Element whose size is already decided is not measured.
-- Do not change the window from a layout, and do not allocate: use `stackalloc` or fields.
+- Do not change the window from a layout, and do not allocate: use `stackalloc`, fields or a reused buffer.
 - Call `Element.InvalidateLayout` when something outside the Element tree changes what the layout would do.
+- Speak of start and end only. A right-to-left Flow Direction mirrors what your layout places, with nothing to write.
+
+Two members have defaults, for layouts that live inside a `FlexLayout`:
+
+- `MeasureMinimum` says how small the content can get along one axis, which a flex layout asks before it shrinks your Element. By default it is what `Measure` returns with no limit on that axis, or `0` if that is infinite, as for the masonry above. Implement it when your content can wrap, or may be shrunk further:
+
+```csharp
+public float MeasureMinimum(LayoutChildren children, LayoutAxis axis, float across)
+{
+    if (axis == LayoutAxis.Vertical)
+        return Measure(children, new LayoutConstraints(across, across, 0f, float.PositiveInfinity)).Height;
+
+    var widest = 0f;
+    foreach (var child in children)
+        widest = Math.Max(widest, child.MeasureMinimum(LayoutAxis.Horizontal, float.PositiveInfinity));
+
+    return widest;
+}
+```
+
+- `Padding` is the room your layout keeps inside the edges of its Element. A flex layout above never shrinks the Element below it.
+
+`FlexLayout` itself is written on these public members alone, and keeps what a pass needs about each child in an array per thread that only grows, which is how a layout that cannot use `stackalloc` stays free of allocations.
 
 ## Extensions
 

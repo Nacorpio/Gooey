@@ -38,4 +38,7 @@ public enum InvalidationReason
     /// Text or the picture of an Image changed, or, for the window itself, the window was resized.
     /// </summary>
     LayoutSizeChanged,
+
+    /// <summary>Layout must run because the <see cref="Gooey.FlowDirection"/> of an Element, or of the window, changed.</summary>
+    FlowDirectionChanged,
 }

@@ -98,7 +98,7 @@ Rect local = button.Bounds;               // Still at (32, 0) of the toolbar.
 
 ## Layout
 
-A **Layout** places the children of a window or an Element. Without one, children stay where they are put. `StackLayout` is the built-in Layout: it places children one after another along one axis. Flexbox, wrapping text, positioning, scrolling and the virtualized list build on the same protocol in later tickets (ADR-0028).
+A **Layout** places the children of a window or an Element. Without one, children stay where they are put. Two Layouts are built in: `StackLayout` places children one after another along one axis, and `FlexLayout` (below) does what CSS flexbox does. Wrapping text, positioning, scrolling and the virtualized list build on the same protocol in later tickets (ADR-0028).
 
 ```csharp
 window.Layout = new StackLayout();                          // The window's size reaches it, also after a resize.
@@ -139,7 +139,7 @@ An Element decides its size like this, on each axis separately.
 
 - A parent's Layout ignores the position a child was given. `Bounds`, `Position` and `Origin` still return what the app set, and removing the Layout puts the children back there. `LayoutBounds`, `WindowPosition` and `Text.Bounds` say where an Element is.
 - A Group in a Layout takes room only if it has a Layout of its own. Give the Group that `MountEach` returns one to stack its rows.
-- Directions are logical: a Layout places a child from its **start**. Start is the left edge until right-to-left subtrees arrive with flexbox.
+- Directions are logical: a Layout places a child from its **start**. The Flow Direction of the Element decides which side of the screen that is (below).
 - A child may carry values for the Layout of its parent, such as how many columns it spans (see `09-extending-gooey.md`).
 - Layout runs once before a frame, and only for what a change affects.
 
@@ -153,8 +153,99 @@ flowchart TD
     Pass --> Skip["Subtrees with unchanged size and content<br/>are not measured or arranged again"]
 ```
 
-- Each Invalidation Cause says why Layout ran: `LayoutChanged`, `LayoutChildrenChanged` or `LayoutSizeChanged`, with the Element.
+- Each Invalidation Cause says why Layout ran: `LayoutChanged`, `LayoutChildrenChanged`, `LayoutSizeChanged` or `FlowDirectionChanged`, with the Element.
 - Changing a color lays out nothing. Layout that ends in the same places adds no Damage. A steady frame with Layout allocates 0 bytes.
+
+## Flexbox
+
+`FlexLayout` is CSS flexbox written with start and end (`docs/specs/core-framework/issues/26-flexbox-with-logical-directions.md`). Properties of the layout describe the container; **layout properties** that each child sets describe the item.
+
+| CSS | Gooey |
+| --- | --- |
+| `flex-direction: row` / `column` | `Axis = LayoutAxis.Horizontal` (default) / `Vertical` |
+| `flex-wrap: wrap` | `Wrap = true` |
+| `column-gap`, `row-gap` | `ColumnGap`, `RowGap` |
+| `padding` | `Padding = new LayoutInsets(start, top, end, bottom)` |
+| `justify-content` | `Justification` |
+| `align-items` | `Alignment` |
+| `align-content` | `LineAlignment` |
+| `flex-grow`, `flex-shrink`, `flex-basis` | `FlexLayout.Grow`, `Shrink`, `Basis` |
+| `align-self` | `FlexLayout.SelfAlignment` |
+| `margin` | `FlexLayout.Margin` |
+| `min-width`, `min-height`, `max-width`, `max-height` | `FlexLayout.MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight` |
+| `width`, `height` | The size the Element was given, `0` meaning `auto` |
+| `direction` | `FlowDirection` of the window or an Element |
+
+An app shell with a chat column:
+
+```csharp
+window.Layout = new FlexLayout { Axis = LayoutAxis.Vertical };
+window.AddBox(new Rect(0f, 0f, 0f, 48f), Color.Black);          // The title bar.
+
+Element body = window.AddGroup();
+body.Layout = new FlexLayout();
+body.SetLayoutValue(FlexLayout.Grow, 1f);                       // Takes the rest of the window,
+body.SetLayoutValue(FlexLayout.MinHeight, 0f);                  // even when its content is taller.
+
+body.AddBox(new Rect(0f, 0f, 240f, 0f), Color.White);           // The sidebar.
+
+Element chat = body.AddGroup();
+chat.Layout = new FlexLayout
+{
+    Axis = LayoutAxis.Vertical,
+    Justification = LayoutDistribution.End,                     // Messages sit at the bottom.
+    Padding = new LayoutInsets(12f),
+    RowGap = 8f,
+};
+chat.SetLayoutValue(FlexLayout.Grow, 1f);
+chat.SetLayoutValue(FlexLayout.MinWidth, 0f);
+
+Element mine = chat.AddGroup();                                 // One message of the user's,
+mine.Layout = new FlexLayout { Justification = LayoutDistribution.End }; // at the end of its row.
+Element bubble = mine.AddBox(default, Color.White, cornerRadius: 12f);
+bubble.Layout = new FlexLayout { Padding = new LayoutInsets(12f, 8f, 12f, 8f) };
+bubble.AddText(default, "Ship it", new Font("Segoe UI", 14f), Color.Black);
+```
+
+How a line is sized:
+
+```mermaid
+flowchart TD
+    Base["Each child starts from its Basis,<br/>else its own size, else its content"] --> Lines["With Wrap, split into lines<br/>where the next child does not fit"]
+    Lines --> Free{"Room left on the line?"}
+    Free -- "free room" --> Grow["Share it by Grow"]
+    Free -- "too little" --> Shrink["Take it by Shrink times size"]
+    Grow --> Limits["Stop at minimum and maximum,<br/>share the rest again"]
+    Shrink --> Limits
+    Limits --> Pixels["Round edges to whole pixels"]
+    Pixels --> Across["Measure each child across the line,<br/>then align and justify"]
+```
+
+- **A child does not shrink below its content.** As in CSS (`min-width: auto`), a Text keeps its line and a nested layout what it needs. Set `MinWidth` or `MinHeight` to `0` on a child that may cut its content off, such as the part of an app that will scroll. Nothing clips yet, so such content is drawn past the child.
+- Sizes count as with `box-sizing: border-box`: a given width includes the padding, and a child never gets narrower than its padding.
+- Edges are rounded to whole pixels, so three equal shares of 100 are 33, 34 and 33 with no seam, where a browser keeps fractions.
+- **Not built yet:** reversed directions and wrap, automatic margins, baseline alignment, percentages, `order`, and minimum or maximum sizes under a parent that is not a flex layout.
+
+## Right-to-left subtrees
+
+Layouts only speak of start and end. The **Flow Direction** of an Element says which side of the screen the start is on, and every Element below inherits it until one sets its own:
+
+```csharp
+window.FlowDirection = FlowDirection.Mirrored;   // The app reads right to left, for Arabic or Hebrew.
+code.FlowDirection = FlowDirection.Standard;     // A code view inside it stays left to right.
+```
+
+```mermaid
+flowchart LR
+    Layout["Layout places a child<br/>at Start = 10"] --> Direction{"Flow Direction of<br/>the parent"}
+    Direction -- Standard --> L["10 from the left edge"]
+    Direction -- Mirrored --> R["10 from the right edge"]
+```
+
+- Every Layout mirrors, built-in or your own, without a line of code: the framework turns start into a side in one place.
+- Paddings, margins, gaps, justification and alignment mirror with it. Margins follow the Flow Direction of the parent that lays the child out.
+- Changing it places children again without measuring anything.
+- Only what a Layout places is mirrored. Positions given under a parent without a Layout stay, and a Text draws its line from the left edge of its rectangle, even when stretched wider than the line.
 
 ## Images
 

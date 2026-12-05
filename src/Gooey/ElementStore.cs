@@ -723,6 +723,7 @@ internal sealed partial class ElementStore
         _kind[index] = kind;
         _parent[index] = parentIndex;
         _environment[index] = _environment[parentIndex];
+        _isMirrored[index] = _isMirrored[parentIndex];
         _damaged[index] = true;
         _firstChild[index] = None;
         _lastChild[index] = None;
