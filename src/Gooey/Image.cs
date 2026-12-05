@@ -43,14 +43,23 @@ public readonly partial struct Image : IEquatable<Image>
         _id = id;
     }
 
-    /// <summary>Gets or sets the rectangle the picture is scaled into, in physical pixels from the top-left corner of the parent.</summary>
+    /// <summary>Gets or sets the rectangle the Image is given to scale the picture into, in physical pixels from the top-left corner of the parent.</summary>
+    /// <remarks>
+    /// <para>
+    /// Under a parent with a layout the position is ignored, and a width or height of <c>0</c> takes that of the picture.
+    /// <see cref="LayoutBounds"/> says where the Image really is.
+    /// </para>
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
     [SignalBindable]
     public Rect Bounds
     {
-        get => _window.Elements.Bounds(_id);
-        set => _window.SetElement(_id, ref _window.Elements.Bounds(_id), value);
+        get => _window.Elements.Given(_id);
+        set => _window.SetGivenBounds(_id, value);
     }
+
+    /// <inheritdoc cref="Element.LayoutBounds"/>
+    public Rect LayoutBounds => _window.GetLayoutBounds(_id);
 
     /// <summary>Gets or sets the picture that is shown.</summary>
     /// <exception cref="ArgumentNullException">The property is set to <see langword="null"/>.</exception>
@@ -79,7 +88,7 @@ public readonly partial struct Image : IEquatable<Image>
 
     /// <summary>Gets where the top-left corner of the Image is within the window, in physical pixels from the top-left corner of the client area.</summary>
     /// <exception cref="InvalidOperationException">The property is read from a thread other than the UI thread, or the Image was removed.</exception>
-    public Point WindowPosition => _window.Elements.WindowPosition(_id);
+    public Point WindowPosition => _window.GetWindowPosition(_id);
 
     /// <summary>Gets the ID of the Image within its window.</summary>
     public ElementId Id => _id;

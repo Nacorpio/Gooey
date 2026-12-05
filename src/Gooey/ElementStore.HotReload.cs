@@ -22,6 +22,7 @@ internal sealed partial class ElementStore
         _kind[index] = ElementKind.Group;
         _environment[index] = _environment[_parent[index]];
         _emptied = index;
+        InvalidateChildren(_parent[index]);
     }
 
     /// <summary>Lets the next Element added to the parent of the emptied Element fill it.</summary>
@@ -74,6 +75,7 @@ internal sealed partial class ElementStore
         _environment[index] = _environment[parent];
         _damaged[index] = true;
         ForgetEmptied();
+        InvalidateChildren(parent);
 
         return true;
     }

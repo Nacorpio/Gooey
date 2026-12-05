@@ -31,7 +31,7 @@ internal sealed partial class ElementStore
     public ElementId AddImage(ElementId parent, Rect bounds, Picture picture, float cornerRadius)
     {
         var index = Append(parent, ElementKind.Image);
-        _bounds[index] = bounds;
+        Place(index, bounds);
         _cornerRadius[index] = cornerRadius;
         _picture[index] = picture;
         _drawnVersion[index] = 0;
@@ -54,10 +54,23 @@ internal sealed partial class ElementStore
     public void SetPicture(ElementId id, Picture picture)
     {
         var index = Index(id);
+        var resized = picture.Size != _picture[index]!.Size;
         Use(picture);
         Unuse(_picture[index]!);
         _picture[index] = picture;
         _damaged[index] = true;
+        if (resized)
+            InvalidateSize(index);
+    }
+
+    /// <summary>Gets the size an Image takes where it has none of its own.</summary>
+    /// <param name="index">The index of the Image.</param>
+    /// <returns>The size of its picture.</returns>
+    private LayoutSize PictureSize(int index)
+    {
+        var size = _picture[index]!.Size;
+
+        return new LayoutSize(size.Width, size.Height);
     }
 
     /// <summary>Marks each Image whose picture got new pixels since the last draw list, and records why.</summary>

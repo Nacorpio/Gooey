@@ -33,6 +33,7 @@ internal sealed partial class ElementStore
         Unlink(index);
         Link(index, next);
         MarkSubtreeDamaged(index);
+        InvalidateChildren(_parent[index]);
 
         return true;
     }
@@ -50,6 +51,7 @@ internal sealed partial class ElementStore
         Unlink(index);
         Link(index, None);
         MarkSubtreeDamaged(index);
+        InvalidateChildren(_parent[index]);
 
         return true;
     }

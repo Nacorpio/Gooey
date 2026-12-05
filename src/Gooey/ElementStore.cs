@@ -20,10 +20,15 @@ namespace Gooey;
 /// is redrawn, so moving a parent needs no walk over its subtree of its own.
 /// </para>
 /// <para>
+/// The bounds say where an Element is. The rectangle the app gave it is kept apart, and the two differ where the layout
+/// of its parent places it, or where it takes its size from what it holds.
+/// </para>
+/// <para>
 /// A Box uses the bounds, fill and corner radius columns, and an Image the bounds, corner radius and picture columns.
-/// A Text uses the bounds, whose position is its origin and whose size is the size of its shaped line, the fill as its
-/// color, and the text columns. A Group uses only the position in its bounds. A Text whose own face draws all of it has
-/// no face runs and is one Glyph Run; one that needs font fallback is one Glyph Run for each face run.
+/// A Text uses the bounds, whose position is its origin and whose size is that of its shaped line or what a layout
+/// gives it, the fill as its color, and the text columns. A Group draws nothing, and its bounds place its children. A
+/// Text whose own face draws all of it has no face runs and is one Glyph Run; one that needs font fallback is one Glyph
+/// Run for each face run.
 /// </para>
 /// <para>
 /// A change marks its Element, and writing the draw list adds to <see cref="Damage"/> the pixels each marked Element
@@ -79,6 +84,9 @@ internal sealed partial class ElementStore
 
     /// <summary>Where each Element was within the window in the last draw list. That of the root stays at zero.</summary>
     private WindowOrigin[] _origin = new WindowOrigin[InitialCapacity];
+
+    /// <summary>The size of each Element in the last draw list.</summary>
+    private LayoutSize[] _drawnSize = new LayoutSize[InitialCapacity];
 
     /// <summary>The fill color of each Box, and the text color of each Text.</summary>
     private Color[] _fill = new Color[InitialCapacity];
@@ -159,7 +167,7 @@ internal sealed partial class ElementStore
     public ElementId AddBox(ElementId parent, Rect bounds, Color fill, float cornerRadius)
     {
         var index = Append(parent, ElementKind.Box);
-        _bounds[index] = bounds;
+        Place(index, bounds);
         _fill[index] = fill;
         _cornerRadius[index] = cornerRadius;
         BoxCount++;
@@ -179,7 +187,7 @@ internal sealed partial class ElementStore
     public ElementId AddText(ElementId parent, Point origin, string content, Font font, FontFace face, Color color)
     {
         var index = Append(parent, ElementKind.Text);
-        _bounds[index] = new Rect(origin.X, origin.Y, 0f, 0f);
+        Place(index, new Rect(origin.X, origin.Y, 0f, 0f));
         _fill[index] = color;
         _content[index] = content;
         _font[index] = font;
@@ -198,6 +206,7 @@ internal sealed partial class ElementStore
     public void Remove(ElementId id)
     {
         var top = Index(id);
+        var above = _parent[top];
         Unlink(top);
 
         // Children are freed before their parents, walking the links themselves, so removal needs no stack and allocates nothing.
@@ -217,6 +226,7 @@ internal sealed partial class ElementStore
         }
 
         Free(top);
+        InvalidateChildren(above);
     }
 
     /// <summary>Marks an Element whose looks changed, so the next draw list redraws it.</summary>
@@ -427,8 +437,7 @@ internal sealed partial class ElementStore
             ChangedTextCount--;
         _needsShaping[index] = false;
 
-        ref var bounds = ref _bounds[index];
-        bounds = bounds with { Width = line.Advance, Height = line.Height };
+        SetLine(index, new LayoutSize(line.Advance, line.Height));
     }
 
     /// <summary>Writes the draw list of every Element, in tree order, which is back to front: a parent before its children, and earlier siblings before later ones.</summary>
@@ -450,6 +459,14 @@ internal sealed partial class ElementStore
             {
                 _origin[i] = origin;
                 _damaged[i] = true;
+            }
+
+            // Layout may give an Element another size, and one that settles on the same size must redraw nothing.
+            var drawn = new LayoutSize(_bounds[i].Width, _bounds[i].Height);
+            if (!drawn.Equals(_drawnSize[i]))
+            {
+                _drawnSize[i] = drawn;
+                _damaged[i] |= _kind[i] != ElementKind.Text;
             }
 
             if (_kind[i] == ElementKind.Group)
@@ -651,6 +668,7 @@ internal sealed partial class ElementStore
 
         // A Group sets no position of its own, so what reuses this index must not find the old one.
         _bounds[index] = default;
+        ClearLayout(index);
 
         if (_kind[index] == ElementKind.Box)
         {
@@ -709,6 +727,7 @@ internal sealed partial class ElementStore
         _firstChild[index] = None;
         _lastChild[index] = None;
         Link(index, None);
+        InvalidateChildren(parentIndex);
 
         return index;
     }
@@ -729,6 +748,7 @@ internal sealed partial class ElementStore
         Array.Resize(ref _kind, capacity);
         Array.Resize(ref _bounds, capacity);
         Array.Resize(ref _origin, capacity);
+        Array.Resize(ref _drawnSize, capacity);
         Array.Resize(ref _fill, capacity);
         Array.Resize(ref _cornerRadius, capacity);
         Array.Resize(ref _content, capacity);
@@ -744,6 +764,7 @@ internal sealed partial class ElementStore
         Array.Resize(ref _damaged, capacity);
         Array.Resize(ref _ink, capacity);
         GrowImages(capacity);
+        GrowLayout(capacity);
     }
 
     /// <summary>Where an Element is within the window, added up from the positions of it and its ancestors.</summary>

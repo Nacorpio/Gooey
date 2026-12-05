@@ -44,7 +44,7 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 
 | Pattern | Where | Why it fits |
 | --- | --- | --- |
-| Strategy | Behaviors, layouts, GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
+| Strategy | Behaviors, layouts (`ILayout`), GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
 | Chain of responsibility | Interceptors, then Behaviors | Each link can handle an Input Event or pass it on, in a fixed and inspectable order |
 | Command | Commands and the Command registry | One intent, many triggers: keys, buttons, palette, Agents |
 | Observer | Signals | Only readers of a changed value update |
@@ -102,14 +102,102 @@ Button.Create(new()
 
 ## Example: a custom layout
 
+A layout implements `ILayout`, the protocol `StackLayout` is written on (ADR-0028). This masonry layout puts each child in the shortest column, and lets a child span several. The tests of Gooey compile and run it (`tests/Gooey.Tests/MasonryLayout.cs`).
+
 ```csharp
-// Planned API: the same measure-and-arrange protocol that built-in layouts use.
-public sealed class MasonryLayout(int columns) : ILayout
+public sealed record MasonryLayout(int Columns, float Gap) : ILayout
 {
-    public Size Measure(LayoutChildren children, Constraints constraints) { /* ... */ }
-    public void Arrange(LayoutChildren children, Rect bounds) { /* ... */ }
+    public const int MostColumns = 16;
+
+    public static readonly LayoutProperty<int> Span = new(1);
+
+    public LayoutSize Measure(LayoutChildren children, LayoutConstraints constraints)
+    {
+        var width = constraints.MaxWidth;
+        var height = Place(children, width, arranges: false);
+
+        return new LayoutSize(width, height);
+    }
+
+    public void Arrange(LayoutChildren children, LayoutSize size) => Place(children, size.Width, arranges: true);
+
+    private float Place(LayoutChildren children, float width, bool arranges)
+    {
+        var column = (width - (Gap * (Columns - 1))) / Columns;
+        Span<float> heights = stackalloc float[MostColumns];
+        heights = heights[..Columns];
+        heights.Clear();
+        foreach (var child in children)
+        {
+            var span = Math.Clamp(child.Get(Span), 1, Columns);
+            var first = 0;
+            var top = float.PositiveInfinity;
+            for (var i = 0; i + span <= Columns; i++)
+            {
+                var lowest = 0f;
+                foreach (var height in heights.Slice(i, span))
+                    lowest = Math.Max(lowest, height);
+
+                if (lowest < top)
+                    (first, top) = (i, lowest);
+            }
+
+            var wide = (column * span) + (Gap * (span - 1));
+            var size = child.Measure(new LayoutConstraints(wide, wide, 0f, float.PositiveInfinity));
+            if (arranges)
+                child.Arrange(new LayoutRect(first * (column + Gap), top, wide, size.Height));
+
+            heights.Slice(first, span).Fill(top + size.Height + Gap);
+        }
+
+        var tallest = 0f;
+        foreach (var height in heights)
+            tallest = Math.Max(tallest, height - Gap);
+
+        return tallest;
+    }
 }
 ```
+
+```csharp
+var board = window.AddBox(new Rect(0f, 0f, 600f, 0f), Color.White); // As tall as its tallest column.
+board.Layout = new MasonryLayout(Columns: 3, Gap: 12f);
+board.AddBox(new Rect(0f, 0f, 0f, 120f), Color.Black);
+Element banner = board.AddBox(new Rect(0f, 0f, 0f, 40f), Color.Black);
+banner.SetLayoutValue(MasonryLayout.Span, 3);
+```
+
+```mermaid
+classDiagram
+    direction LR
+    class ILayout {
+        Measure(children, constraints) LayoutSize
+        Arrange(children, size)
+    }
+    class LayoutChildren {
+        Count
+        this[index] LayoutChild
+    }
+    class LayoutChild {
+        OwnSize
+        Get(property)
+        Measure(constraints) LayoutSize
+        Arrange(rectangle)
+    }
+    ILayout <|.. StackLayout
+    ILayout <|.. MasonryLayout
+    ILayout ..> LayoutChildren
+    LayoutChildren o-- LayoutChild
+```
+
+Rules for a layout:
+
+- Use a record for a layout without state. Assigning an equal one changes nothing.
+- Declare each value a child can set as a static `LayoutProperty<T>`. Reading one allocates nothing.
+- `Measure` returns a finite size, also when a constraint has no limit. A layout that fills the width it is offered, as this one does, needs a given width.
+- `Arrange` must not rely on `Measure` having run: an Element whose size is already decided is not measured.
+- Do not change the window from a layout, and do not allocate: use `stackalloc` or fields.
+- Call `Element.InvalidateLayout` when something outside the Element tree changes what the layout would do.
 
 ## Extensions
 

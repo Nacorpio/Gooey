@@ -26,4 +26,16 @@ public enum InvalidationReason
 
     /// <summary>The app asked for a window to be redrawn, with <see cref="Window.Invalidate"/> or a new <see cref="Window.DamageStrategy"/>.</summary>
     Requested,
+
+    /// <summary>Layout must run because the layout of an Element was set, removed or invalidated, or a layout value of an Element changed.</summary>
+    LayoutChanged,
+
+    /// <summary>Layout must run because an Element with a layout got, lost or reordered a child.</summary>
+    LayoutChildrenChanged,
+
+    /// <summary>
+    /// Layout must run because an Element wants another size where a layout takes part: its given size, the line of a
+    /// Text or the picture of an Image changed, or, for the window itself, the window was resized.
+    /// </summary>
+    LayoutSizeChanged,
 }

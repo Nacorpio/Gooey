@@ -10,6 +10,10 @@ A high-performance UI framework for .NET that owns its own windowing, input and 
 A single unit of UI in the tree, with a position measured from its parent, a size, an appearance and interaction logic.
 _Avoid_: Widget, control, view, node
 
+**Layout**:
+What a window or an Element uses to measure and place its children, through the public measure-and-arrange protocol, which apps and Extensions implement too. Not to be confused with a Dock Layout or a Named Layout, which are arrangements the user makes.
+_Avoid_: Layout manager, layout engine, panel type
+
 **Box**:
 The primitive rectangle Element: a filled rectangle with rounded corners, drawn as one quad. Not to be confused with Components whose names end in "Box", such as Text Box.
 _Avoid_: Rectangle, panel, div

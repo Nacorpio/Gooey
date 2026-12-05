@@ -38,16 +38,21 @@ public readonly partial struct Box : IEquatable<Box>
         _id = id;
     }
 
-    /// <summary>Gets or sets the rectangle, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
+    /// <summary>Gets or sets the rectangle the Box is given, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
     /// <remarks>
-    /// <para>A new position moves every Element below the Box with it; a new size moves none of them.</para>
+    /// <para>A new position moves every Element below the Box with it; a new size moves none of them unless a layout places them.</para>
+    /// <para>
+    /// A width or height of <c>0</c> gives the Box no size of its own on that axis: it takes one from its layout, or from
+    /// the layout of its parent. Under a parent with a layout the position is ignored. <see cref="LayoutBounds"/> says
+    /// where the Box really is.
+    /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
     [SignalBindable]
     public Rect Bounds
     {
-        get => _window.Elements.Bounds(_id);
-        set => _window.SetElement(_id, ref _window.Elements.Bounds(_id), value);
+        get => _window.Elements.Given(_id);
+        set => _window.SetGivenBounds(_id, value);
     }
 
     /// <summary>Gets or sets the fill color.</summary>
@@ -88,7 +93,7 @@ public readonly partial struct Box : IEquatable<Box>
 
     /// <inheritdoc cref="Element.WindowPosition"/>
     /// <summary>Gets where the top-left corner of the Box is within the window, in physical pixels from the top-left corner of the client area.</summary>
-    public Point WindowPosition => _window.Elements.WindowPosition(_id);
+    public Point WindowPosition => _window.GetWindowPosition(_id);
 
     /// <summary>Gets the ID of the Box within its window.</summary>
     public ElementId Id => _id;
