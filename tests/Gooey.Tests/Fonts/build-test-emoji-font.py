@@ -1,6 +1,9 @@
 """Builds GooeyTestEmoji.ttf, the color font of the emoji golden image, so that image does not depend on the emoji font
 of the machine, and so it has a flag, which the emoji font of Windows has none of.
 
+Also builds GooeyTestLayers.ttf, a font with one color glyph whose COLR version 1 paint is smaller than its version 0
+layers, as newer emoji fonts of Windows may have: HarfBuzz measures the paint, and Gooey draws the layers.
+
 Run it from this folder with fontTools installed (4.63.0 built the committed file): python build-test-emoji-font.py
 """
 
@@ -126,4 +129,34 @@ def build(path):
     builder.save(path)
 
 
+def build_layers(path):
+    order = [".notdef", "face", "dummy", "layer", "paint"]
+    glyphs = {
+        ".notdef": polygon(rect(100, 0, 500, 700)),
+        "face": TTGlyphPen(None).glyph(),
+        "dummy": TTGlyphPen(None).glyph(),
+        "layer": polygon(rect(0, -200, 1000, 800)),
+        "paint": polygon(rect(200, 0, 800, 600)),
+    }
+    builder = FontBuilder(1000, isTTF=True)
+    builder.setupGlyphOrder(order)
+    builder.setupCharacterMap({0x1F600: "face"})
+    builder.setupGlyf(glyphs)
+    table = builder.font["glyf"]
+    builder.setupHorizontalMetrics({name: (1000, getattr(table[name], "xMin", 0)) for name in order})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupNameTable({"familyName": "Gooey Test Layers", "styleName": "Regular"})
+    builder.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    builder.setupPost()
+    paint = {"Format": 10, "Glyph": "paint", "Paint": {"Format": 2, "PaletteIndex": 0, "Alpha": 1.0}}
+    builder.setupCOLR({"dummy": [("layer", 0)], "face": paint})
+    # fontTools gives a glyph either layers or a paint, so the layers are built for another glyph and then moved.
+    builder.font["COLR"].table.BaseGlyphRecordArray.BaseGlyphRecord[0].BaseGlyph = "face"
+    builder.setupCPAL([PALETTE])
+    builder.font["head"].created = builder.font["head"].modified = 0
+    builder.font.recalcTimestamp = False
+    builder.save(path)
+
+
 build("GooeyTestEmoji.ttf")
+build_layers("GooeyTestLayers.ttf")

@@ -20,7 +20,8 @@ namespace Gooey.Platform.Windows;
 /// </para>
 /// <para>
 /// A face is a color font when its <c>COLR</c> table layers color glyphs (version 0, with a <c>CPAL</c> table), as Segoe
-/// UI Emoji does. Fonts that keep color glyphs only as bitmaps, SVG or <c>COLR</c> version 1 paint graphs are not.
+/// UI Emoji does. Fonts that keep color glyphs only as bitmaps, SVG or <c>COLR</c> version 1 paint graphs are not. The ink
+/// of a color glyph holds its layers, which are what is drawn, also where the font has a version 1 paint for it too.
 /// </para>
 /// <para>
 /// HarfBuzz is loaded from the app's own <c>libHarfBuzzSharp.dll</c>, never from a copy elsewhere on <c>PATH</c>, and
@@ -53,6 +54,9 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
     /// <summary>The HarfBuzz font of each face found so far.</summary>
     private readonly Dictionary<FontFace, HarfBuzzFont> _harfBuzzFonts = [];
 
+    /// <summary>The color layers of each color face found so far.</summary>
+    private readonly Dictionary<FontFace, ColorLayerTable> _colorLayers = [];
+
     /// <summary>The buffer every line is shaped in.</summary>
     private HarfBuzzBuffer? _buffer;
 
@@ -74,6 +78,16 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
 
             return face is not null;
         }
+    }
+
+    /// <summary>Opens a face from a font file, whether or not the font is installed.</summary>
+    /// <param name="family">The family name of the face.</param>
+    /// <param name="file">The file and face index.</param>
+    /// <returns>The face, which this font system can shape with.</returns>
+    internal FontFace Open(string family, FontFile file)
+    {
+        lock (_gate)
+            return Load(family, file);
     }
 
     /// <inheritdoc/>
@@ -103,6 +117,7 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
             var infos = _buffer.GetGlyphInfoSpan();
             var positions = _buffer.GetGlyphPositionSpan();
             var scale = size / face.UnitsPerEm;
+            var layers = face.HasColorGlyphs ? _colorLayers.GetValueOrDefault(face) : null;
             var pen = 0;
             var fits = infos.Length <= glyphs.Length;
             var left = int.MaxValue;
@@ -118,6 +133,8 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
                 // A glyph whose extents the font does not tell is given an area of two ems and more around its pen position.
                 if (!font.TryGetGlyphExtents(infos[i].Codepoint, out var extents))
                     extents = new GlyphExtents { XBearing = -face.UnitsPerEm, YBearing = 2 * face.UnitsPerEm, Width = 3 * face.UnitsPerEm, Height = -3 * face.UnitsPerEm };
+
+                layers?.Extend(font, infos[i].Codepoint, ref extents);
 
                 if (extents.Width != 0 && extents.Height != 0)
                 {
@@ -224,27 +241,13 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
         var font = new HarfBuzzFont(harfBuzzFace);
         font.TryGetHorizontalFontExtents(out var extents);
 
-        var face = new FontFace(family, file, harfBuzzFace.UnitsPerEm, extents.Ascender, extents.Descender) { HasColorGlyphs = HasColorLayers(harfBuzzFace) };
+        var layers = ColorLayerTable.Read(harfBuzzFace);
+        var face = new FontFace(family, file, harfBuzzFace.UnitsPerEm, extents.Ascender, extents.Descender) { HasColorGlyphs = layers is not null };
         _harfBuzzFonts.Add(face, font);
+        if (layers is not null)
+            _colorLayers.Add(face, layers);
 
         return face;
-    }
-
-    /// <summary>Gets whether a face has color glyphs that Gooey can draw: a <c>CPAL</c> table, and a <c>COLR</c> table with glyphs made of layers.</summary>
-    /// <param name="face">The HarfBuzz face.</param>
-    /// <returns><see langword="true"/> for a color font.</returns>
-    private static bool HasColorLayers(Face face)
-    {
-        var tags = face.Tables;
-        var colr = Tag.Parse("COLR");
-        if (!tags.Contains(colr) || !tags.Contains(Tag.Parse("CPAL")))
-            return false;
-
-        // The third and fourth bytes of the table count the glyphs made of layers, which a table of version 1 may have none of.
-        using var table = face.ReferenceTable(colr);
-        var header = table.AsSpan();
-
-        return header.Length >= 4 && (header[2] | header[3]) != 0;
     }
 
     /// <summary>Makes HarfBuzzSharp load the app's own HarfBuzz library, and checks its version.</summary>

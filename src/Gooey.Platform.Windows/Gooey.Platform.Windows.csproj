@@ -19,4 +19,9 @@
     <ProjectReference Include="..\Gooey\Gooey.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The tests open fonts from files, which an app cannot, to shape fonts the machine has not installed. -->
+    <InternalsVisibleTo Include="$(ProductName).Tests" />
+  </ItemGroup>
+
 </Project>
