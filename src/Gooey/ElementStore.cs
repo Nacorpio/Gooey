@@ -25,10 +25,9 @@ namespace Gooey;
 /// </para>
 /// <para>
 /// A Box uses the bounds, fill and corner radius columns, and an Image the bounds, corner radius and picture columns.
-/// A Text uses the bounds, whose position is its origin and whose size is that of its shaped line or what a layout
+/// A Text uses the bounds, whose position is its origin and whose size is that of its content or what a layout
 /// gives it, the fill as its color, and the text columns. A Group draws nothing, and its bounds place its children. A
-/// Text whose own face draws all of it has no face runs and is one Glyph Run; one that needs font fallback is one Glyph
-/// Run for each face run.
+/// Text is one Glyph Run for each of its lines and each face on that line, and at least one.
 /// </para>
 /// <para>
 /// A change marks its Element, and writing the draw list adds to <see cref="Damage"/> the pixels each marked Element
@@ -103,29 +102,17 @@ internal sealed partial class ElementStore
     /// <summary>The font face each Text's font was found as.</summary>
     private FontFace?[] _face = new FontFace?[InitialCapacity];
 
-    /// <summary>
-    /// The shaped glyphs of each Text, placed from a pen position and baseline of zero, at least <see cref="_glyphCount"/>
-    /// long. A removed Text leaves its array for the next Text at the same index.
-    /// </summary>
-    private Glyph[][] _glyphs = new Glyph[InitialCapacity][];
+    /// <summary>Whether each Text wraps or stays on one line.</summary>
+    private TextWrapping[] _wrapping = new TextWrapping[InitialCapacity];
 
-    /// <summary>The number of shaped glyphs of each Text.</summary>
+    /// <summary>The shaped units and lines of each Text. A removed Text leaves its own for the next Text at the same index.</summary>
+    private ShapedText[] _shaped = new ShapedText[InitialCapacity];
+
+    /// <summary>The number of glyphs of each Text that <see cref="GlyphCount"/> counts.</summary>
     private int[] _glyphCount = new int[InitialCapacity];
 
-    /// <summary>
-    /// The runs of glyphs of one font face each, of each Text that fallback fonts draw part of, at least
-    /// <see cref="_faceRunCount"/> long. A removed Text leaves its array for the next Text at the same index.
-    /// </summary>
-    private FaceRun[][] _faceRuns = new FaceRun[InitialCapacity][];
-
-    /// <summary>The number of face runs of each Text, <c>0</c> when its own face draws all of it.</summary>
-    private int[] _faceRunCount = new int[InitialCapacity];
-
-    /// <summary>The number of Glyph Runs beyond one for each Text.</summary>
-    private int _extraRunCount;
-
-    /// <summary>The distance from the top of each shaped Text to its baseline, in physical pixels.</summary>
-    private float[] _ascent = new float[InitialCapacity];
+    /// <summary>The number of Glyph Runs of each Text that <see cref="GlyphRunCount"/> counts.</summary>
+    private int[] _runCount = new int[InitialCapacity];
 
     /// <summary>Whether each Text must be shaped again before it is drawn.</summary>
     private bool[] _needsShaping = new bool[InitialCapacity];
@@ -136,9 +123,6 @@ internal sealed partial class ElementStore
     /// <summary>Whether each Element changed since the last draw list.</summary>
     private bool[] _damaged = new bool[InitialCapacity];
 
-    /// <summary>The rectangle that holds the ink of each Text, from a pen position and baseline of zero.</summary>
-    private Rect[] _ink = new Rect[InitialCapacity];
-
     /// <summary>Gets or sets the Damage gathered since the last frame.</summary>
     public DamageRegions Damage { get; set; } = new();
 
@@ -148,10 +132,10 @@ internal sealed partial class ElementStore
     /// <summary>Gets the number of Texts.</summary>
     public int TextCount { get; private set; }
 
-    /// <summary>Gets the number of Glyph Runs a frame draws: one for each Text, and one more for each further face run of a shaped Text.</summary>
-    public int GlyphRunCount => TextCount + _extraRunCount;
+    /// <summary>Gets the number of Glyph Runs a frame draws, after <see cref="WrapTexts"/>.</summary>
+    public int GlyphRunCount { get; private set; }
 
-    /// <summary>Gets the number of shaped glyphs of every Text together.</summary>
+    /// <summary>Gets the number of glyphs of every Text together, after <see cref="WrapTexts"/>.</summary>
     public int GlyphCount { get; private set; }
 
     /// <summary>Gets the number of Texts that must be shaped again before they are drawn.</summary>
@@ -177,7 +161,7 @@ internal sealed partial class ElementStore
 
     /// <summary>Adds a Text as the last child of a parent; it is shaped before it is first drawn.</summary>
     /// <param name="parent">The parent.</param>
-    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the parent.</param>
+    /// <param name="origin">The top-left corner of the Text, in physical pixels from the top-left corner of the parent.</param>
     /// <param name="content">The text.</param>
     /// <param name="font">The font.</param>
     /// <param name="face">The font face the font was found as.</param>
@@ -192,9 +176,10 @@ internal sealed partial class ElementStore
         _content[index] = content;
         _font[index] = font;
         _face[index] = face;
-        _glyphs[index] ??= [];
-        _faceRuns[index] ??= [];
+        _wrapping[index] = TextWrapping.Wrap;
+        _shaped[index] ??= new ShapedText();
         MarkForShaping(index);
+        SetCounts(index, 0, 1);
         TextCount++;
 
         return new ElementId(index, _generation[index]);
@@ -392,13 +377,34 @@ internal sealed partial class ElementStore
         MarkForShaping(index);
     }
 
+    /// <summary>Gets whether a Text wraps or stays on one line.</summary>
+    /// <param name="id">The Text.</param>
+    /// <returns>The wrapping.</returns>
+    public TextWrapping Wrapping(ElementId id) => _wrapping[Index(id)];
+
+    /// <summary>Changes whether a Text wraps, after which it must be shaped again.</summary>
+    /// <param name="id">The Text.</param>
+    /// <param name="wrapping">The wrapping.</param>
+    public void SetWrapping(ElementId id, TextWrapping wrapping)
+    {
+        var index = Index(id);
+        _wrapping[index] = wrapping;
+        MarkForShaping(index);
+
+        // The content measures the same either way, yet breaks differently under a layout.
+        InvalidateSize(index);
+    }
+
     /// <summary>Marks every Text to be shaped again before it is drawn.</summary>
     public void MarkEveryTextForShaping()
     {
         for (var i = _firstChild[None]; i != None; i = Following(i))
         {
-            if (_kind[i] == ElementKind.Text)
-                MarkForShaping(i);
+            if (_kind[i] != ElementKind.Text)
+                continue;
+
+            _shaped[i].Reset();
+            MarkForShaping(i);
         }
     }
 
@@ -420,24 +426,42 @@ internal sealed partial class ElementStore
         return shaped;
     }
 
-    /// <summary>Shapes one Text, which allocates only when its glyphs or face runs outgrow the arrays they are kept in.</summary>
+    /// <summary>Shapes what changed of one Text, which allocates only when the Text outgrows the arrays it is kept in.</summary>
     /// <param name="id">The Text.</param>
     /// <param name="shaper">The shaper.</param>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the line breaker gave an answer that makes no progress.</exception>
     public void Shape(ElementId id, TextShaper shaper)
     {
         var index = Index(id);
-        var line = shaper.Shape(_face[index]!, _font[index].Size, _content[index], ref _glyphs[index], ref _faceRuns[index]);
+        var shaped = _shaped[index];
+        shaped.Shape(shaper, _face[index]!, _font[index].Size, _content[index], _wrapping[index]);
 
-        _ink[index] = line.Ink;
-        _ascent[index] = line.Ascent;
-        GlyphCount += line.GlyphCount - _glyphCount[index];
-        _glyphCount[index] = line.GlyphCount;
-        SetFaceRunCount(index, line.RunCount);
         if (_needsShaping[index])
             ChangedTextCount--;
         _needsShaping[index] = false;
 
-        SetLine(index, new LayoutSize(line.Advance, line.Height));
+        // A Text that no layout places is as large as its content, whose lines only its own line breaks end.
+        if (_layout[_parent[index]] is null)
+            shaped.Wrap(shaper, float.PositiveInfinity);
+
+        SetLine(index, shaped.Natural);
+    }
+
+    /// <summary>Breaks every Text into lines at the width it has, which decides <see cref="GlyphCount"/> and <see cref="GlyphRunCount"/>.</summary>
+    /// <param name="shaper">The shaper.</param>
+    /// <remarks>Call it after layout and before <see cref="WriteDrawList"/>.</remarks>
+    public void WrapTexts(TextShaper shaper)
+    {
+        for (var i = _firstChild[None]; i != None; i = Following(i))
+        {
+            // A Text whose shaping threw has nothing whole to break.
+            if (_kind[i] != ElementKind.Text || _needsShaping[i])
+                continue;
+
+            var shaped = _shaped[i];
+            shaped.Wrap(shaper, _bounds[i].Width);
+            SetCounts(i, shaped.GlyphCount, shaped.GlyphRunCount);
+        }
     }
 
     /// <summary>Writes the draw list of every Element, in tree order, which is back to front: a parent before its children, and earlier siblings before later ones.</summary>
@@ -445,7 +469,7 @@ internal sealed partial class ElementStore
     /// <param name="runs">The Glyph Run destination, at least <see cref="GlyphRunCount"/> long.</param>
     /// <param name="glyphs">The glyph destination, at least <see cref="GlyphCount"/> long.</param>
     /// <param name="images">The buffer that takes the Image quads, with room for <see cref="ImageCount"/> and holding none.</param>
-    /// <remarks>Every Text must be shaped. The pixels of changed Elements are added to <see cref="Damage"/>.</remarks>
+    /// <remarks>Every Text must be shaped and broken into lines with <see cref="WrapTexts"/>. The pixels of changed Elements are added to <see cref="Damage"/>.</remarks>
     public void WriteDrawList(Span<Quad> quads, Span<GlyphRun> runs, Span<Glyph> glyphs, DrawListBuffer images)
     {
         var quad = 0;
@@ -475,6 +499,16 @@ internal sealed partial class ElementStore
                 continue;
             }
 
+            if (_kind[i] == ElementKind.Text)
+            {
+                // A Text compares its lines, so a change to some of them redraws only those.
+                var place = WindowBounds(i);
+                _covered[i] = _shaped[i].Redamage(place.X, place.Y, _damaged[i], _covered[i], Damage);
+                _damaged[i] = false;
+                _shaped[i].Write(place.X, place.Y, _fill[i], quad, runs, ref run, glyphs, ref glyph);
+                continue;
+            }
+
             if (_damaged[i])
                 Redamage(i);
 
@@ -484,43 +518,20 @@ internal sealed partial class ElementStore
                 continue;
             }
 
-            var bounds = WindowBounds(i);
-            if (_kind[i] == ElementKind.Box)
-            {
-                quads[quad++] = new Quad(bounds, _fill[i], _cornerRadius[i]);
-                continue;
-            }
-
-            var size = _font[i].Size;
-            var count = _glyphCount[i];
-            var x = bounds.X;
-            var baseline = bounds.Y + _ascent[i];
-            var source = _glyphs[i].AsSpan(0, count);
-            for (var g = 0; g < source.Length; g++)
-                glyphs[glyph + g] = new Glyph(source[g].Id, x + source[g].X, baseline + source[g].Y);
-
-            if (_faceRunCount[i] == 0)
-            {
-                runs[run++] = new GlyphRun(_face[i]!, size, _fill[i], quad, glyph, count, _covered[i]);
-                glyph += count;
-                continue;
-            }
-
-            foreach (var faceRun in _faceRuns[i].AsSpan(0, _faceRunCount[i]))
-            {
-                runs[run++] = new GlyphRun(faceRun.Face, size, _fill[i], quad, glyph, faceRun.Count, _covered[i]);
-                glyph += faceRun.Count;
-            }
+            quads[quad++] = new Quad(WindowBounds(i), _fill[i], _cornerRadius[i]);
         }
     }
 
-    /// <summary>Changes the number of face runs of a Text, and with it the number of Glyph Runs.</summary>
+    /// <summary>Changes how many glyphs and Glyph Runs a Text counts toward the totals.</summary>
     /// <param name="index">The index of the Text.</param>
-    /// <param name="count">The number of face runs.</param>
-    private void SetFaceRunCount(int index, int count)
+    /// <param name="glyphs">The number of glyphs.</param>
+    /// <param name="runs">The number of Glyph Runs.</param>
+    private void SetCounts(int index, int glyphs, int runs)
     {
-        _extraRunCount += Math.Max(count - 1, 0) - Math.Max(_faceRunCount[index] - 1, 0);
-        _faceRunCount[index] = count;
+        GlyphCount += glyphs - _glyphCount[index];
+        GlyphRunCount += runs - _runCount[index];
+        _glyphCount[index] = glyphs;
+        _runCount[index] = runs;
     }
 
     /// <summary>Adds to <see cref="Damage"/> the pixels a changed Element covered before and covers now.</summary>
@@ -534,26 +545,13 @@ internal sealed partial class ElementStore
         _damaged[index] = false;
     }
 
-    /// <summary>Gets the pixels an Element may paint.</summary>
-    /// <param name="index">The index of an Element, which is shaped if it is a Text and whose origin is up to date.</param>
-    /// <returns>The pixels, empty for a Text with no ink.</returns>
-    private PixelRect Coverage(int index)
-    {
-        var bounds = WindowBounds(index);
+    /// <summary>Gets the pixels an Element that is no Text may paint.</summary>
+    /// <param name="index">The index of an Element whose origin is up to date.</param>
+    /// <returns>The pixels.</returns>
+    private PixelRect Coverage(int index) =>
 
         // An Image covers the pixels a Box of the same rectangle would.
-        if (_kind[index] != ElementKind.Text)
-            return new Quad(bounds, _fill[index], _cornerRadius[index]).Coverage;
-
-        var ink = _ink[index];
-        if (ink.Width <= 0f || ink.Height <= 0f)
-            return default;
-
-        // Rasterizing snaps a glyph to the pixel grid and antialiases around its outline, which stays within two pixels.
-        var baseline = bounds.Y + _ascent[index];
-
-        return PixelRect.Covering(ink with { X = bounds.X + ink.X, Y = baseline + ink.Y }, 2);
-    }
+        new Quad(WindowBounds(index), _fill[index], _cornerRadius[index]).Coverage;
 
     /// <summary>Gets the rectangle of an Element where the draw list being written places it.</summary>
     /// <param name="index">The index of an Element whose origin is up to date.</param>
@@ -588,7 +586,6 @@ internal sealed partial class ElementStore
             ChangedTextCount++;
 
         _needsShaping[index] = true;
-        _damaged[index] = true;
     }
 
     /// <summary>Gets the index of an Element that is still in the tree.</summary>
@@ -681,9 +678,8 @@ internal sealed partial class ElementStore
         else if (_kind[index] == ElementKind.Text)
         {
             TextCount--;
-            GlyphCount -= _glyphCount[index];
-            _glyphCount[index] = 0;
-            SetFaceRunCount(index, 0);
+            SetCounts(index, 0, 0);
+            _shaped[index].Clear();
             if (_needsShaping[index])
                 ChangedTextCount--;
             _needsShaping[index] = false;
@@ -755,15 +751,13 @@ internal sealed partial class ElementStore
         Array.Resize(ref _content, capacity);
         Array.Resize(ref _font, capacity);
         Array.Resize(ref _face, capacity);
-        Array.Resize(ref _glyphs, capacity);
+        Array.Resize(ref _wrapping, capacity);
+        Array.Resize(ref _shaped, capacity);
         Array.Resize(ref _glyphCount, capacity);
-        Array.Resize(ref _faceRuns, capacity);
-        Array.Resize(ref _faceRunCount, capacity);
-        Array.Resize(ref _ascent, capacity);
+        Array.Resize(ref _runCount, capacity);
         Array.Resize(ref _needsShaping, capacity);
         Array.Resize(ref _covered, capacity);
         Array.Resize(ref _damaged, capacity);
-        Array.Resize(ref _ink, capacity);
         GrowImages(capacity);
         GrowLayout(capacity);
     }
@@ -792,7 +786,7 @@ internal sealed partial class ElementStore
         /// <summary>A filled rectangle with rounded corners.</summary>
         Box,
 
-        /// <summary>One line of shaped text.</summary>
+        /// <summary>Lines of shaped text.</summary>
         Text,
 
         /// <summary>Nothing of its own; it only holds children.</summary>

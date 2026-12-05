@@ -43,7 +43,7 @@ public readonly ref struct LayoutChild
     /// <remarks>
     /// <para>
     /// On an axis where the child has a size of its own it wants that, brought within the constraints. Elsewhere a Text
-    /// wants the size of its shaped line, rounded up to whole pixels; any other Element with a layout what its layout
+    /// wants the size of its lines when broken at the largest width, rounded up to whole pixels; any other Element with a layout what its layout
     /// measures; an Image the size of its picture; and any other Element nothing. The answer is kept until something
     /// changes it, so measuring a child again with the same constraints costs next to nothing.
     /// </para>

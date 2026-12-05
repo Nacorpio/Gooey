@@ -17,7 +17,7 @@ internal sealed partial class ElementStore
     /// <summary>The rectangle the app gave each Element, whose size is <c>0</c> on an axis where it gave none.</summary>
     private Rect[] _given = new Rect[InitialCapacity];
 
-    /// <summary>The size of the shaped line of each Text.</summary>
+    /// <summary>The size of the content of each Text when no width breaks it.</summary>
     private LayoutSize[] _line = new LayoutSize[InitialCapacity];
 
     /// <summary>The answer to the latest question about the size of each Element.</summary>
@@ -52,6 +52,9 @@ internal sealed partial class ElementStore
 
     /// <summary>The size of the window, which is the size of the root.</summary>
     private LayoutSize _rootSize;
+
+    /// <summary>The shaper of the layout pass that is running or ran last.</summary>
+    private TextShaper _shaper = null!;
 
     /// <summary>Gets the ID of the window, for the Invalidation Causes. The default is <c>0</c>.</summary>
     public long WindowId { get; init; }
@@ -144,7 +147,7 @@ internal sealed partial class ElementStore
         {
             ref var bounds = ref _bounds[index];
 
-            // A Text is as large as its line, and a size taken from content stays until layout measures it again.
+            // A Text is as large as its lines, and a size taken from content stays until layout measures it again.
             var keepsWidth = _kind[index] == ElementKind.Text || (given.Width == 0f && _layout[index] is not null);
             var keepsHeight = _kind[index] == ElementKind.Text || (given.Height == 0f && _layout[index] is not null);
             bounds = new Rect(given.X, given.Y, keepsWidth ? bounds.Width : given.Width, keepsHeight ? bounds.Height : given.Height);
@@ -170,8 +173,10 @@ internal sealed partial class ElementStore
     }
 
     /// <summary>Arranges every Element whose layout was invalidated. Every Text must be shaped.</summary>
-    public void LayOut()
+    /// <param name="shaper">The shaper, which a layout that measures a Text may need.</param>
+    public void LayOut(TextShaper shaper)
     {
+        _shaper = shaper;
         while (_queuedCount > 0)
         {
             var index = _layoutQueue[_queuedCount - 1];
@@ -387,8 +392,15 @@ internal sealed partial class ElementStore
     {
         if (_kind[index] == ElementKind.Text)
         {
-            // Whole pixels keep what follows a line of text on the pixel grid, so its edges stay sharp.
-            return constraints.Constrain(new LayoutSize(MathF.Ceiling(_line[index].Width), MathF.Ceiling(_line[index].Height)));
+            var wanted = _line[index];
+            if (_wrapping[index] == TextWrapping.Wrap && constraints.MaxWidth < wanted.Width)
+            {
+                _shaped[index].WasAskedNarrow = true;
+                wanted = _shaped[index].Wrap(_shaper, constraints.MaxWidth);
+            }
+
+            // Whole pixels keep what follows a Text on the pixel grid, so its edges stay sharp.
+            return constraints.Constrain(new LayoutSize(MathF.Ceiling(wanted.Width), MathF.Ceiling(wanted.Height)));
         }
 
         var own = OwnSize(index);
@@ -453,7 +465,7 @@ internal sealed partial class ElementStore
 
     /// <summary>Gets the rectangle of an Element where no layout places it.</summary>
     /// <param name="index">The index of an Element.</param>
-    /// <returns>The rectangle the app gave it, and for a Text the size of its line.</returns>
+    /// <returns>The rectangle the app gave it, and for a Text the size of its content.</returns>
     private Rect AsGiven(int index) => _kind[index] == ElementKind.Text
         ? _given[index] with { Width = _line[index].Width, Height = _line[index].Height }
         : _given[index];
@@ -467,13 +479,16 @@ internal sealed partial class ElementStore
         _bounds[index] = given;
     }
 
-    /// <summary>Keeps the size of the shaped line of a Text.</summary>
+    /// <summary>Keeps the size of the content of a Text that was shaped.</summary>
     /// <param name="index">The index of the Text.</param>
-    /// <param name="line">The size.</param>
+    /// <param name="line">The size when no width breaks it.</param>
     private void SetLine(int index, LayoutSize line)
     {
-        if (_line[index] == line)
+        // Content of the same size can still break into another number of lines at a narrower width.
+        if (_line[index] == line && !_shaped[index].WasAskedNarrow)
             return;
+
+        _shaped[index].WasAskedNarrow = false;
 
         _line[index] = line;
         if (_layout[_parent[index]] is null)

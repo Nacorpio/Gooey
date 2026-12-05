@@ -98,7 +98,7 @@ Rect local = button.Bounds;               // Still at (32, 0) of the toolbar.
 
 ## Layout
 
-A **Layout** places the children of a window or an Element. Without one, children stay where they are put. Two Layouts are built in: `StackLayout` places children one after another along one axis, and `FlexLayout` (below) does what CSS flexbox does. Wrapping text, positioning, scrolling and the virtualized list build on the same protocol in later tickets (ADR-0028).
+A **Layout** places the children of a window or an Element. Without one, children stay where they are put. Two Layouts are built in: `StackLayout` places children one after another along one axis, and `FlexLayout` (below) does what CSS flexbox does. A Text breaks into lines through the same protocol (below). Positioning, scrolling and the virtualized list build on it in later tickets (ADR-0028).
 
 ```csharp
 window.Layout = new StackLayout();                          // The window's size reaches it, also after a resize.
@@ -132,7 +132,7 @@ An Element decides its size like this, on each axis separately.
 | The child | Its size |
 | --- | --- |
 | Was given a width or height above `0` | That, brought within the constraints |
-| Is a Text | The shaped line, rounded up to whole pixels |
+| Is a Text | Its lines, broken at the largest width allowed, rounded up to whole pixels |
 | Has a Layout | What the Layout measures |
 | Is an Image | The size of its Picture |
 | Anything else | Nothing, unless the constraints ask for more |
@@ -143,9 +143,31 @@ An Element decides its size like this, on each axis separately.
 - A child may carry values for the Layout of its parent, such as how many columns it spans (see `09-extending-gooey.md`).
 - Layout runs once before a frame, and only for what a change affects.
 
+### Text has lines
+
+A Text under a Layout takes the width it is given and the height its lines need. So a reply that is still streaming grows downward and pushes what follows it. A Text that no Layout places is as wide as its content, and only line break characters end its lines.
+
+```csharp
+var reply = window.AddBox(new Rect(8f, 8f, 480f, 600f), Color.White);
+reply.Layout = new StackLayout { Gap = 4f };
+
+var text = reply.AddText(default, "", new Font("Segoe UI", 14f), Color.Black);
+text.BindContent(tokens);                       // Grows line by line.
+reply.AddBox(new Rect(0f, 0f, 0f, 2f), Color.Black); // Always right below the last line.
+
+var title = reply.AddText(default, "A long title that must stay on one line", new Font("Segoe UI", 16f), Color.Black);
+title.Wrapping = TextWrapping.SingleLine;       // Runs past the edge instead of wrapping.
+```
+
+- **Where lines end.** Where Unicode line breaking (UAX 14) allows: after spaces and hyphens, between Chinese characters, never before closing punctuation. A word too wide for a whole line is broken between grapheme clusters, so a letter keeps its accents and an emoji sequence stays whole. `window.LineBreaker` replaces the rule (see `09-extending-gooey.md`).
+- **Explicit breaks.** A line feed, a carriage return (with or without a line feed), a vertical tab, a form feed, U+0085, U+2028 and U+2029 end a line. A Text that ends in one has an empty last line. With `TextWrapping.SingleLine` each is drawn as a space.
+- **Spaces.** The spaces that end a line take no room and may reach past the edge. A tab is drawn as one space; there are no tab stops.
+- **Bounds.** The width is that of the longest line, or what the Layout gives; the height is that of all lines. A horizontal stack gives its children as much width as they want, so a Text in it does not wrap.
+- **Not built yet.** Centering and right alignment, justification, ellipsis, a largest number of lines, hyphens drawn at a soft hyphen, and the Unicode bidirectional algorithm: the words of a right-to-left paragraph follow each other from right to left, but a phrase in the other direction inside it, or inside a left-to-right paragraph, keeps neither its word order nor its punctuation.
+
 ```mermaid
 flowchart TD
-    Change["A child is added, removed, moved or resized,<br/>or a line or Picture changes size"] --> Parent["Invalidate the parent's Layout"]
+    Change["A child is added, removed, moved or resized,<br/>or a Text or Picture changes size"] --> Parent["Invalidate the parent's Layout"]
     Parent --> Fixed{"Can its size depend<br/>on its content?"}
     Fixed -- "yes: no size of its own" --> Up["Invalidate its parent too"]
     Up --> Fixed

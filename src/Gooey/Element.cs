@@ -55,7 +55,7 @@ public readonly partial struct Element : IEquatable<Element>
     public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f) => _window.AddBoxTo(_id, bounds, fill, cornerRadius);
 
     /// <summary>Adds a Text as the last child of the Element.</summary>
-    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the parent of the Text.</param>
+    /// <param name="origin">The top-left corner of the Text, in physical pixels from the top-left corner of the parent of the Text.</param>
     /// <param name="content">The text.</param>
     /// <param name="font">The font, which must be installed on the operating system.</param>
     /// <param name="color">The text color.</param>

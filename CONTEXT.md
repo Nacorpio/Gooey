@@ -23,7 +23,7 @@ The primitive rectangle Element: a filled rectangle with rounded corners, drawn 
 _Avoid_: Rectangle, panel, div
 
 **Text**:
-The primitive text Element: one line of text in one font, size and color, shaped with HarfBuzz and drawn as one Glyph Run, or as several where its Fallback Chain draws characters its font lacks. Not to be confused with the Text Box Component, which edits text.
+The primitive text Element: text in one font, size and color, broken into Lines, shaped with HarfBuzz and drawn as one Glyph Run for each Line, or as several where its Fallback Chain draws characters its font lacks. Not to be confused with the Text Box Component, which edits text.
 _Avoid_: Label, text block, run
 
 **Group**:
@@ -39,8 +39,16 @@ The pixels of one raster image, given by the app or decoded from an encoded file
 _Avoid_: Bitmap, texture, image source
 
 **Glyph Run**:
-Shaped glyphs of one Text in one font face in a frame's draw list, each a glyph index placed at a pen position on the baseline, drawn from the Glyph Atlas.
+Shaped glyphs of one Line of a Text in one font face in a frame's draw list, each a glyph index placed at a pen position on the baseline, drawn from the Glyph Atlas.
 _Avoid_: Text run, shaped string
+
+**Line**:
+The part of a Text drawn on one baseline. A Line ends at an explicit line break, or where the Text does not fit its width.
+_Avoid_: Row, visual line
+
+**Line Breaker**:
+The replaceable rule that says where the Lines of a Text may end. The built-in one follows Unicode line breaking (UAX 14).
+_Avoid_: Word wrapper, hyphenator
 
 **Fallback Chain**:
 The ordered list of font families, resolved against the operating system's font list, that draw the characters the font of a Text lacks, and its emoji.

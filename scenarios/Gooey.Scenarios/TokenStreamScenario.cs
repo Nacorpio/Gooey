@@ -5,7 +5,7 @@ using Gooey.Testing;
 
 namespace Gooey.Scenarios;
 
-/// <summary>Streams a reply into one Text of a dense window at 100 tokens per second, while a background thread writes it.</summary>
+/// <summary>Streams a reply into one wrapped Text of a dense window at 100 tokens per second, while a background thread writes it.</summary>
 /// <remarks>
 /// <para>
 /// Time comes from the paused Animation Clock of the window, which each <see cref="Tick"/> steps by one refresh of a
@@ -13,8 +13,9 @@ namespace Gooey.Scenarios;
 /// them before it runs the frame, so every run writes the same tokens and presents the same frames.
 /// </para>
 /// <para>
-/// Below the reply the window holds a grid of cards, and beside it a caret that blinks on a Wake-up, so some frames
-/// present without a new token.
+/// The reply stands in a column at the left of the window. It wraps at the width of the column, starts a new paragraph
+/// now and then, and so grows downward and pushes the bar that follows it. Beside the column the window holds a grid of
+/// cards, and above them a caret that blinks on a Wake-up, so some frames present without a new token.
 /// </para>
 /// </remarks>
 /// <example>
@@ -32,8 +33,14 @@ public sealed class TokenStreamScenario : IDisposable
     /// <summary>The number of ticks in each second of the clock.</summary>
     public const int TicksPerSecond = 120;
 
-    /// <summary>The height in pixels of the band at the top of the window that holds the reply and the caret.</summary>
-    public const int BandHeight = 32;
+    /// <summary>The width in pixels of the area at the left of the window that holds the column of the reply.</summary>
+    public const int ReplyAreaWidth = 704;
+
+    /// <summary>The height in pixels of the band above the cards that holds the caret.</summary>
+    public const int CaretBandHeight = 32;
+
+    /// <summary>The number of tokens in each paragraph of the reply.</summary>
+    private const int TokensPerParagraph = 60;
 
     /// <summary>The number of columns of cards.</summary>
     private const int Columns = 6;
@@ -43,6 +50,9 @@ public sealed class TokenStreamScenario : IDisposable
 
     /// <summary>The client size of the window.</summary>
     public static readonly PixelSize WindowSize = new(1920, 1080);
+
+    /// <summary>The color of the bar that follows the reply.</summary>
+    public static readonly Color FollowerColor = new(0.25f, 0.45f, 0.85f);
 
     /// <summary>The tokens the reply is made of, in turn.</summary>
     private static readonly string[] _vocabulary = [" The", " window", " streams", " a", " reply", ",", " one", " token", " at", " a", " time", "."];
@@ -102,7 +112,7 @@ public sealed class TokenStreamScenario : IDisposable
         for (var row = 0; row < Rows; row++)
         {
             for (var column = 0; column < Columns; column++)
-                window.Mount(Card, (new Rect(4f + (column * 319f), BandHeight + 4f + (row * 17f), 315f, 15f), (row * Columns) + column));
+                window.Mount(Card, (new Rect(ReplyAreaWidth + (column * 202f), CaretBandHeight + 4f + (row * 17f), 198f, 15f), (row * Columns) + column));
         }
 
         _producer = new Thread(Produce) { IsBackground = true, Name = "Token producer" };
@@ -166,21 +176,27 @@ public sealed class TokenStreamScenario : IDisposable
         var replies = new string[count];
         var reply = new StringBuilder();
         for (var i = 0; i < count; i++)
-            replies[i] = reply.Append(_vocabulary[i % _vocabulary.Length]).ToString();
+        {
+            var token = i % TokensPerParagraph == TokensPerParagraph - 1 ? ".\n" : _vocabulary[i % _vocabulary.Length];
+            replies[i] = reply.Append(token).ToString();
+        }
 
         return replies;
     }
 
-    /// <summary>The Component of the streaming reply: one Text bound to the Signal.</summary>
+    /// <summary>The Component of the streaming reply: a column that stacks one Text bound to the Signal and the bar that follows it.</summary>
     /// <param name="setup">The setup.</param>
     /// <param name="reply">The Signal.</param>
-    /// <returns>The Text.</returns>
+    /// <returns>The column.</returns>
     private static Element Reply(ComponentSetup setup, Signal<string> reply)
     {
-        var text = setup.AddText(new Point(8f, 8f), "", new Font("Segoe UI", 14f), Color.Black);
+        var column = setup.AddBox(new Rect(8f, 8f, ReplyAreaWidth - 16f, WindowSize.Height - 16f), Color.White);
+        column.Layout = new StackLayout { Gap = 4f };
+        var text = column.AddText(default, "", new Font("Segoe UI", 12f), Color.Black);
         text.BindContent(reply);
+        column.AddBox(new Rect(0f, 0f, 0f, 3f), FollowerColor);
 
-        return text;
+        return column;
     }
 
     /// <summary>The Component of a blinking caret.</summary>
@@ -210,7 +226,7 @@ public sealed class TokenStreamScenario : IDisposable
         var background = setup.AddBox(bounds, new Color(0.94f, 0.95f, 0.97f), cornerRadius: 3f);
         background.AddBox(new Rect(4f, 4f, 7f, 7f), new Color(0.2f, 0.65f, 0.35f), cornerRadius: 3.5f);
         background.AddText(new Point(16f, 1f), $"Agent run {number:D3}", font, Color.Black);
-        background.AddText(new Point(200f, 1f), $"{number * 37 % 1000} tokens", font, Color.Black);
+        background.AddText(new Point(124f, 1f), $"{number * 37 % 1000} tokens", font, Color.Black);
 
         return background;
     }

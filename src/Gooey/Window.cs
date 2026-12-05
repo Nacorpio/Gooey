@@ -258,13 +258,13 @@ public sealed partial class Window : IDisposable
         return new Box(this, id);
     }
 
-    /// <summary>Adds one line of text to the window, drawn over the background and over the Elements added to the window before it and their children.</summary>
+    /// <summary>Adds a Text to the window, drawn over the background and over the Elements added to the window before it and their children.</summary>
     /// <remarks>
     /// <para>
     /// The font is found through the operating system at once, and the text is shaped with HarfBuzz before the next frame.
     /// </para>
     /// </remarks>
-    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the client area.</param>
+    /// <param name="origin">The top-left corner of the Text, in physical pixels from the top-left corner of the client area.</param>
     /// <param name="content">The text.</param>
     /// <param name="font">The font, which must be installed on the operating system.</param>
     /// <param name="color">The text color.</param>
@@ -277,7 +277,7 @@ public sealed partial class Window : IDisposable
 
     /// <summary>Adds a Text as the last child of an Element.</summary>
     /// <param name="parent">The parent, or <see cref="ElementId.Root"/> for the window.</param>
-    /// <param name="origin">The top-left corner of the line, in physical pixels from the top-left corner of the parent.</param>
+    /// <param name="origin">The top-left corner of the Text, in physical pixels from the top-left corner of the parent.</param>
     /// <param name="content">The text.</param>
     /// <param name="font">The font.</param>
     /// <param name="color">The text color.</param>
@@ -467,6 +467,24 @@ public sealed partial class Window : IDisposable
         Changed(id, InvalidationReason.ElementChanged);
     }
 
+    /// <summary>Changes whether a Text wraps, and presents a frame if that is new.</summary>
+    /// <param name="id">The Text.</param>
+    /// <param name="wrapping">The wrapping.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="wrapping"/> is no value of <see cref="TextWrapping"/>.</exception>
+    /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
+    internal void SetTextWrapping(ElementId id, TextWrapping wrapping)
+    {
+        if (wrapping is not (TextWrapping.Wrap or TextWrapping.SingleLine))
+            throw new ArgumentOutOfRangeException(nameof(wrapping), wrapping, "A Text either wraps or stays on one line.");
+
+        VerifyUiThread();
+        if (wrapping == Elements.Wrapping(id))
+            return;
+
+        Elements.SetWrapping(id, wrapping);
+        Changed(id, InvalidationReason.ElementChanged);
+    }
+
     /// <summary>Changes the font of a Text, and presents a frame if the font is new.</summary>
     /// <param name="id">The Text.</param>
     /// <param name="font">The new font.</param>
@@ -486,7 +504,7 @@ public sealed partial class Window : IDisposable
 
     /// <summary>Gets the rectangle of a Text, shaping it first if its text or font changed since the last frame.</summary>
     /// <param name="id">The Text.</param>
-    /// <returns>The rectangle of the shaped line.</returns>
+    /// <returns>The rectangle of the Text.</returns>
     /// <exception cref="InvalidOperationException">The Text must be shaped, and the method is called from a thread other than the UI thread.</exception>
     internal Rect GetShapedBounds(ElementId id)
     {
@@ -667,6 +685,7 @@ public sealed partial class Window : IDisposable
         _invalid = false;
         var shaped = Elements.ShapeChangedTexts(_shaper);
         var layoutFailure = TryLayOut();
+        Elements.WrapTexts(_shaper);
         ReserveDrawLists();
 
         int buffer;

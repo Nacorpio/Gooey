@@ -32,6 +32,7 @@ mindmap
       Hot Reload strategy
     Text
       Font fallback chains
+      Line breaker
       Shaping cache policy
     Data
       Custom animatable types
@@ -44,7 +45,7 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 
 | Pattern | Where | Why it fits |
 | --- | --- | --- |
-| Strategy | Behaviors, layouts (`ILayout`), GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), Glyph Atlas eviction (`IGlyphEvictionStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
+| Strategy | Behaviors, layouts (`ILayout`), GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), line breaking (`ILineBreaker`), Glyph Atlas eviction (`IGlyphEvictionStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
 | Chain of responsibility | Interceptors, then Behaviors | Each link can handle an Input Event or pass it on, in a fixed and inspectable order |
 | Command | Commands and the Command registry | One intent, many triggers: keys, buttons, palette, Agents |
 | Observer | Signals | Only readers of a changed value update |
@@ -65,6 +66,31 @@ window.FontFallback = new FontFallbackChain(["Yu Gothic", .. FontFallbackChain.D
 ```
 
 The same Strategy chooses the font of emoji: the first color font it names that has the emoji wins (see "Color emoji" in `03-rendering.md`).
+
+## Example: another line breaker
+
+Where the lines of a Text may end is decided by a Strategy, `window.LineBreaker`. The built-in `UnicodeLineBreaker` follows UAX 14. An app that knows the words of Thai, or that must not break code at a slash, replaces it, and can leave everything else to the built-in one:
+
+```csharp
+// Lets a line end after an underscore too, as for long identifiers.
+public sealed class Identifiers : ILineBreaker
+{
+    public LineBreak FindNextBreak(ReadOnlySpan<char> text, int start)
+    {
+        var found = UnicodeLineBreaker.Default.FindNextBreak(text, start);
+        var underscore = text[start..found.Index].IndexOf('_');
+
+        return underscore < 0 || start + underscore + 1 == found.Index ? found : new(start + underscore + 1, false);
+    }
+
+    // How much of an unchanged beginning keeps its places, so a streaming Text is not looked through again.
+    public int GetStableLength(ReadOnlySpan<char> text, int unchangedLength) => UnicodeLineBreaker.Default.GetStableLength(text, unchangedLength);
+}
+
+window.LineBreaker = new Identifiers();
+```
+
+Gooey still keeps grapheme clusters whole and still breaks a word that is wider than the Text, whatever the breaker says.
 
 ## Example: another picture decoder
 

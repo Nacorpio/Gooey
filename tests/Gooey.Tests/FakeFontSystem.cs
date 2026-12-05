@@ -30,11 +30,12 @@ public sealed class FakeFontSystem : IFontSystem
     /// <param name="ascender">The ascender, in thousandths of an em.</param>
     /// <param name="descender">The descender, in thousandths of an em, which is zero or negative.</param>
     /// <param name="hasColorGlyphs">Whether the font is a color font, such as an emoji font.</param>
+    /// <param name="isRightToLeft">Whether the font places its glyphs from the last character to the first, as shaping does for right-to-left text.</param>
     /// <returns>The font system.</returns>
-    public FakeFontSystem Install(string family, Func<int, bool> covers, int advance, int ascender, int descender, bool hasColorGlyphs = false)
+    public FakeFontSystem Install(string family, Func<int, bool> covers, int advance, int ascender, int descender, bool hasColorGlyphs = false, bool isRightToLeft = false)
     {
         var face = new FontFace(family, new FontFile(family + ".fake", 0), 1000, ascender, descender) { HasColorGlyphs = hasColorGlyphs };
-        var font = new FakeFont(face, covers, advance);
+        var font = new FakeFont(face, covers, advance, isRightToLeft);
         _fonts.Add(family, font);
         _faces.Add(face, font);
 
@@ -72,7 +73,8 @@ public sealed class FakeFontSystem : IFontSystem
             var i = 0;
             foreach (var rune in text.EnumerateRunes())
             {
-                glyphs[i] = new Glyph(font.Covers(rune.Value) ? (ushort)rune.Value : (ushort)0, i * font.Advance * scale, 0f);
+                var place = font.IsRightToLeft ? count - 1 - i : i;
+                glyphs[place] = new Glyph(font.Covers(rune.Value) ? (ushort)rune.Value : (ushort)0, place * font.Advance * scale, 0f);
                 i++;
             }
         }
@@ -87,5 +89,6 @@ public sealed class FakeFontSystem : IFontSystem
     /// <param name="Face">Its face.</param>
     /// <param name="Covers">Whether it has a glyph for a code point.</param>
     /// <param name="Advance">The advance of every glyph, in thousandths of an em.</param>
-    private sealed record FakeFont(FontFace Face, Func<int, bool> Covers, int Advance);
+    /// <param name="IsRightToLeft">Whether it places its glyphs from the last character to the first.</param>
+    private sealed record FakeFont(FontFace Face, Func<int, bool> Covers, int Advance, bool IsRightToLeft);
 }
