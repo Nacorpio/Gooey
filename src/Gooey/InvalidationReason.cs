@@ -34,7 +34,7 @@ public enum InvalidationReason
     LayoutChildrenChanged,
 
     /// <summary>
-    /// Layout must run because an Element wants another size where a layout takes part: its given size, the line of a
+    /// Layout must run because an Element wants another size where a layout takes part: its given size, the content of a
     /// Text or the picture of an Image changed, or, for the window itself, the window was resized.
     /// </summary>
     LayoutSizeChanged,

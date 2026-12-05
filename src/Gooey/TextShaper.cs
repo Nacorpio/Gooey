@@ -6,10 +6,10 @@ using Gooey.Rendering;
 
 namespace Gooey;
 
-/// <summary>Shapes the lines of one window, drawing the characters the font of a line lacks, and its emoji, from fallback fonts (ADR-0020).</summary>
+/// <summary>Shapes the text of one window, a stretch of a line at a time, drawing the characters the font of a line lacks, and its emoji, from fallback fonts (ADR-0020).</summary>
 /// <remarks>
 /// <para>
-/// A line is first shaped whole with its own font. Only when that gives a missing glyph, or the line may hold emoji and
+/// A stretch is first shaped whole with its own font. Only when that gives a missing glyph, or the line may hold emoji and
 /// its font is not a color font, is the line split into stretches of grapheme clusters that one font draws, and each
 /// stretch shaped with its font. The font found for a single character is kept, so reshaping allocates nothing once the
 /// fonts are found.
@@ -27,6 +27,9 @@ internal sealed class TextShaper(IFontSystem fonts)
     /// <summary>The stretches of the line being shaped, reused from line to line.</summary>
     private Stretch[] _stretches = new Stretch[8];
 
+    /// <summary>Gets or sets the Strategy that decides where lines may end. The default is <see cref="UnicodeLineBreaker.Default"/>.</summary>
+    public ILineBreaker LineBreaker { get; set; } = UnicodeLineBreaker.Default;
+
     /// <summary>Gets or sets the Strategy that chooses the fallback families. The default is <see cref="FontFallbackChain.Default"/>.</summary>
     public IFontFallbackStrategy Fallback
     {
@@ -38,26 +41,39 @@ internal sealed class TextShaper(IFontSystem fonts)
         }
     } = FontFallbackChain.Default;
 
-    /// <summary>Shapes one line into glyphs placed from a pen position and a baseline of zero.</summary>
+    /// <summary>Shapes a stretch of a line into glyphs placed from a pen position and a baseline of zero.</summary>
     /// <param name="face">The font face of the line.</param>
     /// <param name="size">The em size, in physical pixels.</param>
     /// <param name="text">The text, in logical order.</param>
     /// <param name="glyphs">The destination of the glyphs, left to right, which is replaced by a longer array when it is too short.</param>
+    /// <param name="glyphStart">The index of the first glyph to write.</param>
     /// <param name="runs">The destination of the stretches of glyphs of one face each, which is replaced by a longer array when it is too short.</param>
-    /// <returns>What the line measures, and how many glyphs and runs it has.</returns>
-    public ShapedLine Shape(FontFace face, float size, ReadOnlySpan<char> text, ref Glyph[] glyphs, ref FaceRun[] runs)
+    /// <param name="runStart">The index of the first run to write.</param>
+    /// <returns>What the text measures, and how many glyphs and runs it has.</returns>
+    public ShapedLine Shape(FontFace face, float size, ReadOnlySpan<char> text, ref Glyph[] glyphs, int glyphStart, ref FaceRun[] runs, int runStart)
     {
-        var count = Shape(face, size, text, ref glyphs, 0, out var advance, out var ink);
+        var count = ShapeAt(face, size, text, ref glyphs, glyphStart, out var advance, out var ink);
+        if (HasMissingGlyph(glyphs.AsSpan(glyphStart, count)) || (!face.HasColorGlyphs && EmojiPresentation.MayAppearIn(text)))
+        {
+            var stretches = Split(face, text);
+            if (stretches > 1 || !ReferenceEquals(_stretches[0].Face, face))
+                return ShapeStretches(face, size, text, stretches, ref glyphs, glyphStart, ref runs, runStart);
+        }
+
+        Reserve(ref runs, runStart + 1);
+        runs[runStart] = new FaceRun(face, count);
         var scale = size / face.UnitsPerEm;
-        var line = new ShapedLine(count, 0, advance, ink, face.Ascender * size / face.UnitsPerEm, (face.Ascender - face.Descender) * scale);
-        if (!HasMissingGlyph(glyphs.AsSpan(0, count)) && (face.HasColorGlyphs || !EmojiPresentation.MayAppearIn(text)))
-            return line;
 
-        var stretches = Split(face, text);
-        if (stretches == 1 && ReferenceEquals(_stretches[0].Face, face))
-            return line;
+        return new ShapedLine(count, 1, advance, ink, face.Ascender * size / face.UnitsPerEm, (face.Ascender - face.Descender) * scale);
+    }
 
-        return ShapeStretches(face, size, text, stretches, ref glyphs, ref runs);
+    /// <summary>Grows an array of runs to a length, doubling it so that text that grows seldom needs a new one.</summary>
+    /// <param name="runs">The array.</param>
+    /// <param name="length">The length it needs.</param>
+    private static void Reserve(ref FaceRun[] runs, int length)
+    {
+        if (runs.Length < length)
+            Array.Resize(ref runs, Math.Max(length, runs.Length * 2));
     }
 
     /// <summary>Gets whether shaping left a character without a glyph.</summary>
@@ -74,10 +90,10 @@ internal sealed class TextShaper(IFontSystem fonts)
         return false;
     }
 
-    /// <summary>Gets whether a line is written from right to left, which its first letter decides, as it decides how HarfBuzz shapes the whole line.</summary>
+    /// <summary>Gets whether text is written from right to left, which its first letter decides, as it decides how HarfBuzz shapes it.</summary>
     /// <param name="text">The line.</param>
     /// <returns><see langword="true"/> when the first letter belongs to a right-to-left script.</returns>
-    private static bool IsRightToLeft(ReadOnlySpan<char> text)
+    internal static bool IsRightToLeft(ReadOnlySpan<char> text)
     {
         foreach (var rune in text.EnumerateRunes())
         {
@@ -105,7 +121,7 @@ internal sealed class TextShaper(IFontSystem fonts)
     /// <param name="advance">The width of the text, in physical pixels.</param>
     /// <param name="ink">The rectangle that holds the ink of the text.</param>
     /// <returns>The number of glyphs.</returns>
-    private int Shape(FontFace face, float size, ReadOnlySpan<char> text, ref Glyph[] glyphs, int offset, out float advance, out Rect ink)
+    private int ShapeAt(FontFace face, float size, ReadOnlySpan<char> text, ref Glyph[] glyphs, int offset, out float advance, out Rect ink)
     {
         var count = fonts.Shape(face, size, text, glyphs.AsSpan(offset), out advance, out ink);
         if (count > glyphs.Length - offset)
@@ -153,12 +169,13 @@ internal sealed class TextShaper(IFontSystem fonts)
     /// <param name="text">The line.</param>
     /// <param name="count">The number of stretches.</param>
     /// <param name="glyphs">The destination of the glyphs.</param>
+    /// <param name="glyphStart">The index of the first glyph to write.</param>
     /// <param name="runs">The destination of the runs.</param>
+    /// <param name="runStart">The index of the first run to write.</param>
     /// <returns>The line.</returns>
-    private ShapedLine ShapeStretches(FontFace face, float size, ReadOnlySpan<char> text, int count, ref Glyph[] glyphs, ref FaceRun[] runs)
+    private ShapedLine ShapeStretches(FontFace face, float size, ReadOnlySpan<char> text, int count, ref Glyph[] glyphs, int glyphStart, ref FaceRun[] runs, int runStart)
     {
-        if (runs.Length < count)
-            runs = new FaceRun[Math.Max(count, runs.Length * 2)];
+        Reserve(ref runs, runStart + count);
 
         // The line keeps the room of its own font even where fallback fonts draw all of it, and grows for a taller one.
         var ascent = face.Ascender * size / face.UnitsPerEm;
@@ -173,8 +190,8 @@ internal sealed class TextShaper(IFontSystem fonts)
         for (var i = 0; i < count; i++)
         {
             var stretch = _stretches[isRightToLeft ? count - 1 - i : i];
-            var shaped = Shape(stretch.Face, size, text.Slice(stretch.Start, stretch.Length), ref glyphs, total, out var advance, out var ink);
-            foreach (ref var glyph in glyphs.AsSpan(total, shaped))
+            var shaped = ShapeAt(stretch.Face, size, text.Slice(stretch.Start, stretch.Length), ref glyphs, glyphStart + total, out var advance, out var ink);
+            foreach (ref var glyph in glyphs.AsSpan(glyphStart + total, shaped))
                 glyph = glyph with { X = pen + glyph.X };
 
             if (ink.Width > 0f && ink.Height > 0f)
@@ -187,7 +204,7 @@ internal sealed class TextShaper(IFontSystem fonts)
 
             ascent = Math.Max(ascent, stretch.Face.Ascender * size / stretch.Face.UnitsPerEm);
             descent = Math.Max(descent, -stretch.Face.Descender * size / stretch.Face.UnitsPerEm);
-            runs[i] = new FaceRun(stretch.Face, shaped);
+            runs[runStart + i] = new FaceRun(stretch.Face, shaped);
             total += shaped;
             pen += advance;
         }

@@ -123,7 +123,7 @@ public sealed partial class Window
         _isLayingOut = true;
         try
         {
-            Elements.LayOut();
+            Elements.LayOut(_shaper);
         }
         finally
         {

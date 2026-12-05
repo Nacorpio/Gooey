@@ -35,11 +35,12 @@
     }
   },
   "tokenStreaming": {
-    "description": "99th percentile frame time of the token stream Scenario (ADR-0012): one Text of a dense 1920 x 1080 window streamed to at 100 tokens per second, from the start of a frame until it is presented offscreen. The median of 11 runs after one warm-up run. Measured by eng/Measure-TokenStream.ps1.",
+    "description": "99th percentile frame time of the token stream Scenario (ADR-0012): one wrapped Text of a dense 1920 x 1080 window streamed to at 100 tokens per second, from the start of a frame until it is presented offscreen. The median of 11 runs after one warm-up run. Measured by eng/Measure-TokenStream.ps1. Since core-framework ticket 27 the reply wraps in a column, pushes the bar after it and is set in Segoe UI 12; before, it was one line of Segoe UI 14 that ran out of the window. The timing baselines below were recorded with that one line and have not been recorded again.",
     "budgetMilliseconds": 8,
     "tolerance": 0.25,
     "pairedTolerance": 0.25,
-    "newTokenAllocatedBytes": 101424,
+    "newTokenAllocatedBytes": 342888,
+    "newTokenAllocatedBytesReason": "Eight frames of the 1000 with a new token allocate, each because arrays of the streaming Text double: its glyphs to 2048, 4096 and 8192 (24600, 49176 and 98328 bytes), its words with their face runs and line items to 512 and 1024 (53320 and 106568 bytes), and its lines with where they were drawn to 16, 32 and 64 (1584, 3120 and 6192 bytes). Before core-framework ticket 27 the gate was 101424 bytes: the reply was one line and kept no words and no lines.",
     "baselines": {
       "reference": {
         "milliseconds": 2.46,

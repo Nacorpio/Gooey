@@ -1,6 +1,6 @@
 namespace Gooey;
 
-/// <summary>The primitive Element that draws one line of text, shaped with HarfBuzz and drawn from the Glyph Atlas, added to a window with <see cref="Window.AddText"/>.</summary>
+/// <summary>The primitive Element that draws text in lines, shaped with HarfBuzz and drawn from the Glyph Atlas, added to a window with <see cref="Window.AddText"/>.</summary>
 /// <remarks>
 /// <para>
 /// A Text is a small handle to Element data that the window stores in contiguous arrays (ADR-0003). Copying it copies
@@ -11,9 +11,24 @@ namespace Gooey;
 /// member of its handles that reads or changes it throws <see cref="InvalidOperationException"/>.
 /// </para>
 /// <para>
+/// Under a parent with a layout, a Text takes the width the layout gives it, breaks into lines that fit and is as high as
+/// those lines, so what follows it moves down as it grows. A Text without a layout above it is as wide as its content.
+/// A line break character ends a line either way. <see cref="Wrapping"/> keeps a Text on one line.
+/// </para>
+/// <para>
+/// Lines end where the <see cref="Window.LineBreaker"/> allows, by default as Unicode line breaking (UAX 14) says, and
+/// never inside a grapheme cluster. A word wider than the Text on its own is broken between grapheme clusters. The
+/// spaces that end a line take no room. Every line starts at the left edge; the words of a right-to-left paragraph
+/// follow each other from right to left, but the Unicode bidirectional algorithm is not applied beyond that.
+/// </para>
+/// <para>
+/// A tab is drawn as one space.
+/// </para>
+/// <para>
 /// Characters the font lacks, such as Chinese characters and symbols in a Latin font, are drawn from fallback fonts
-/// that <see cref="Window.FontFallback"/> chooses. They share the baseline of the line, which grows to the tallest
-/// ascender and the deepest descender of the fonts it uses, and each stretch of one font is a Glyph Run of its own.
+/// that <see cref="Window.FontFallback"/> chooses. They share the baseline of their line, which grows to the tallest
+/// ascender and the deepest descender of the fonts it uses, and each stretch of one font on a line is a Glyph Run of its
+/// own.
 /// </para>
 /// <para>
 /// Emoji are drawn in color by a color font of the Fallback Chain, whatever the font of the Text, and the color of the
@@ -21,10 +36,11 @@ namespace Gooey;
 /// from one font, which draws it as one picture where it has one.
 /// </para>
 /// <para>
-/// The text is shaped once, before the next frame, when <see cref="Content"/> or <see cref="Font"/> changes; changing
-/// <see cref="Color"/> or <see cref="Origin"/> reuses the shaped glyphs, and no other Text is shaped again. Changing a
-/// property to a new value presents one frame; setting the value it already has presents none. A Text may only be
-/// changed on its window's UI thread.
+/// The text is shaped before the next frame when <see cref="Content"/>, <see cref="Font"/> or <see cref="Wrapping"/>
+/// changes, one word at a time where it wraps, and words at an unchanged beginning of the content are not shaped again.
+/// Another width, <see cref="Color"/> or <see cref="Origin"/> reuses the shaped glyphs, and no other Text is shaped
+/// again. A change to some lines redraws those lines only. Changing a property to a new value presents one frame; setting
+/// the value it already has presents none. A Text may only be changed on its window's UI thread.
 /// </para>
 /// </remarks>
 /// <example>
@@ -50,7 +66,7 @@ public readonly partial struct Text : IEquatable<Text>
         _id = id;
     }
 
-    /// <summary>Gets or sets the text, drawn as one line.</summary>
+    /// <summary>Gets or sets the text, whose line break characters end lines unless <see cref="Wrapping"/> says otherwise.</summary>
     /// <exception cref="ArgumentNullException">The property is set to <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
     [SignalBindable]
@@ -58,6 +74,16 @@ public readonly partial struct Text : IEquatable<Text>
     {
         get => _window.Elements.Content(_id);
         set => _window.SetTextContent(_id, value);
+    }
+
+    /// <summary>Gets or sets whether the Text breaks into lines or stays on one. The default is <see cref="TextWrapping.Wrap"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The property is set to no value of <see cref="TextWrapping"/>.</exception>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    [SignalBindable]
+    public TextWrapping Wrapping
+    {
+        get => _window.Elements.Wrapping(_id);
+        set => _window.SetTextWrapping(_id, value);
     }
 
     /// <summary>Gets or sets the font, which must be installed on the operating system.</summary>
@@ -80,7 +106,7 @@ public readonly partial struct Text : IEquatable<Text>
         set => _window.SetElement(_id, ref _window.Elements.Fill(_id), value);
     }
 
-    /// <summary>Gets or sets the top-left corner the line is given, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
+    /// <summary>Gets or sets the top-left corner the Text is given, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
     /// <remarks>
     /// <para>A new origin moves every Element below the Text with it. Under a parent with a layout it is ignored.</para>
     /// </remarks>
@@ -97,7 +123,7 @@ public readonly partial struct Text : IEquatable<Text>
         set => _window.SetGivenPosition(_id, value);
     }
 
-    /// <summary>Gets the rectangle of the line: its <see cref="Origin"/>, which is measured from the parent, the advance of its glyphs, and the height from the tallest ascender to the deepest descender of its font and the fallback fonts it uses.</summary>
+    /// <summary>Gets the rectangle of the Text: its <see cref="Origin"/>, which is measured from the parent, the width of its longest line, and the height of its lines, each from the tallest ascender to the deepest descender of its fonts and rounded up to whole pixels but for the last.</summary>
     /// <remarks>
     /// <para>Under a parent with a layout it is the rectangle the layout gave the Text.</para>
     /// </remarks>

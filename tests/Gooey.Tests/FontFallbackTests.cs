@@ -108,9 +108,9 @@ public sealed class FontFallbackTests
         await Assert.That(scene.Runs()).IsEqualTo("Symbols:★");
     }
 
-    /// <summary>Checks that a Text whose font has every character is shaped in one call and no fallback is looked for.</summary>
+    /// <summary>Checks that a Text whose font has every character is shaped in one call for each word and no fallback is looked for.</summary>
     [Test]
-    public async Task A_text_that_needs_no_fallback_is_shaped_once_and_looks_for_none()
+    public async Task A_text_that_needs_no_fallback_is_shaped_once_for_each_word_and_looks_for_none()
     {
         using var scene = new Scene();
         var strategy = new RecordingStrategy(_families);
@@ -123,7 +123,7 @@ public sealed class FontFallbackTests
         text.Content = "other text";
         scene.RenderFrames();
 
-        await Assert.That(scene.Fonts.ShapeCalls - calls).IsEqualTo(1);
+        await Assert.That(scene.Fonts.ShapeCalls - calls).IsEqualTo(2);
         await Assert.That(scene.Fonts.GlyphQuestions).IsEqualTo(0);
         await Assert.That(strategy.Clusters).IsEmpty();
         await Assert.That(text.Bounds).IsEqualTo(new Rect(0f, 0f, 50f, 10f));
@@ -314,7 +314,7 @@ public sealed class FontFallbackTests
         scene.Window.AddText(new Point(0f, 0f), "אב 12", _latin, Color.Black);
         scene.RenderFrames();
 
-        await Assert.That(scene.Runs()).IsEqualTo("Latin: 12 Hebrew:אב");
+        await Assert.That(scene.Runs()).IsEqualTo("Latin:12  Hebrew:אב");
     }
 
     /// <summary>Checks that every run of a mixed Text stays at its place among the Boxes, and takes its color.</summary>

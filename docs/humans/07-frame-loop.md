@@ -51,7 +51,7 @@ sequenceDiagram
     App->>UI: window.Background = blue
     UI->>OS: RequestFrame() (coalesced)
     OS->>UI: OnFrameRequested()
-    UI->>UI: shape changed Texts, run Layout, build an<br/>immutable FramePacket with the Damage of what changed
+    UI->>UI: shape changed Texts, run Layout, break lines,<br/>build an immutable FramePacket with the Damage of what changed
     UI->>RT: hand over the packet (a newer one replaces an unclaimed one)
     RT->>GPU: WaitUntilReady() (waitable swap chain)
     RT->>GPU: Render(packet): redraw the damaged regions, present
@@ -71,7 +71,7 @@ platform.Run();
 - When the UI thread waits for the render thread (`window.Flush()`, closing the window), it waits through `IPlatform.Wait`, which keeps handling the messages a swap chain sends to its window, so the two threads cannot deadlock.
 - `window.Timeline` counts presented frames and keeps, per frame, the time and bytes allocated on each thread, and the `Stopwatch` timestamp at which presenting finished. The NativeAOT smoke app times its cold start from the first frame's timestamp (see `03-rendering.md`).
 - Each frame starts by draining `window.FrameQueue`, so Signal writes from other threads land before the frame is built, never in the middle of it. The first write to enter an empty queue requests a frame; if the drain changes nothing, no frame is presented. A Hot Reload update waits in the same queue, so Components are mounted again at a frame boundary (see `10-developer-tools.md`).
-- Before it records the draw list, the frame shapes the Texts that changed, then runs Layout where a change affects it. A Layout that throws fails the frame after it is handed over (see `02-elements-and-components.md`).
+- Before it records the draw list, the frame shapes what changed of the Texts, runs Layout where a change affects it, then breaks each Text into lines at the width it got. A Layout that throws fails the frame after it is handed over (see `02-elements-and-components.md`).
 - Right after the drain, the frame runs the Wake-ups of `window.AnimationClock` that are due (see below).
 
 ## Wake-ups
