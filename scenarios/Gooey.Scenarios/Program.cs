@@ -9,6 +9,9 @@ if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045))
     return 1;
 }
 
+if (args.Contains("--glyph-churn"))
+    return GlyphChurnRun.Run(!args.Contains("--hardware"));
+
 // The first two seconds rasterize the glyphs and grow the buffers, so only the ten seconds after them are measured.
 const int WarmUpTicks = 2 * TokenStreamScenario.TicksPerSecond;
 const int MeasuredTicks = 10 * TokenStreamScenario.TicksPerSecond;

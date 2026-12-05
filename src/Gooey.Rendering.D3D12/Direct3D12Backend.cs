@@ -38,6 +38,9 @@ public sealed class Direct3D12Backend : IGpuBackend, IFrameCapture
     /// <summary>Gets or sets whether surfaces use the WARP software adapter even when a hardware adapter exists, so frames render the same on every machine. The default is <see langword="false"/>.</summary>
     public bool UseWarp { get; init; }
 
+    /// <summary>Gets or sets the Strategy that picks the glyphs that leave a surface's Glyph Atlas when it is full. The default is <see cref="LeastRecentGlyphEvictionStrategy.Default"/>.</summary>
+    public IGlyphEvictionStrategy GlyphEviction { get; init; } = LeastRecentGlyphEvictionStrategy.Default;
+
     /// <inheritdoc/>
     /// <remarks>
     /// <para>
@@ -82,9 +85,9 @@ public sealed class Direct3D12Backend : IGpuBackend, IFrameCapture
         switch (surface.Kind)
         {
             case NativeSurfaceKind.Win32Window:
-                return new Direct3D12Surface(TakeDevice(), surface.Handle, size);
+                return new Direct3D12Surface(TakeDevice(), surface.Handle, size, GlyphEviction);
             case NativeSurfaceKind.None:
-                var offscreen = new Direct3D12OffscreenSurface(TakeDevice(), size);
+                var offscreen = new Direct3D12OffscreenSurface(TakeDevice(), size, GlyphEviction);
                 _offscreen = offscreen;
 
                 return offscreen;

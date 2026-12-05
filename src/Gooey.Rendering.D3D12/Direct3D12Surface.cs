@@ -102,8 +102,9 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
     /// <param name="gpu">The factory, device and queue, which the surface releases.</param>
     /// <param name="hwnd">The window to present into.</param>
     /// <param name="size">The initial size of the swap chain, in physical pixels.</param>
+    /// <param name="eviction">Picks the glyphs that leave the Glyph Atlas when it is full.</param>
     /// <exception cref="COMException">Direct3D 12 or DXGI failed.</exception>
-    public Direct3D12Surface(Direct3D12Device gpu, nint hwnd, PixelSize size)
+    public Direct3D12Surface(Direct3D12Device gpu, nint hwnd, PixelSize size, IGlyphEvictionStrategy eviction)
     {
         _size = size;
         _device = gpu.Device;
@@ -165,7 +166,7 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
         ThrowIfFailed(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof<ID3D12Fence>(), (void**)&fence));
         _fence = fence;
         _fenceEvent = CreateEventW(null, false, false, null);
-        _drawList = new DrawListRenderer(_device, Format, SrgbFormat, BufferCount);
+        _drawList = new DrawListRenderer(_device, Format, SrgbFormat, BufferCount, eviction);
 
         AcquireBuffers();
     }
@@ -227,6 +228,9 @@ internal sealed unsafe class Direct3D12Surface : IGpuSurface
 
     /// <inheritdoc/>
     public PictureStatistics Pictures => _drawList.Pictures;
+
+    /// <inheritdoc/>
+    public GlyphStatistics Glyphs => _drawList.Glyphs;
 
     /// <summary>Executes the recorded command list, presents, and marks the end of the frame on the fence.</summary>
     /// <param name="index">The index of the swap chain buffer the frame drew into.</param>

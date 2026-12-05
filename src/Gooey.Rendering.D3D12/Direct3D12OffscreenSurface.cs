@@ -106,8 +106,9 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
     /// <summary>Creates a render target of the given size, taking over a device and its queue.</summary>
     /// <param name="gpu">The factory, device and queue, which the surface releases.</param>
     /// <param name="size">The initial size of the render target, in physical pixels.</param>
+    /// <param name="eviction">Picks the glyphs that leave the Glyph Atlas when it is full.</param>
     /// <exception cref="COMException">Direct3D 12 failed.</exception>
-    public Direct3D12OffscreenSurface(Direct3D12Device gpu, PixelSize size)
+    public Direct3D12OffscreenSurface(Direct3D12Device gpu, PixelSize size, IGlyphEvictionStrategy eviction)
     {
         gpu.Factory->Release();
         _device = gpu.Device;
@@ -133,7 +134,7 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
         Direct3D12Surface.ThrowIfFailed(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof<ID3D12Fence>(), (void**)&fence));
         _fence = fence;
         _fenceEvent = CreateEventW(null, false, false, null);
-        _drawList = new DrawListRenderer(_device, Format, SrgbFormat, 1);
+        _drawList = new DrawListRenderer(_device, Format, SrgbFormat, 1, eviction);
 
         CreateTargets(size.IsEmpty ? new PixelSize(1, 1) : size);
     }
@@ -196,6 +197,9 @@ internal sealed unsafe class Direct3D12OffscreenSurface : IGpuSurface
 
     /// <inheritdoc/>
     public PictureStatistics Pictures => _drawList.Pictures;
+
+    /// <inheritdoc/>
+    public GlyphStatistics Glyphs => _drawList.Glyphs;
 
     /// <summary>Copies the pixels of the last rendered frame.</summary>
     /// <returns>The frame's pixels, converted to red, green, blue and alpha order.</returns>
