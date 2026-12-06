@@ -293,6 +293,110 @@ internal sealed unsafe class GlyphAtlas : IDisposable
     }
 
     /// <summary>Probe.</summary>
+    /// <param name="factory">Probe.</param>
+    /// <param name="face">Probe.</param>
+    /// <param name="size">Probe.</param>
+    /// <param name="glyph">Probe.</param>
+    /// <param name="offset">Probe.</param>
+    /// <param name="bounds">Probe.</param>
+    /// <returns>Probe.</returns>
+    private static byte[] Raster(IDWriteFactory2* factory, IDWriteFontFace* face, float size, ushort glyph, float offset, out RECT bounds)
+    {
+        var advance = 0f;
+        var run = new DWRITE_GLYPH_RUN { fontFace = face, fontEmSize = size, glyphCount = 1, glyphIndices = &glyph, glyphAdvances = &advance };
+        IDWriteGlyphRunAnalysis* analysis;
+        Direct3D12Surface.ThrowIfFailed(factory->CreateGlyphRunAnalysis(&run, null, DWRITE_RENDERING_MODE.DWRITE_RENDERING_MODE_NATURAL,
+            DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL, DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
+            DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, offset, 0f, &analysis));
+        try
+        {
+            RECT b;
+            Direct3D12Surface.ThrowIfFailed(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b));
+            var data = new byte[Math.Max(0, (b.right - b.left) * (b.bottom - b.top))];
+            fixed (byte* p = data)
+                Direct3D12Surface.ThrowIfFailed(analysis->CreateAlphaTexture(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b, p, (uint)data.Length));
+
+            bounds = b;
+
+            return data;
+        }
+        finally
+        {
+            analysis->Release();
+        }
+    }
+
+    /// <summary>Probe.</summary>
+    /// <param name="name">Probe.</param>
+    /// <param name="first">Probe.</param>
+    /// <param name="bounds">Probe.</param>
+    /// <param name="other">Probe.</param>
+    /// <param name="otherBounds">Probe.</param>
+    private static void Compare(string name, ReadOnlySpan<byte> first, RECT bounds, byte[] other, RECT otherBounds)
+    {
+        var same = bounds.left == otherBounds.left && bounds.top == otherBounds.top && bounds.right == otherBounds.right && bounds.bottom == otherBounds.bottom && first.SequenceEqual(other);
+        GlyphProbe.Experiments.AddOrUpdate(name + (same ? "_same" : "_DIFF"), 1, static (_, v) => v + 1);
+    }
+
+    /// <summary>Probe.</summary>
+    /// <param name="face">Probe.</param>
+    /// <param name="key">Probe.</param>
+    /// <param name="bounds">Probe.</param>
+    /// <param name="first">Probe.</param>
+    private void Experiments(IDWriteFontFace* face, GlyphKey key, RECT bounds, ReadOnlySpan<byte> first)
+    {
+        var mine = first.ToArray();
+        var factory = _factory;
+        var faceBits = (nint)face;
+        var path = key.Face.File.Path;
+        var index = key.Face.File.FaceIndex;
+        var size = key.Size;
+        var glyph = key.Glyph;
+        var offsetThread = 0f;
+        Compare("eps", mine, bounds, Raster(factory, face, size, glyph, 0.0001f, out var b1), b1);
+
+        byte[]? other = null;
+        RECT b2 = default;
+        var thread = new Thread(() =>
+        {
+            other = Raster((IDWriteFactory2*)(nint)factory, (IDWriteFontFace*)faceBits, size, glyph, offsetThread, out b2);
+        });
+        thread.Start();
+        thread.Join();
+        Compare("thread", mine, bounds, other!, b2);
+
+        IDWriteFontFile* file;
+        fixed (char* p = path)
+            Direct3D12Surface.ThrowIfFailed(factory->CreateFontFileReference(p, null, &file));
+
+        BOOL isSupported;
+        DWRITE_FONT_FILE_TYPE fileType;
+        DWRITE_FONT_FACE_TYPE faceType;
+        uint faceCount;
+        Direct3D12Surface.ThrowIfFailed(file->Analyze(&isSupported, &fileType, &faceType, &faceCount));
+        IDWriteFontFace* fresh;
+        Direct3D12Surface.ThrowIfFailed(factory->CreateFontFace(faceType, 1, &file, (uint)index, DWRITE_FONT_SIMULATIONS.DWRITE_FONT_SIMULATIONS_NONE, &fresh));
+        Compare("newface", mine, bounds, Raster(factory, fresh, size, glyph, 0f, out var b3), b3);
+
+        IDWriteFactory2* isolated;
+        Direct3D12Surface.ThrowIfFailed(DWriteCreateFactory(DWRITE_FACTORY_TYPE.DWRITE_FACTORY_TYPE_ISOLATED, __uuidof<IDWriteFactory2>(), (IUnknown**)&isolated));
+        IDWriteFontFile* file2;
+        fixed (char* p = path)
+            Direct3D12Surface.ThrowIfFailed(isolated->CreateFontFileReference(p, null, &file2));
+
+        IDWriteFontFace* fresh2;
+        Direct3D12Surface.ThrowIfFailed(isolated->CreateFontFace(faceType, 1, &file2, (uint)index, DWRITE_FONT_SIMULATIONS.DWRITE_FONT_SIMULATIONS_NONE, &fresh2));
+        var viaIsolated = Raster(isolated, fresh2, size, glyph, 0f, out var b4);
+        Compare("isolated", mine, bounds, viaIsolated, b4);
+        Compare("isolated_twice", viaIsolated, b4, Raster(isolated, fresh2, size, glyph, 0f, out var b5), b5);
+        fresh2->Release();
+        file2->Release();
+        isolated->Release();
+        fresh->Release();
+        file->Release();
+    }
+
+    /// <summary>Probe.</summary>
     /// <param name="face">Probe.</param>
     /// <param name="key">Probe.</param>
     /// <param name="bounds">Probe.</param>
@@ -342,6 +446,9 @@ internal sealed unsafe class GlyphAtlas : IDisposable
 
             var hash = GlyphProbe.Hash(first) ^ ((long)bounds.left << 40) ^ ((long)bounds.top << 20) ^ bounds.right ^ ((long)bounds.bottom << 10);
             GlyphProbe.Record(name, hash, first.ToArray(), bounds.right - bounds.left, $"a{GetHashCode() % 10000}t{Environment.CurrentManagedThreadId}e{Evicted}");
+            if (key.Glyph == 36 && key.Bin == 0)
+                Experiments(face, key, bounds, first);
+
             var seen = GlyphProbe.Seen.AddOrUpdate(name, (hash, 1), (_, old) => (old.Hash, old.Count + 1));
             if (seen.Hash != hash)
             {

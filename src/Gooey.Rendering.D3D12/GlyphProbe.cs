@@ -21,6 +21,9 @@ public static class GlyphProbe
     public static long CrossTime;
 
     /// <summary>Probe.</summary>
+    public static readonly ConcurrentDictionary<string, int> Experiments = new();
+
+    /// <summary>Probe.</summary>
     public static readonly ConcurrentDictionary<string, KeyState> States = new();
 
     /// <summary>Probe.</summary>
@@ -85,6 +88,8 @@ public static class GlyphProbe
                     lines.Add($"SEQ {name}: {string.Join(" ", state.Sequence)}");
             }
         }
+
+        lines.Add("EXP " + string.Join(" ", Experiments.OrderBy(static e => e.Key).Select(static e => $"{e.Key}={e.Value}")));
 
         return string.Join("\n", lines);
     }
