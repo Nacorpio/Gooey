@@ -308,6 +308,9 @@ public sealed class GlyphAtlasEvictionTests
 
     private static string _vals = "";
 
+    [ThreadStatic]
+    private static string? _lastHash;
+
     /// <summary>The bytes of the coverage page.</summary>
     private const long GlyphPageBytes = 2048 * 2048;
 
@@ -438,6 +441,7 @@ public sealed class GlyphAtlasEvictionTests
         public List<int> Differences(FrameImage image, IFontSystem? fonts)
         {
             var differences = new List<int>();
+            var firstHash = _lastHash;
             for (var first = 0; first < cells.Count; first += columns)
             {
                 // A row of cells at a time, with the transparent Box that the first row of the grid has.
@@ -479,6 +483,7 @@ public sealed class GlyphAtlasEvictionTests
 
             if (_probe.Count > 0 && differences.Count > 0)
             {
+                _probe.Add($"first grid hashes {firstHash}");
                 using var again = AtlasWindow.Open(Size, fonts);
                 AddTo(again.Window, 0, cells.Count, default);
                 again.Render();
@@ -574,7 +579,12 @@ public sealed class GlyphAtlasEvictionTests
 
         /// <summary>Copies the pixels of the last presented frame.</summary>
         /// <returns>The pixels.</returns>
-        public FrameImage Capture() => _gpu.CaptureLastFrame();
+        public FrameImage Capture()
+        {
+            _lastHash = $"{Latest.Glyphs.UploadHash}/{Latest.Glyphs.InstanceHash}";
+
+            return _gpu.CaptureLastFrame();
+        }
 
         /// <inheritdoc/>
         public void Dispose() => Window.Dispose();
