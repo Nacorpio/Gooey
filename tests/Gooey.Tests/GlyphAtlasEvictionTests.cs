@@ -455,6 +455,27 @@ public sealed class GlyphAtlasEvictionTests
                 }
             }
 
+            if (_probe.Count > 0 && differences.Count > 0)
+            {
+                using var again = AtlasWindow.Open(Size, fonts);
+                AddTo(again.Window, 0, cells.Count, default);
+                again.Render();
+                var second = again.Capture();
+                _probe.Add($"regrid identical to first grid: {second.Pixels.SequenceEqual(image.Pixels)}; evicted {again.Latest.Glyphs.Evicted}");
+                var f = differences[0] / columns * columns;
+                using var r1 = AtlasWindow.Open(new PixelSize(columns * cellSize.Width, cellSize.Height), fonts);
+                using var r2 = AtlasWindow.Open(new PixelSize(columns * cellSize.Width, cellSize.Height), fonts);
+                for (var i = 0; i < Math.Min(columns, cells.Count - f); i++)
+                {
+                    AddCell(r1.Window, f + i, new Point(i * cellSize.Width, 0f));
+                    AddCell(r2.Window, f + i, new Point(i * cellSize.Width, 0f));
+                }
+
+                r1.Render();
+                r2.Render();
+                _probe.Add($"two fresh row references identical: {r1.Capture().Pixels.SequenceEqual(r2.Capture().Pixels)}");
+            }
+
             if (_probe.Count > 0)
                 throw new InvalidOperationException(string.Join("\n", _probe));
 
