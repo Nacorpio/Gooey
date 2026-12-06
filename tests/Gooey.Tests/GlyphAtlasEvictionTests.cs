@@ -68,41 +68,79 @@ public sealed class GlyphAtlasEvictionTests
     private static extern int _controlfp_s(out uint current, uint newValue, uint mask);
 
     /// <summary>Probe.</summary>
-    [Test]
-    public async Task Probe_steps()
+    /// <param name="mode">Probe.</param>
+    /// <returns>Probe.</returns>
+    private static async Task StepsAsync(string mode)
     {
         var path = @"C:\Windows\Fonts\segoeui.ttf";
         var report = new List<string>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         void Mark(string label)
         {
             _controlfp_s(out var fp, 0, 0);
             var seq = GlyphProbe.Sequence(path, new[] { 230f });
             var tag = seq[(seq.IndexOf("A,A=", StringComparison.Ordinal) + 4)..][..4];
-            report.Add($"STEP {label}: A@230={tag} fp={fp:x8}");
+            report.Add($"STEP {mode} {label}: A@230={tag} fp={fp:x8} t={clock.ElapsedMilliseconds}ms");
         }
 
         Mark("s0 cold");
-        var platform = new HeadlessPlatform();
-        Mark("s1 platform created");
-        var gpu = new Direct3D12Backend { UseWarp = true };
-        Mark("s2 backend created");
-        var window = new Window(platform, gpu, new WindowOptions("Probe", new PixelSize(320, 320)));
-        Mark("s3 window created");
-        window.AddText(new Point(8f, 8f), "ABC", new Font("Segoe UI", 30f), Color.Black);
-        Mark("s4 text added");
-        platform.RunPendingFrames();
-        Mark("s5 frame run");
-        window.Flush();
-        Mark("s6 flushed");
-        gpu.CaptureLastFrame();
-        Mark("s7 captured");
-        window.Dispose();
-        Mark("s8 disposed");
+        if (mode == "shaders")
+        {
+            GlyphProbe.CompileShaders();
+            Mark("s1 shaders compiled");
+            await Task.Delay(1500);
+            Mark("s2 after 1.5s");
+        }
+        else if (mode == "idle")
+        {
+            for (var i = 1; i <= 4; i++)
+            {
+                await Task.Delay(1000);
+                Mark($"s{i} idle");
+            }
+        }
+        else
+        {
+            var platform = new HeadlessPlatform();
+            var gpu = new Direct3D12Backend { UseWarp = true };
+            var window = new Window(platform, gpu, new WindowOptions("Probe", new PixelSize(320, 320)));
+            if (mode == "text")
+                window.AddText(new Point(8f, 8f), "ABC", new Font("Segoe UI", 30f), Color.Black);
+            else
+                window.AddBox(new Rect(8f, 8f, 100f, 100f), Color.Black);
 
-        await Task.CompletedTask;
+            Mark("s1 window with content");
+            platform.RunPendingFrames();
+            Mark("s2 frame run");
+            window.Flush();
+            Mark("s3 flushed");
+            await Task.Delay(1000);
+            Mark("s4 after 1s");
+            window.Dispose();
+        }
 
         throw new InvalidOperationException("RESULT\n" + string.Join("\n", report));
     }
+
+    /// <summary>Probe.</summary>
+    /// <returns>Probe.</returns>
+    [Test]
+    public Task Probe_steps_text() => StepsAsync("text");
+
+    /// <summary>Probe.</summary>
+    /// <returns>Probe.</returns>
+    [Test]
+    public Task Probe_steps_box() => StepsAsync("box");
+
+    /// <summary>Probe.</summary>
+    /// <returns>Probe.</returns>
+    [Test]
+    public Task Probe_steps_shaders() => StepsAsync("shaders");
+
+    /// <summary>Probe.</summary>
+    /// <returns>Probe.</returns>
+    [Test]
+    public Task Probe_steps_idle() => StepsAsync("idle");
 
     /// <summary>Probe.</summary>
     [Test]

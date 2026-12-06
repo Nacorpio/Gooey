@@ -111,6 +111,9 @@ public static unsafe class GlyphProbe
     }
 
     /// <summary>Probe.</summary>
+    public static void CompileShaders() => GlyphRenderer.CompileShaders();
+
+    /// <summary>Probe.</summary>
     /// <param name="label">Probe.</param>
     /// <param name="path">Probe.</param>
     /// <param name="sizes">Probe.</param>
