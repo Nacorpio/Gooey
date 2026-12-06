@@ -132,13 +132,24 @@ public sealed class GlyphAtlasEvictionTests
         var report = new List<string>();
         var last = "";
         var collection = false;
-        while (clock.ElapsedMilliseconds < 12000)
+        var lastOther = "";
+        while (clock.ElapsedMilliseconds < 8000)
         {
             var tag = GlyphProbe.One(path, 230f);
             if (tag != last)
             {
                 report.Add($"POLL t={clock.ElapsedMilliseconds}ms A@230={tag}");
                 last = tag;
+            }
+
+            if (clock.ElapsedMilliseconds >= 2500)
+            {
+                var other = GlyphProbe.One(path, 209f);
+                if (other != lastOther)
+                {
+                    report.Add($"POLL t={clock.ElapsedMilliseconds}ms A@209={other}");
+                    lastOther = other;
+                }
             }
 
             if (!collection && clock.ElapsedMilliseconds >= 600)
