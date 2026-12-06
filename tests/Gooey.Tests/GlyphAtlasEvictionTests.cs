@@ -13,6 +13,11 @@ using Gooey.Testing;
 /// whatever glyphs the fonts of the machine have. They need Segoe UI, which every Windows has, and the color font the
 /// tests carry.
 /// </para>
+/// <para>
+/// A frame that rasterizes many new glyphs at once, as the Coverage Scene does, can differ from references drawn a moment
+/// later by a few pixels, because DirectWrite rasterizes a glyph it has just met in a slightly different way
+/// (<see cref="DirectWriteSettling"/>). The tests therefore draw the scene once before they begin.
+/// </para>
 /// </remarks>
 [SupportedOSPlatform("windows10.0.19045")]
 public sealed class GlyphAtlasEvictionTests
@@ -282,6 +287,14 @@ public sealed class GlyphAtlasEvictionTests
         await Assert.That(big.Render).Throws<InvalidOperationException>().WithMessageContaining(nameof(EveryRow));
     }
 
+    /// <summary>Settles DirectWrite for the Coverage Scene once per process, however many tests draw it.</summary>
+    private static readonly Lazy<bool> _coverageSettled = new(static () =>
+    {
+        NewCoverageScene().Settle(null);
+
+        return true;
+    });
+
     /// <summary>The bytes of the coverage page.</summary>
     private const long GlyphPageBytes = 2048 * 2048;
 
@@ -314,9 +327,18 @@ public sealed class GlyphAtlasEvictionTests
         return headless.Capture();
     }
 
-    /// <summary>Helper: builds a grid of Texts of large capitals, each at a size of its own, that together need more than the coverage page.</summary>
+    /// <summary>Helper: builds the Coverage Scene, once DirectWrite rasterizes its glyphs the same way for good.</summary>
     /// <returns>The scene.</returns>
     private static GridScene CoverageScene()
+    {
+        _ = _coverageSettled.Value;
+
+        return NewCoverageScene();
+    }
+
+    /// <summary>Helper: builds a grid of Texts of large capitals, each at a size of its own, that together need more than the coverage page.</summary>
+    /// <returns>The scene.</returns>
+    private static GridScene NewCoverageScene()
     {
         var cells = new List<(string Content, Font Font)>();
         for (var i = 0; i < 48; i++)
@@ -414,18 +436,9 @@ public sealed class GlyphAtlasEvictionTests
             var differences = new List<int>();
             for (var first = 0; first < cells.Count; first += columns)
             {
-                // A row of cells at a time, with the transparent Box that the first row of the grid has.
                 var count = Math.Min(columns, cells.Count - first);
                 var row = first / columns;
-                using var window = AtlasWindow.Open(new PixelSize(columns * cellSize.Width, cellSize.Height), fonts);
-                for (var i = 0; i < count; i++)
-                    AddCell(window.Window, first + i, new Point(i * cellSize.Width, 0f));
-
-                window.Render();
-                if (window.Latest.Glyphs.Evicted != 0)
-                    throw new InvalidOperationException("A reference filled its atlas.");
-
-                var expected = window.Capture();
+                var expected = RenderRow(first, fonts);
                 for (var i = 0; i < count; i++)
                 {
                     if (!Matches(image, expected, i * cellSize.Width, row * cellSize.Height))
@@ -434,6 +447,31 @@ public sealed class GlyphAtlasEvictionTests
             }
 
             return differences;
+        }
+
+        /// <summary>Draws the cells a row at a time until DirectWrite has settled on how it rasterizes their glyphs.</summary>
+        /// <param name="fonts">The font system, or <see langword="null"/> for that of Windows.</param>
+        /// <exception cref="InvalidOperationException">DirectWrite did not settle in a minute.</exception>
+        public void Settle(IFontSystem? fonts) =>
+            DirectWriteSettling.Settle((cells.Count + columns - 1) / columns, row => RenderRow(row * columns, fonts));
+
+        /// <summary>Draws a row of cells in a window whose atlas never fills, with the transparent Box that the first row of the grid has.</summary>
+        /// <param name="first">The index of the first cell of the row.</param>
+        /// <param name="fonts">The font system, or <see langword="null"/> for that of Windows.</param>
+        /// <returns>The frame.</returns>
+        /// <exception cref="InvalidOperationException">The atlas of the window filled.</exception>
+        private FrameImage RenderRow(int first, IFontSystem? fonts)
+        {
+            var count = Math.Min(columns, cells.Count - first);
+            using var window = AtlasWindow.Open(new PixelSize(columns * cellSize.Width, cellSize.Height), fonts);
+            for (var i = 0; i < count; i++)
+                AddCell(window.Window, first + i, new Point(i * cellSize.Width, 0f));
+
+            window.Render();
+            if (window.Latest.Glyphs.Evicted != 0)
+                throw new InvalidOperationException("A reference filled its atlas.");
+
+            return window.Capture();
         }
 
         /// <summary>Gets whether a cell of a frame of the grid has the pixels of a cell of a frame of one row.</summary>
