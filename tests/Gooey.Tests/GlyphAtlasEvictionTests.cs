@@ -66,6 +66,46 @@ public sealed class GlyphAtlasEvictionTests
 
     /// <summary>Probe.</summary>
     [Test]
+    public async Task Probe_timeline()
+    {
+        var path = @"C:\Windows\Fonts\segoeui.ttf";
+        var sizes = new[] { 230f, 209f };
+        var report = new List<string>();
+        void Point(string label)
+        {
+            var here = GlyphProbe.Sequence(path, sizes).Replace("\n", " | ");
+            string there = "";
+            var thread = new Thread(() => there = GlyphProbe.Sequence(path, sizes).Replace("\n", " | "));
+            thread.Start();
+            thread.Join();
+            report.Add($"TL {label}: test-thread [{here}]\nTL {label}: new-thread  [{there}]");
+        }
+
+        Point("p0 cold");
+        using (var headless = HeadlessWindow.OpenOnWarp(_glyphWindow))
+        {
+            headless.Window.AddText(new Point(8f, 8f), "ABC", new Font("Segoe UI", 30f), Color.Black);
+            headless.RenderFrames();
+            Point("p1 window open and rendered");
+        }
+
+        Point("p2 window disposed");
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        await Task.Delay(1000);
+        Point("p3 after gc and 1s");
+        using (var headless = HeadlessWindow.OpenOnWarp(_glyphWindow))
+        {
+            headless.Window.AddText(new Point(8f, 8f), "ABC", new Font("Segoe UI", 230f), Color.Black);
+            headless.RenderFrames();
+            Point("p4 second window rendered 230px text");
+        }
+
+        throw new InvalidOperationException("RESULT\n" + string.Join("\n", report));
+    }
+
+    /// <summary>Probe.</summary>
+    [Test]
     public async Task Probe_rasterization_is_deterministic()
     {
         var scene = CoverageScene();
