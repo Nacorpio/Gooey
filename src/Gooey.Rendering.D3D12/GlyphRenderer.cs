@@ -758,7 +758,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
                     PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = 1,
                     SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 3 },
+                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 4 },
                 };
                 desc.RTVFormats[0] = srgbFormat;
                 desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
