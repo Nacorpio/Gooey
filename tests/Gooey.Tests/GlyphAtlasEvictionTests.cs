@@ -64,6 +64,22 @@ public sealed class GlyphAtlasEvictionTests
         await Assert.That(Latest(headless.Timeline).Glyphs.Pages).IsEqualTo(1);
     }
 
+    /// <summary>Probe.</summary>
+    [Test]
+    public async Task Probe_rasterization_is_deterministic()
+    {
+        var scene = CoverageScene();
+        using var big = AtlasWindow.Open(scene.Size);
+        scene.AddTo(big.Window, 0, scene.Cells.Count, default);
+        big.Render();
+        var image = big.Capture();
+        var afterGrid = $"total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}";
+        var differences = scene.Differences(image, null);
+        await Task.CompletedTask;
+
+        throw new InvalidOperationException($"RESULT differences=[{string.Join(",", differences)}] afterGrid {afterGrid}; final total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}\n" + string.Join("\n", GlyphProbe.Log.Take(40)));
+    }
+
     /// <summary>
     /// Checks that one frame that needs more glyphs than the coverage page holds draws all of them, back to front with
     /// the Boxes and Images between them, also where a Glyph Run is split between two draw passes.

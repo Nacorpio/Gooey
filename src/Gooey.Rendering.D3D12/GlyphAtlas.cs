@@ -271,6 +271,7 @@ internal sealed unsafe class GlyphAtlas : IDisposable
                 Direct3D12Surface.ThrowIfFailed(analysis->CreateAlphaTexture(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &bounds, scratch, (uint)(width * height)));
 
             var pixels = _scratch.AsSpan(0, width * height);
+            Probe(face, key, bounds, pixels);
             var row = _pages[0].TryAdd(pixels, width, height, out var x, out var y);
             if (row is null)
             {
@@ -284,6 +285,68 @@ internal sealed unsafe class GlyphAtlas : IDisposable
             Add(key, new Entry(image, row));
 
             return true;
+        }
+        finally
+        {
+            analysis->Release();
+        }
+    }
+
+    /// <summary>Probe.</summary>
+    /// <param name="face">Probe.</param>
+    /// <param name="key">Probe.</param>
+    /// <param name="bounds">Probe.</param>
+    /// <param name="first">Probe.</param>
+    private void Probe(IDWriteFontFace* face, GlyphKey key, RECT bounds, ReadOnlySpan<byte> first)
+    {
+        Interlocked.Increment(ref GlyphProbe.Total);
+        var glyph = key.Glyph;
+        var advance = 0f;
+        var run = new DWRITE_GLYPH_RUN { fontFace = face, fontEmSize = key.Size, glyphCount = 1, glyphIndices = &glyph, glyphAdvances = &advance };
+        IDWriteGlyphRunAnalysis* analysis;
+        Direct3D12Surface.ThrowIfFailed(_factory->CreateGlyphRunAnalysis(&run, null, DWRITE_RENDERING_MODE.DWRITE_RENDERING_MODE_NATURAL,
+            DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL, DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
+            DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, (float)key.Bin / SubpixelBins, 0f, &analysis));
+        try
+        {
+            RECT b2;
+            Direct3D12Surface.ThrowIfFailed(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b2));
+            var again = new byte[first.Length];
+            var same = b2.left == bounds.left && b2.top == bounds.top && b2.right == bounds.right && b2.bottom == bounds.bottom;
+            if (same)
+            {
+                fixed (byte* p = again)
+                    Direct3D12Surface.ThrowIfFailed(analysis->CreateAlphaTexture(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b2, p, (uint)again.Length));
+            }
+
+            var name = $"{key.Size:R}/{key.Glyph}/{key.Bin}";
+            if (!same || !first.SequenceEqual(again))
+            {
+                Interlocked.Increment(ref GlyphProbe.Immediate);
+                var n = 0;
+                var max = 0;
+                if (same)
+                {
+                    for (var i = 0; i < again.Length; i++)
+                    {
+                        if (again[i] != first[i])
+                        {
+                            n++;
+                            max = Math.Max(max, Math.Abs(again[i] - first[i]));
+                        }
+                    }
+                }
+
+                GlyphProbe.Log.Enqueue($"IMM {name} boundsSame={same} diffBytes={n} maxDiff={max} evicted={Evicted}");
+            }
+
+            var hash = GlyphProbe.Hash(first) ^ ((long)bounds.left << 40) ^ ((long)bounds.top << 20) ^ bounds.right ^ ((long)bounds.bottom << 10);
+            var seen = GlyphProbe.Seen.AddOrUpdate(name, (hash, 1), (_, old) => (old.Hash, old.Count + 1));
+            if (seen.Hash != hash)
+            {
+                Interlocked.Increment(ref GlyphProbe.CrossTime);
+                GlyphProbe.Log.Enqueue($"XT {name} count={seen.Count} evicted={Evicted} bounds={bounds.left},{bounds.top},{bounds.right},{bounds.bottom}");
+            }
         }
         finally
         {
