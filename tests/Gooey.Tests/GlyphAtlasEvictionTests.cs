@@ -64,6 +64,7 @@ public sealed class GlyphAtlasEvictionTests
         await Assert.That(Latest(headless.Timeline).Glyphs.Pages).IsEqualTo(1);
     }
 
+    /// <summary>Probe.</summary>
     [Test]
     public async Task Probe_first_rasterization_of_a_size_equals_later_ones()
     {
