@@ -22,6 +22,7 @@ namespace Gooey.Rendering;
 /// <param name="CornerRadius">The radius of every corner, in physical pixels, where <c>0</c> draws square corners.</param>
 /// <param name="QuadIndex">The number of quads of the draw list drawn before the Image quad.</param>
 /// <param name="GlyphRunIndex">The number of Glyph Runs of the draw list drawn before the Image quad.</param>
+/// <param name="ClipIndex">The index in <see cref="FramePacket.Clips"/> of the clip the Image quad is drawn within, where <c>0</c> is none.</param>
 public readonly record struct ImageQuad(
     Picture Picture,
     long Version,
@@ -29,7 +30,8 @@ public readonly record struct ImageQuad(
     Rect Bounds,
     float CornerRadius,
     int QuadIndex,
-    int GlyphRunIndex)
+    int GlyphRunIndex,
+    int ClipIndex = 0)
 {
     /// <summary>Gets the pixels of the window the Image quad may paint: those of its rectangle, and one around it that its antialiased edge may reach.</summary>
     public PixelRect Coverage => PixelRect.Covering(Bounds, 1);

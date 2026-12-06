@@ -302,6 +302,39 @@ flowchart TD
 
 Stacking follows CSS. A z-index counts on a positioned Element, and on a child of an Element with a Layout. It starts a stacking context: the Element and everything below it are drawn as one layer, so a descendant cannot rise above a layer of a higher z-index outside it. A positioned Element without a z-index starts none, and its descendants take part in the order of the ancestor context.
 
+## Clipping and scrolling
+
+`Overflow` says what happens to content that does not fit. `Clip` cuts the Element and everything below it at its rectangle, including the rounded corners of a Box. `Scroll` also lets the app move the content with `ScrollOffset`:
+
+```csharp
+list.Overflow = Overflow.Scroll;
+list.ScrollOffset = new Point(0f, 120f);   // The content moves up by 120 pixels. Nothing is measured again.
+var content = list.ScrollContentSize;       // What the children cover from the start and top.
+var viewport = list.ScrollViewportSize;     // The size of the list itself.
+
+// The offset is a Signal away from a Binding.
+list.BindScrollOffset(offset);
+
+header.Positioning = Positioning.Sticky;    // Stays at the top of the list while its section is in view.
+header.Offsets = new PositionOffsets(Top: 0f);
+```
+
+```mermaid
+flowchart LR
+    Layout["Layout places children<br/>(only when something changed)"] --> Origins
+    Offset["ScrollOffset"] --> Clamp["Keep inside the content:<br/>0 to content size less viewport"]
+    Clamp --> Origins["Draw list: origin of a child =<br/>parent origin + its rectangle<br/>+ scroll shift of the parent<br/>+ its own sticky shift"]
+    Origins --> Clips["Clips: each Element that clips<br/>adds one, cut by those around it"]
+    Clips --> Draw["Each quad, Glyph Run and Image quad<br/>names its clip, which the pixel shader applies"]
+```
+
+- The X offset is logical: it moves the content toward the start, so a right-to-left subtree scrolls from the other edge. Reading `ScrollOffset` gives the offset kept inside the content, and a bound Signal can ask for any value.
+- Scrolling changes origins when the draw list is written, so it runs no layout, and only the Elements it moves are damaged. A scrolled frame allocates 0 bytes.
+- A clip is a rectangle and the rounded rectangle of the innermost Element that rounds any corners. Nested clips cut each other's rectangles. The pixel shader blends the edge over one pixel, as it does for a quad, so a rounded clip has no jagged corner.
+- A fixed Element escapes the clips of its ancestors, and an absolute one is clipped by the Elements down from its reference.
+- A sticky Element keeps its `Offsets` from the edge of the nearest scrolling ancestor while its parent is in view, and leaves with the end of the parent. Its place from before the last frame is what `WindowPosition` reads.
+- Not built: scroll chaining, snapping, scrollbars, overscroll, and wheel, drag and keyboard scrolling, which arrive with input.
+
 ## Images
 
 An **Image** draws one **Picture**, scaled to its rectangle, with rounded corners. A Picture holds pixels: the app gives them, or the platform decodes them from an encoded file such as a PNG or a JPEG.

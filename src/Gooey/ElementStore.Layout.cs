@@ -558,12 +558,14 @@ internal sealed partial class ElementStore
         ClearLayoutValues(index);
         ClearFlowDirection(index);
         ClearPositioning(index);
+        ClearScrolling(index);
     }
 
     /// <summary>Grows the columns of layout, which also makes room for the queue and the child stack of any pass.</summary>
     /// <param name="capacity">The new capacity.</param>
     private void GrowLayout(int capacity)
     {
+        GrowScrolling(capacity);
         Array.Resize(ref _layout, capacity);
         Array.Resize(ref _given, capacity);
         Array.Resize(ref _line, capacity);

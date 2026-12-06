@@ -47,4 +47,10 @@ public enum InvalidationReason
 
     /// <summary>The z-index of an Element changed, so Elements may be drawn in another order.</summary>
     StackingOrderChanged,
+
+    /// <summary>What an Element does with content outside its rectangle changed, so its subtree is clipped or not.</summary>
+    OverflowChanged,
+
+    /// <summary>The scroll offset of an Element changed, so its content moved.</summary>
+    ScrollOffsetChanged,
 }

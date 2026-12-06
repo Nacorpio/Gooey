@@ -319,8 +319,18 @@ internal sealed partial class ElementStore
     public Point WindowPosition(ElementId id)
     {
         var origin = default(WindowOrigin);
+        var isHeld = true;
         for (var i = Index(id); i != None; i = _parent[i])
+        {
             origin = origin.Offset(_bounds[i]);
+
+            // A fixed Element and what is above it do not move with scrolling or sticking; the sticking is that of the last frame.
+            if (_positioning[i] == Positioning.Fixed)
+                isHeld = false;
+
+            if (isHeld)
+                origin = new WindowOrigin(origin.X + _shiftX[_parent[i]] + _stickX[i], origin.Y + _shiftY[_parent[i]] + _stickY[i]);
+        }
 
         return origin.ToPoint();
     }
@@ -468,19 +478,31 @@ internal sealed partial class ElementStore
     /// <param name="quads">The quad destination, at least <see cref="BoxCount"/> long.</param>
     /// <param name="runs">The Glyph Run destination, at least <see cref="GlyphRunCount"/> long.</param>
     /// <param name="glyphs">The glyph destination, at least <see cref="GlyphCount"/> long.</param>
-    /// <param name="images">The buffer that takes the Image quads, with room for <see cref="ImageCount"/> and holding none.</param>
+    /// <param name="images">The buffer that takes the Image quads and the clips, with room for <see cref="ImageCount"/> Image quads and <see cref="OverflowCount"/> clips and one more, and holding none.</param>
     /// <remarks>Every Text must be shaped and broken into lines with <see cref="WrapTexts"/>. The pixels of changed Elements are added to <see cref="Damage"/>.</remarks>
     public void WriteDrawList(Span<Quad> quads, Span<GlyphRun> runs, Span<Glyph> glyphs, DrawListBuffer images)
     {
+        ResolveScrollers();
+        BeginClips(images.Clips);
+
         // A parent comes before its children in tree order, so its origin is already that of this draw list.
         for (var i = _firstChild[None]; i != None; i = Following(i))
         {
-            var origin = _origin[_parent[i]].Offset(_bounds[i]);
+            var parent = _parent[i];
+            if (_positioning[i] == Positioning.Sticky)
+                ComputeSticky(i);
+
+            // A scrolling parent moves its children, and a sticky Element moves itself; a fixed Element stays where the window holds it.
+            var placed = _origin[parent].Offset(_bounds[i]);
+            var origin = _positioning[i] == Positioning.Fixed ? PlainOrigin(i) : new WindowOrigin(placed.X + _shiftX[parent] + _stickX[i], placed.Y + _shiftY[parent] + _stickY[i]);
             if (!origin.Equals(_origin[i]))
             {
                 _origin[i] = origin;
                 _damaged[i] = true;
             }
+
+            if (OverflowCount > 0)
+                UpdateClip(i);
 
             // Layout may give an Element another size, and one that settles on the same size must redraw nothing.
             var drawn = new LayoutSize(_bounds[i].Width, _bounds[i].Height);
@@ -527,13 +549,21 @@ internal sealed partial class ElementStore
             return;
         }
 
+        var clip = OverflowCount == 0 ? 0 : _clipIndex[i];
         if (_kind[i] == ElementKind.Text)
         {
             // A Text compares its lines, so a change to some of them redraws only those.
             var place = WindowBounds(i);
             _covered[i] = _shaped[i].Redamage(place.X, place.Y, _damaged[i], _covered[i], Damage);
             _damaged[i] = false;
+            var firstRun = run;
             _shaped[i].Write(place.X, place.Y, _fill[i], quad, runs, ref run, glyphs, ref glyph);
+            if (clip != 0)
+            {
+                for (var r = firstRun; r < run; r++)
+                    runs[r] = runs[r] with { ClipIndex = clip };
+            }
+
             return;
         }
 
@@ -542,11 +572,11 @@ internal sealed partial class ElementStore
 
         if (_kind[i] == ElementKind.Image)
         {
-            WriteImage(i, images, quad, run);
+            WriteImage(i, images, quad, run, clip);
             return;
         }
 
-        quads[quad++] = new Quad(WindowBounds(i), _fill[i], _cornerRadius[i]);
+        quads[quad++] = new Quad(WindowBounds(i), _fill[i], _cornerRadius[i], clip);
     }
 
     /// <summary>Changes how many glyphs and Glyph Runs a Text counts toward the totals.</summary>

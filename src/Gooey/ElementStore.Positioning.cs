@@ -100,6 +100,12 @@ internal sealed partial class ElementStore
         // The shift of the old positioning goes, and that of the new one is added, so the bounds are those of a static Element in between.
         var (oldX, oldY) = RelativeShift(index);
         _positioning[index] = positioning;
+        if (old == Positioning.Sticky)
+        {
+            _stickX[index] = 0f;
+            _stickY[index] = 0f;
+        }
+
         var (newX, newY) = RelativeShift(index);
         _orderedCount += (positioning == Positioning.Static ? 0 : 1) - (old == Positioning.Static ? 0 : 1);
         Record(index, InvalidationReason.PositioningChanged);
@@ -350,6 +356,8 @@ internal sealed partial class ElementStore
         _offsets[index] = default;
         _hasZIndex[index] = false;
         _zIndex[index] = 0;
+        _stickX[index] = 0f;
+        _stickY[index] = 0f;
         _paintDirty = true;
     }
 

@@ -46,16 +46,23 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <summary>The offset of <see cref="Quad.CornerRadius"/> in a <see cref="Quad"/>, in bytes.</summary>
     private const uint CornerRadiusOffset = 32;
 
+    /// <summary>The offset of <see cref="Quad.ClipIndex"/> in a <see cref="Quad"/>, in bytes.</summary>
+    private const uint ClipOffset = 36;
+
     /// <summary>
     /// The shader. Each quad is drawn one pixel larger on every side than its rectangle, so the antialiased edge is never
     /// clipped when the rectangle does not sit on whole pixels; the pixel shader turns the signed distance to the rounded
     /// rectangle into coverage.
     /// </summary>
-    private static ReadOnlySpan<byte> ShaderSource => """
+    private const string Common = """
         cbuffer Constants : register(b0) { float2 Viewport; };
-        struct VertexInput { float4 rect : RECT; float4 color : COLOR; float radius : RADIUS; uint vertex : SV_VertexID; };
+        struct VertexInput { float4 rect : RECT; float4 color : COLOR; float radius : RADIUS; uint clip : CLIP; uint vertex : SV_VertexID; };
         struct PixelInput { float4 position : SV_Position; float2 local : LOCAL; nointerpolation float4 color : COLOR;
-            nointerpolation float2 halfSize : HALFSIZE; nointerpolation float radius : RADIUS; };
+            nointerpolation float2 halfSize : HALFSIZE; nointerpolation float radius : RADIUS; nointerpolation uint clip : CLIP; };
+        """;
+
+    /// <summary>The code of the vertex shader, which has no use for the clips.</summary>
+    private const string VertexCode = """
         PixelInput vs(VertexInput input)
         {
             float2 corner = float2(input.vertex & 1, input.vertex >> 1);
@@ -68,16 +75,30 @@ internal sealed unsafe class QuadRenderer : IDisposable
             output.color = input.color;
             output.halfSize = halfSize;
             output.radius = min(input.radius, min(halfSize.x, halfSize.y));
+            output.clip = input.clip;
             return output;
         }
+        """;
+
+    /// <summary>The code of the pixel shader, which clips its pixels.</summary>
+    private const string PixelCode = """
         float4 ps(PixelInput input) : SV_Target
         {
             float2 q = abs(input.local) - input.halfSize + input.radius;
             float distance = length(max(q, 0)) + min(max(q.x, q.y), 0) - input.radius;
-            float coverage = saturate(0.5 - distance);
+            float coverage = saturate(0.5 - distance) * ClipCoverage(input.clip, input.position.xy);
             return float4(input.color.rgb, input.color.a * coverage);
         }
-        """u8;
+        """;
+
+    /// <summary>Gets the source of the vertex shader.</summary>
+    private static byte[] VertexSource { get; } = System.Text.Encoding.UTF8.GetBytes(Common + VertexCode);
+
+    /// <summary>Gets the source of the pixel shader of frames without clips.</summary>
+    private static byte[] PixelSource { get; } = ClipShader.Without(Common + PixelCode);
+
+    /// <summary>Gets the source of the pixel shader of frames with clips, which clips its pixels.</summary>
+    private static byte[] ClippedPixelSource { get; } = ClipShader.With(Common + PixelCode);
 
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;
@@ -87,6 +108,12 @@ internal sealed unsafe class QuadRenderer : IDisposable
 
     /// <summary>The pipeline that draws quads with straight-alpha blending.</summary>
     private readonly ID3D12PipelineState* _pipeline;
+
+    /// <summary>The pipeline of frames with clips, created when the first one needs it.</summary>
+    private ID3D12PipelineState* _clippedPipeline;
+
+    /// <summary>The format of the render target views the pipelines draw into.</summary>
+    private readonly DXGI_FORMAT _targetFormat;
 
     /// <summary>The upload buffer of each slot.</summary>
     private readonly ID3D12Resource*[] _buffers;
@@ -98,10 +125,13 @@ internal sealed unsafe class QuadRenderer : IDisposable
     private readonly int[] _capacities;
 
     /// <summary>The vertex shader, compiled once per process.</summary>
-    private static readonly CompiledShader _vertexShader = new(static () => Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+    private static readonly CompiledShader _vertexShader = new(static () => Compile(VertexSource, "vs"u8, "vs_5_0"u8));
 
     /// <summary>The pixel shader, compiled once per process.</summary>
-    private static readonly CompiledShader _pixelShader = new(static () => Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+    private static readonly CompiledShader _pixelShader = new(static () => Compile(PixelSource, "ps"u8, "ps_5_0"u8));
+
+    /// <summary>The pixel shader of frames with clips, compiled when the first one needs it.</summary>
+    private static readonly CompiledShader _clippedPixelShader = new(static () => Compile(ClippedPixelSource, "ps"u8, "ps_5_0"u8));
 
     /// <summary>Creates a quad renderer that is ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
@@ -112,12 +142,13 @@ internal sealed unsafe class QuadRenderer : IDisposable
     public QuadRenderer(ID3D12Device* device, DXGI_FORMAT format, int slotCount)
     {
         // The input layout reads Quad's fields at fixed offsets, so a change to Quad, Rect or Color must fail loudly here.
-        if (sizeof(Quad) != CornerRadiusOffset + sizeof(float))
-            throw new InvalidOperationException($"A Quad is {sizeof(Quad)} bytes, but the quad input layout expects {CornerRadiusOffset + sizeof(float)}.");
+        if (sizeof(Quad) != ClipOffset + sizeof(uint))
+            throw new InvalidOperationException($"A Quad is {sizeof(Quad)} bytes, but the quad input layout expects {ClipOffset + sizeof(uint)}.");
 
         _device = device;
         _rootSignature = CreateRootSignature();
-        _pipeline = CreatePipeline(format);
+        _targetFormat = format;
+        _pipeline = CreatePipeline(format, _pixelShader);
 
         _buffers = new ID3D12Resource*[slotCount];
         _mapped = new Quad*[slotCount];
@@ -125,6 +156,9 @@ internal sealed unsafe class QuadRenderer : IDisposable
         for (var slot = 0; slot < slotCount; slot++)
             CreateBuffer(slot, InitialCapacity);
     }
+
+    /// <summary>Gets or sets the GPU address of the clips of the frame being drawn, which the pixel shader reads.</summary>
+    public ulong ClipAddress { get; set; }
 
     /// <summary>Compiles the shaders once per process, if no earlier call did, so creating a renderer later skips that work.</summary>
     /// <exception cref="InvalidOperationException">A shader did not compile.</exception>
@@ -175,10 +209,12 @@ internal sealed unsafe class QuadRenderer : IDisposable
         list->RSSetViewports(1, &viewport);
         list->RSSetScissorRects(1, &scissor);
 
-        list->SetPipelineState(_pipeline);
+        list->SetPipelineState(ClipAddress != 0 ? ClippedPipeline() : _pipeline);
         list->SetGraphicsRootSignature(_rootSignature);
         var constants = stackalloc float[2] { size.Width, size.Height };
         list->SetGraphicsRoot32BitConstants(0, 2, constants, 0);
+        if (ClipAddress != 0)
+            list->SetGraphicsRootShaderResourceView(1, ClipAddress);
 
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
         var view = new D3D12_VERTEX_BUFFER_VIEW
@@ -196,6 +232,9 @@ internal sealed unsafe class QuadRenderer : IDisposable
     {
         foreach (var buffer in _buffers)
             buffer->Release();
+
+        if (_clippedPipeline != null)
+            _clippedPipeline->Release();
 
         _pipeline->Release();
         _rootSignature->Release();
@@ -230,20 +269,22 @@ internal sealed unsafe class QuadRenderer : IDisposable
         _capacities[slot] = capacity;
     }
 
-    /// <summary>Creates the root signature, which passes the viewport size to the vertex shader.</summary>
+    /// <summary>Creates the root signature, which passes the viewport size to the vertex shader and the clips to the pixel shader.</summary>
     /// <returns>The root signature.</returns>
     private ID3D12RootSignature* CreateRootSignature()
     {
-        var parameter = new D3D12_ROOT_PARAMETER
+        var parameters = stackalloc D3D12_ROOT_PARAMETER[2];
+        parameters[0] = new D3D12_ROOT_PARAMETER
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
             ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX,
         };
-        parameter.Constants = new D3D12_ROOT_CONSTANTS { ShaderRegister = 0, Num32BitValues = 2 };
+        parameters[0].Constants = new D3D12_ROOT_CONSTANTS { ShaderRegister = 0, Num32BitValues = 2 };
+        parameters[1] = ClipParameter();
         var desc = new D3D12_ROOT_SIGNATURE_DESC
         {
-            NumParameters = 1,
-            pParameters = &parameter,
+            NumParameters = 2,
+            pParameters = parameters,
             Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
         };
 
@@ -269,33 +310,60 @@ internal sealed unsafe class QuadRenderer : IDisposable
         }
     }
 
+    /// <summary>Describes the root parameter that gives the pixel shader the buffer of clips.</summary>
+    /// <returns>The root parameter.</returns>
+    internal static D3D12_ROOT_PARAMETER ClipParameter()
+    {
+        var parameter = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL,
+        };
+        parameter.Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = ClipShader.Register, RegisterSpace = 0 };
+
+        return parameter;
+    }
+
+    /// <summary>Gets the pipeline of frames with clips, creating it the first time.</summary>
+    /// <returns>The pipeline.</returns>
+    private ID3D12PipelineState* ClippedPipeline()
+    {
+        if (_clippedPipeline == null)
+            _clippedPipeline = CreatePipeline(_targetFormat, _clippedPixelShader);
+
+        return _clippedPipeline;
+    }
+
     /// <summary>Creates the pipeline that draws quads with straight-alpha blending in gamma sRGB (ADR-0027).</summary>
     /// <param name="format">The format of the render targets.</param>
+    /// <param name="pixel">The pixel shader.</param>
     /// <returns>The pipeline.</returns>
-    private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT format)
+    private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT format, CompiledShader pixel)
     {
         fixed (byte* vertexShader = _vertexShader.Bytecode)
-        fixed (byte* pixelShader = _pixelShader.Bytecode)
+        fixed (byte* pixelShader = pixel.Bytecode)
         {
             fixed (byte* rect = "RECT"u8)
             fixed (byte* color = "COLOR"u8)
             fixed (byte* radius = "RADIUS"u8)
+            fixed (byte* clip = "CLIP"u8)
             {
-                var elements = stackalloc D3D12_INPUT_ELEMENT_DESC[3];
+                var elements = stackalloc D3D12_INPUT_ELEMENT_DESC[4];
                 elements[0] = Element(rect, DXGI_FORMAT_R32G32B32A32_FLOAT, BoundsOffset);
                 elements[1] = Element(color, DXGI_FORMAT_R32G32B32A32_FLOAT, ColorOffset);
                 elements[2] = Element(radius, DXGI_FORMAT_R32_FLOAT, CornerRadiusOffset);
+                elements[3] = Element(clip, DXGI_FORMAT_R32_UINT, ClipOffset);
 
                 var desc = new D3D12_GRAPHICS_PIPELINE_STATE_DESC
                 {
                     pRootSignature = _rootSignature,
                     VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vertexShader, BytecodeLength = (nuint)_vertexShader.Bytecode.Length },
-                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)_pixelShader.Bytecode.Length },
+                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)pixel.Bytecode.Length },
                     SampleMask = uint.MaxValue,
                     PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = 1,
                     SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 3 },
+                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 4 },
                 };
                 desc.RTVFormats[0] = format;
                 desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
