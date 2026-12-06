@@ -197,40 +197,20 @@ public static unsafe class GlyphProbe
         var lines = new List<string>();
         foreach (var size in sizes)
         {
-            string R(float s, ushort g)
-            {
-                var glyph = g;
-                var advance = 0f;
-                var run = new DWRITE_GLYPH_RUN { fontFace = face, fontEmSize = s, glyphCount = 1, glyphIndices = &glyph, glyphAdvances = &advance };
-                IDWriteGlyphRunAnalysis* analysis;
-                Direct3D12Surface.ThrowIfFailed(factory->CreateGlyphRunAnalysis(&run, null, DWRITE_RENDERING_MODE.DWRITE_RENDERING_MODE_NATURAL,
-                    DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL, DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
-                    DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, 0f, 0f, &analysis));
-                RECT b;
-                Direct3D12Surface.ThrowIfFailed(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b));
-                var data = new byte[(b.right - b.left) * (b.bottom - b.top)];
-                fixed (byte* d = data)
-                    Direct3D12Surface.ThrowIfFailed(analysis->CreateAlphaTexture(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b, d, (uint)data.Length));
-
-                analysis->Release();
-
-                return (Hash(data) & 0xffff).ToString("x4");
-            }
-
-            var s1a = R(size, 36);
-            var s1b = R(size, 36);
-            R(size, 37);
-            var s2 = R(size, 36);
-            R(size, 42);
-            var s3 = R(size, 36);
+            var s1a = RasterHash(factory, face, size, 36);
+            var s1b = RasterHash(factory, face, size, 36);
+            RasterHash(factory, face, size, 37);
+            var s2 = RasterHash(factory, face, size, 36);
+            RasterHash(factory, face, size, 42);
+            var s3 = RasterHash(factory, face, size, 36);
             foreach (ushort g in new ushort[] { 37, 38, 39, 40, 42 })
-                R(size, g);
+                RasterHash(factory, face, size, g);
 
-            var s4 = R(size, 36);
-            R(size + 1, 36);
-            var s5 = R(size, 36);
-            R(size - 1, 40);
-            var s6 = R(size, 36);
+            var s4 = RasterHash(factory, face, size, 36);
+            RasterHash(factory, face, size + 1, 36);
+            var s5 = RasterHash(factory, face, size, 36);
+            RasterHash(factory, face, size - 1, 40);
+            var s6 = RasterHash(factory, face, size, 36);
             lines.Add($"SEQA {size:R}: A,A={s1a},{s1b} B,A={s2} G,A={s3} BCDEG,A={s4} A@+1,A={s5} E@-1,A={s6}");
         }
 
@@ -239,5 +219,31 @@ public static unsafe class GlyphProbe
         factory->Release();
 
         return string.Join("\n", lines);
+    }
+
+    /// <summary>Probe.</summary>
+    /// <param name="factory">Probe.</param>
+    /// <param name="face">Probe.</param>
+    /// <param name="s">Probe.</param>
+    /// <param name="g">Probe.</param>
+    /// <returns>Probe.</returns>
+    private static string RasterHash(IDWriteFactory2* factory, IDWriteFontFace* face, float s, ushort g)
+    {
+        var glyph = g;
+        var advance = 0f;
+        var run = new DWRITE_GLYPH_RUN { fontFace = face, fontEmSize = s, glyphCount = 1, glyphIndices = &glyph, glyphAdvances = &advance };
+        IDWriteGlyphRunAnalysis* analysis;
+        Direct3D12Surface.ThrowIfFailed(factory->CreateGlyphRunAnalysis(&run, null, DWRITE_RENDERING_MODE.DWRITE_RENDERING_MODE_NATURAL,
+            DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL, DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
+            DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, 0f, 0f, &analysis));
+        RECT b;
+        Direct3D12Surface.ThrowIfFailed(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b));
+        var data = new byte[(b.right - b.left) * (b.bottom - b.top)];
+        fixed (byte* d = data)
+            Direct3D12Surface.ThrowIfFailed(analysis->CreateAlphaTexture(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b, d, (uint)data.Length));
+
+        analysis->Release();
+
+        return (Hash(data) & 0xffff).ToString("x4");
     }
 }
