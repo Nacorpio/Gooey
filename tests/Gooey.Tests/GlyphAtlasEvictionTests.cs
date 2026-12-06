@@ -64,6 +64,27 @@ public sealed class GlyphAtlasEvictionTests
         await Assert.That(Latest(headless.Timeline).Glyphs.Pages).IsEqualTo(1);
     }
 
+    [Test]
+    public async Task Probe_first_rasterization_of_a_size_equals_later_ones()
+    {
+        var report = new List<string>();
+        foreach (var size in new[] { 231.37f, 207.11f, 188.73f, 229.91f })
+        {
+            var frames = new List<FrameImage>();
+            for (var n = 0; n < 3; n++)
+            {
+                using var window = AtlasWindow.Open(new PixelSize(1200, 240));
+                window.Window.AddText(new Point(8f, -60f), "ABCDEG", new Font("Segoe UI", size), Color.Black);
+                window.Render();
+                frames.Add(window.Capture());
+            }
+
+            report.Add($"size {size}: 1==2 {frames[0].Pixels.SequenceEqual(frames[1].Pixels)}, 2==3 {frames[1].Pixels.SequenceEqual(frames[2].Pixels)}");
+        }
+
+        await Assert.That(string.Join("; ", report)).IsEqualTo("never");
+    }
+
     /// <summary>
     /// Checks that one frame that needs more glyphs than the coverage page holds draws all of them, back to front with
     /// the Boxes and Images between them, also where a Glyph Run is split between two draw passes.
