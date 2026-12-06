@@ -84,7 +84,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// blending in linear light makes lighter keep the weight Skia gives them. Color pages hold premultiplied
     /// gamma-encoded pixels, which are turned into straight alpha and linear light for the same blending.
     /// </summary>
-    private static ReadOnlySpan<byte> ShaderSource => """
+    private static readonly byte[] _shaderSource = ClipShading.Source("""
         cbuffer Constants : register(b0) { float2 Viewport; };
         Texture2D<float> Atlas : register(t0);
         Texture2D<float4> Color0 : register(t1);
@@ -92,8 +92,9 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         Texture2D<float4> Color2 : register(t3);
         Texture2D<float4> Color3 : register(t4);
         static const float EnhancedContrast = 0.5;
-        struct VertexInput { float4 rect : RECT; float4 uv : UV; float4 color : COLOR; uint vertex : SV_VertexID; };
-        struct PixelInput { float4 position : SV_Position; float2 uv : UV; nointerpolation float4 color : COLOR; nointerpolation uint page : PAGE; };
+        struct VertexInput { float4 rect : RECT; float4 uv : UV; float4 color : COLOR; float4 clipRect : CLIP; float clipRadius : CLIPRADIUS; uint vertex : SV_VertexID; };
+        struct PixelInput { float4 position : SV_Position; float2 uv : UV; nointerpolation float4 color : COLOR; nointerpolation uint page : PAGE;
+            nointerpolation float4 clipRect : CLIP; nointerpolation float clipRadius : CLIPRADIUS; };
         float3 ToLinear(float3 c)
         {
             float3 magnitude = abs(c);
@@ -108,23 +109,26 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             output.page = (uint)(input.uv.x / 4096);
             output.uv = lerp(input.uv.xy, input.uv.zw, corner) - float2(output.page * 4096, 0);
             output.color = float4(ToLinear(input.color.rgb), input.color.a);
+            output.clipRect = input.clipRect;
+            output.clipRadius = input.clipRadius;
             return output;
         }
         float4 ps(PixelInput input) : SV_Target
         {
+            float clipped = ClipCoverage(input.position.xy, input.clipRect, input.clipRadius);
             if (input.page != 0)
             {
                 int3 texel = int3(input.uv, 0);
                 float4 picture = input.page == 1 ? Color0.Load(texel) : input.page == 2 ? Color1.Load(texel)
                     : input.page == 3 ? Color2.Load(texel) : Color3.Load(texel);
                 float3 straight = picture.a > 0 ? picture.rgb / picture.a : 0;
-                return float4(ToLinear(straight), picture.a * input.color.a);
+                return float4(ToLinear(straight), picture.a * input.color.a * clipped);
             }
             float coverage = Atlas.Load(int3(input.uv, 0));
             coverage = coverage * (EnhancedContrast + 1) / (coverage * EnhancedContrast + 1);
-            return float4(input.color.rgb, input.color.a * coverage);
+            return float4(input.color.rgb, input.color.a * coverage * clipped);
         }
-        """u8;
+        """);
 
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;
@@ -175,10 +179,10 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     private readonly int[][] _runRanges;
 
     /// <summary>The vertex shader, compiled once per process.</summary>
-    private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+    private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(_shaderSource, "vs"u8, "vs_5_0"u8));
 
     /// <summary>The pixel shader, compiled once per process.</summary>
-    private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+    private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(_shaderSource, "ps"u8, "ps_5_0"u8));
 
     /// <summary>Creates a glyph renderer with an empty atlas, ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
@@ -190,8 +194,8 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     public GlyphRenderer(ID3D12Device* device, DXGI_FORMAT srgbFormat, int slotCount, IGlyphEvictionStrategy eviction)
     {
         // The input layout reads GlyphInstance's fields at fixed offsets, so a change to Rect or Color must fail loudly here.
-        if (sizeof(GlyphInstance) != 48)
-            throw new InvalidOperationException($"A glyph instance is {sizeof(GlyphInstance)} bytes, but the glyph input layout expects 48.");
+        if (sizeof(GlyphInstance) != 68)
+            throw new InvalidOperationException($"A glyph instance is {sizeof(GlyphInstance)} bytes, but the glyph input layout expects 68.");
 
         _device = device;
         _rootSignature = CreateRootSignature();
@@ -303,13 +307,14 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <param name="slot">The slot the frame was begun in.</param>
     /// <param name="runs">The Glyph Runs to draw, back to front, the same in every pass of a frame.</param>
     /// <param name="glyphs">The glyphs the runs index into.</param>
+    /// <param name="clips">The clip regions of the frame, which the runs name.</param>
     /// <param name="cursor">Where the pass begins, which is the default for the first pass, and is moved to where the next one begins.</param>
     /// <returns>
     /// <see langword="true"/> when every run is prepared. Otherwise the run at <see cref="GlyphCursor.Run"/> is prepared in
     /// part and those before it whole, and their draws must be recorded before the next call.
     /// </returns>
     /// <exception cref="COMException">Direct3D 12 or DirectWrite failed.</exception>
-    public bool Prepare(ID3D12GraphicsCommandList* list, int slot, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<Glyph> glyphs, ref GlyphCursor cursor)
+    public bool Prepare(ID3D12GraphicsCommandList* list, int slot, ReadOnlySpan<GlyphRun> runs, ReadOnlySpan<Glyph> glyphs, ReadOnlySpan<ClipRegion> clips, ref GlyphCursor cursor)
     {
         if (runs.IsEmpty)
             return true;
@@ -333,6 +338,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         for (var r = cursor.Run; r < runs.Length; r++)
         {
             var run = runs[r];
+            var clip = ClipShading.Of(run.Clip, clips);
             var start = count;
             for (var i = r == cursor.Run ? cursor.Glyph : 0; i < run.Count; i++)
             {
@@ -366,7 +372,9 @@ internal sealed unsafe class GlyphRenderer : IDisposable
                 instances[count++] = new GlyphInstance(
                     new Rect(whole + image.Left, baseline + image.Top, image.Width, image.Height),
                     new Rect(left, image.Y, left + image.Width, image.Y + image.Height),
-                    run.Color);
+                    run.Color,
+                    clip.Bounds,
+                    clip.CornerRadius);
             }
 
             ranges[r * 2] = start;
@@ -733,11 +741,15 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             fixed (byte* rect = "RECT"u8)
             fixed (byte* uv = "UV"u8)
             fixed (byte* color = "COLOR"u8)
+            fixed (byte* clip = "CLIP"u8)
+            fixed (byte* clipRadius = "CLIPRADIUS"u8)
             {
-                var elements = stackalloc D3D12_INPUT_ELEMENT_DESC[3];
+                var elements = stackalloc D3D12_INPUT_ELEMENT_DESC[5];
                 elements[0] = QuadRenderer.Element(rect, DXGI_FORMAT_R32G32B32A32_FLOAT, 0);
                 elements[1] = QuadRenderer.Element(uv, DXGI_FORMAT_R32G32B32A32_FLOAT, 16);
                 elements[2] = QuadRenderer.Element(color, DXGI_FORMAT_R32G32B32A32_FLOAT, 32);
+                elements[3] = QuadRenderer.Element(clip, DXGI_FORMAT_R32G32B32A32_FLOAT, 48);
+                elements[4] = QuadRenderer.Element(clipRadius, DXGI_FORMAT_R32_FLOAT, 64);
 
                 var desc = new D3D12_GRAPHICS_PIPELINE_STATE_DESC
                 {
@@ -748,7 +760,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
                     PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = 1,
                     SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 3 },
+                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 5 },
                 };
                 desc.RTVFormats[0] = srgbFormat;
                 desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
@@ -805,6 +817,8 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <param name="Bounds">The rectangle the glyph covers, in whole physical pixels.</param>
     /// <param name="Atlas">The left, top, right and bottom of the glyph in its page, in texels, with <see cref="PageStride"/> times the page added across.</param>
     /// <param name="Color">The text color, gamma-encoded.</param>
+    /// <param name="Clip">The rectangle of the clip region the glyph is drawn through.</param>
+    /// <param name="ClipRadius">The corner radius of the clip region.</param>
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct GlyphInstance(Rect Bounds, Rect Atlas, Color Color);
+    private readonly record struct GlyphInstance(Rect Bounds, Rect Atlas, Color Color, Rect Clip, float ClipRadius);
 }

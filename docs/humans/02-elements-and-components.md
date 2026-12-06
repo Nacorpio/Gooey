@@ -93,12 +93,12 @@ Rect local = button.Bounds;               // Still at (32, 0) of the toolbar.
 - A Box and an Image have their position in `Bounds`, a Text in `Origin`, and every Element handle, a Group too, has `Position`. A new Group is at (0, 0) of its parent.
 - `WindowPosition` is where the top-left corner of an Element is within the window. It is correct as soon as something changes, before a frame draws it, and reading it allocates nothing: it adds up the positions of the Element and its ancestors.
 - Moving a parent runs no Component again and shapes no Text again. The next frame redraws where the moved Elements were and where they are now (see `03-rendering.md`). Resizing a parent moves nothing inside it.
-- A parent does not clip: a child with a negative position, or one beyond the size of its parent, is drawn all the same.
+- A parent does not clip unless it is told to (see Clipping and scrolling below): a child with a negative position, or one beyond the size of its parent, is drawn all the same.
 - Positions are in physical pixels, x growing to the right and y downwards. A parent with a Layout places its children instead (see below).
 
 ## Layout
 
-A **Layout** places the children of a window or an Element. Without one, children stay where they are put. Two Layouts are built in: `StackLayout` places children one after another along one axis, and `FlexLayout` (below) does what CSS flexbox does. A Text breaks into lines through the same protocol (below). Positioning, scrolling and the virtualized list build on it in later tickets (ADR-0028).
+A **Layout** places the children of a window or an Element. Without one, children stay where they are put. Two Layouts are built in: `StackLayout` places children one after another along one axis, and `FlexLayout` (below) does what CSS flexbox does. A Text breaks into lines through the same protocol (below). Positioning and scrolling are built on it (below), and the virtualized list builds on it in a later ticket (ADR-0028).
 
 ```csharp
 window.Layout = new StackLayout();                          // The window's size reaches it, also after a resize.
@@ -243,7 +243,7 @@ flowchart TD
     Pixels --> Across["Measure each child across the line,<br/>then align and justify"]
 ```
 
-- **A child does not shrink below its content.** As in CSS (`min-width: auto`), a Text that wraps shrinks to its longest word and keeps the height of its lines, a Text that stays on one line keeps that line, and a nested layout keeps what it needs. Set `MinWidth` or `MinHeight` to `0` on a child that may cut its content off, such as the part of an app that will scroll. Nothing clips yet, so such content is drawn past the child.
+- **A child does not shrink below its content.** As in CSS (`min-width: auto`), a Text that wraps shrinks to its longest word and keeps the height of its lines, a Text that stays on one line keeps that line, and a nested layout keeps what it needs. Set `MinWidth` or `MinHeight` to `0` on a child that may cut its content off, such as the part of an app that scrolls. It then clips only if the child sets `Overflow` (see Clipping and scrolling below); otherwise such content is drawn past the child.
 - Sizes count as with `box-sizing: border-box`: a given width includes the padding, and a child never gets narrower than its padding.
 - Edges are rounded to whole pixels, so three equal shares of 100 are 33, 34 and 33 with no seam, where a browser keeps fractions.
 - **Not built yet:** reversed directions and wrap, automatic margins, baseline alignment, percentages, `order`, and minimum or maximum sizes under a parent that is not a flex layout.
@@ -287,6 +287,7 @@ menu.ZIndex = 10;                                          // Above everything w
 | `Relative` | Where the Layout puts it, then moved by its offsets | Yes, as if not moved |
 | `Absolute` | By its offsets within the nearest positioned ancestor, or the window | No |
 | `Fixed` | By its offsets within the window | No |
+| `Sticky` | Where the Layout puts it, then held in view by its offsets while its section scrolls (below) | Yes, as if not moved |
 
 - An axis with both offsets and no size of its own fills what they leave. An axis with no offsets keeps the position the Element was given or the Layout would have chosen.
 - A start offset wins over an end offset for a relative Element.
@@ -301,6 +302,57 @@ flowchart TD
 ```
 
 Stacking follows CSS. A z-index counts on a positioned Element, and on a child of an Element with a Layout. It starts a stacking context: the Element and everything below it are drawn as one layer, so a descendant cannot rise above a layer of a higher z-index outside it. A positioned Element without a z-index starts none, and its descendants take part in the order of the ancestor context.
+
+## Clipping and scrolling
+
+`Overflow` says what an Element does with children that do not fit in its rectangle. `Visible` (the default) draws them whole, `Clip` draws only what lies inside the rectangle, rounded corners included, and `Scroll` clips and lets the app move the content by setting an offset:
+
+```csharp
+var list = window.AddBox(new Rect(0f, 0f, 240f, 320f), Color.White, cornerRadius: 12f);
+list.Overflow = Overflow.Scroll;
+list.Layout = new StackLayout();
+// ... add rows ...
+
+list.ScrollOffset = new Point(0f, 120f);   // Shows the rows from 120 pixels down.
+LayoutSize content = list.ContentSize;     // For example (240, 4000).
+LayoutSize viewport = list.ViewportSize;   // (240, 320)
+
+var position = new Signal<Point>(default);
+list.BindScrollOffset(position);           // A Signal can drive it; so can Element.Bind.
+```
+
+Wheel, drag and keyboard scrolling arrive with input in M4, and will set the same offset.
+
+```mermaid
+flowchart LR
+    Layout["Layout<br/>(measure and arrange)"] --> Bounds["Rectangles<br/>of the children"]
+    Bounds --> Draw["Writing the draw list"]
+    Offset["ScrollOffset<br/>(set by the app or a Signal)"] --> Draw
+    Draw --> Clip["Clip regions:<br/>the overlap of the clipping Elements above"]
+    Draw --> Quads["Quads, Glyph Runs and Image quads,<br/>each naming its clip region"]
+```
+
+- **Scrolling does not measure again.** The children keep the rectangles Layout gave them. Writing the draw list moves them by the offset, so a scrolled frame runs no Layout and allocates 0 bytes, and `LayoutBounds` does not change. `WindowPosition` says where an Element is drawn, scrolling included.
+- **The offset stays inside the content.** On each axis it is from `0` to the content size minus the viewport size, and `ScrollOffset` returns what the Element shows. The content size is the size of the Element, or the extent of its children where they reach further toward the end. A larger offset is remembered, and shows once the content grows to reach it, so a Signal may be set before the content exists. Fixed children are not counted and do not scroll.
+- **Offsets are logical.** `X` is the distance from the start edge, as in `PositionOffsets`. In a mirrored Flow Direction the content starts at the right edge and scrolling by `X` moves it to the right, so `0` shows the start in every language. `Y` counts from the top.
+- **A clip is the overlap of every clipping Element above.** Each clipping Element adds one clip region to the frame packet: its rectangle in the window, with its own corner radius. A Box, Text or Image names the region it is drawn through, and the renderer shades the edge with the same distance function as a rounded Box, so a rounded clip is as smooth as a rounded Box. Where clips overlap, the corners come from the clip that sets the edges, and are square where the edges come from both.
+- **Fixed children escape.** A fixed Element is placed within the window, so the clip and the scrolling of the Elements above do not reach it. An absolute child clips and scrolls with its parent, which differs from CSS where its reference lies outside the clip.
+- **Damage stays inside the clip.** Scrolling redraws the scrolling Element and nothing around it. Pixels a clip hides are never added to the Damage, and a clip that changes redraws what it showed and shows now.
+
+### Sticky positioning
+
+A `Sticky` Element is laid out as usual, then held in view by its offsets while the section it is in, its parent, scrolls past:
+
+```csharp
+var header = section.AddBox(new Rect(0f, 0f, 0f, 24f), Color.Black);
+header.Positioning = Positioning.Sticky;
+header.Offsets = new PositionOffsets(Top: 0f);   // Stays at the top of the list until its section ends.
+```
+
+- It sticks within the nearest `Scroll` Element above it, or within the window where there is none.
+- An offset is the least distance from that edge. Start and end are logical, so a start offset holds the right edge of a mirrored list. Where both offsets of an axis are set and the Element does not fit, the top or start one wins.
+- It never leaves its parent: when the section ends, the header goes with it. The children of a scrolling Element are held for the whole content.
+- Layout does not see it. The sticky shift is applied when the draw list is written, together with the scroll offset, so it costs no layout and no allocation.
 
 ## Images
 

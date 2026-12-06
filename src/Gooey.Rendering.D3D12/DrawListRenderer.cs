@@ -122,7 +122,7 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         var runs = new ReadOnlySpan<GlyphRun>(_runs, 0, runCount);
         var images = new ReadOnlySpan<ImageQuad>(_keptImages, 0, imageCount);
         if (!images.IsEmpty)
-            _images!.Prepare(list, slot, images);
+            _images!.Prepare(list, slot, images, packet.Clips.Span);
 
         var color = stackalloc float[4] { packet.ClearColor.R, packet.ClearColor.G, packet.ClearColor.B, packet.ClearColor.A };
         foreach (var region in regions)
@@ -136,7 +136,7 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         bool isLast;
         do
         {
-            isLast = _glyphs.Prepare(list, slot, runs, packet.Glyphs.Span, ref cursor);
+            isLast = _glyphs.Prepare(list, slot, runs, packet.Glyphs.Span, packet.Clips.Span, ref cursor);
             var to = isLast ? new Position(quadCount, runs.Length, images.Length) : Through(cursor.Run, runs, images);
             foreach (var region in regions)
                 DrawInOrder(list, target, srgbTarget, size, new RECT(region.X, region.Y, region.Right, region.Bottom), slot, runs, images, from, to);
@@ -169,10 +169,11 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         var quads = packet.Quads.Span;
         var runs = packet.GlyphRuns.Span;
         var images = packet.Images.Span;
+        var clips = packet.Clips.Span;
         _quads.Reserve(slot, quads.Length);
         if (everything && images.IsEmpty)
         {
-            _quads.Upload(slot, quads);
+            _quads.Upload(slot, quads, packet.Clips.Span);
             runs.CopyTo(_runs);
 
             return (quads.Length, runs.Length, 0);
@@ -186,10 +187,10 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         foreach (ref readonly var image in images)
         {
             for (; run < image.GlyphRunIndex; run++)
-                keptRuns = KeepRun(slot, runs[run], quads, ref next, ref kept, keptRuns, regions);
+                keptRuns = KeepRun(slot, runs[run], quads, clips, ref next, ref kept, keptRuns, regions);
 
             for (; next < image.QuadIndex; next++)
-                kept = UploadIfReached(slot, kept, quads[next], regions);
+                kept = UploadIfReached(slot, kept, quads[next], clips, regions);
 
             // An Image with no area draws nothing, but its rounded edge would still be shaded.
             if (image.Bounds.Width > 0f && image.Bounds.Height > 0f && Reaches(image.Coverage, regions))
@@ -197,10 +198,10 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         }
 
         for (; run < runs.Length; run++)
-            keptRuns = KeepRun(slot, runs[run], quads, ref next, ref kept, keptRuns, regions);
+            keptRuns = KeepRun(slot, runs[run], quads, clips, ref next, ref kept, keptRuns, regions);
 
         for (; next < quads.Length; next++)
-            kept = UploadIfReached(slot, kept, quads[next], regions);
+            kept = UploadIfReached(slot, kept, quads[next], clips, regions);
 
         return (kept, keptRuns, keptImages);
     }
@@ -209,15 +210,16 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
     /// <param name="slot">The slot.</param>
     /// <param name="run">The run.</param>
     /// <param name="quads">The quads of the frame.</param>
+    /// <param name="clips">The clip regions of the frame.</param>
     /// <param name="next">The first quad of the frame not looked at yet.</param>
     /// <param name="kept">The number of quads uploaded.</param>
     /// <param name="keptRuns">The number of runs kept so far.</param>
     /// <param name="regions">The regions to redraw.</param>
     /// <returns>The number of runs kept now.</returns>
-    private int KeepRun(int slot, in GlyphRun run, ReadOnlySpan<Quad> quads, ref int next, ref int kept, int keptRuns, ReadOnlySpan<PixelRect> regions)
+    private int KeepRun(int slot, in GlyphRun run, ReadOnlySpan<Quad> quads, ReadOnlySpan<ClipRegion> clips, ref int next, ref int kept, int keptRuns, ReadOnlySpan<PixelRect> regions)
     {
         for (; next < run.QuadIndex; next++)
-            kept = UploadIfReached(slot, kept, quads[next], regions);
+            kept = UploadIfReached(slot, kept, quads[next], clips, regions);
 
         if (!Reaches(run.Bounds, regions))
             return keptRuns;
@@ -231,14 +233,15 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
     /// <param name="slot">The slot.</param>
     /// <param name="count">The number of quads uploaded so far.</param>
     /// <param name="quad">The quad.</param>
+    /// <param name="clips">The clip regions of the frame.</param>
     /// <param name="regions">The regions to redraw.</param>
     /// <returns>The number of quads uploaded now.</returns>
-    private int UploadIfReached(int slot, int count, in Quad quad, ReadOnlySpan<PixelRect> regions)
+    private int UploadIfReached(int slot, int count, in Quad quad, ReadOnlySpan<ClipRegion> clips, ReadOnlySpan<PixelRect> regions)
     {
         if (!Reaches(quad.Coverage, regions))
             return count;
 
-        _quads.Upload(slot, count, quad);
+        _quads.Upload(slot, count, quad, clips);
 
         return count + 1;
     }

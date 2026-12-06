@@ -20,4 +20,5 @@ namespace Gooey.Rendering;
 /// <param name="Start">The index of the run's first glyph in <see cref="FramePacket.Glyphs"/>.</param>
 /// <param name="Count">The number of glyphs.</param>
 /// <param name="Bounds">The pixels the glyphs may paint, by which a backend may skip the run.</param>
-public readonly record struct GlyphRun(FontFace Face, float Size, Color Color, int QuadIndex, int Start, int Count, PixelRect Bounds);
+/// <param name="Clip">The number of the <see cref="ClipRegion"/> in <see cref="FramePacket.Clips"/> the run is drawn through, counted from <c>1</c>, or <c>0</c> for none.</param>
+public readonly record struct GlyphRun(FontFace Face, float Size, Color Color, int QuadIndex, int Start, int Count, PixelRect Bounds, int Clip = 0);

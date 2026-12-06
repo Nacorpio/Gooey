@@ -20,8 +20,19 @@ internal sealed partial class DrawListBuffer
     /// <summary>Gets the glyphs of every Glyph Run.</summary>
     public Glyph[] Glyphs { get; private set; } = [];
 
+    /// <summary>Gets the clip regions, which quads, Glyph Runs and Image quads name.</summary>
+    public ClipRegion[] Clips { get; private set; } = [];
+
     /// <summary>Gets the damaged regions, at the start of an array that may be longer.</summary>
     public PixelRect[] Damage { get; private set; } = [];
+
+    /// <summary>Grows the array of clip regions to hold a number of them, doubling it when it is too short.</summary>
+    /// <param name="clips">The number of clip regions.</param>
+    public void ReserveClips(int clips)
+    {
+        if (Clips.Length < clips)
+            Clips = new ClipRegion[Math.Max(clips, Clips.Length * 2)];
+    }
 
     /// <summary>Makes room for a number of damaged regions, so copying that many allocates nothing.</summary>
     /// <param name="regions">The number of regions.</param>

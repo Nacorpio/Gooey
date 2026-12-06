@@ -107,7 +107,7 @@ internal sealed partial class ElementStore
     /// <param name="glyphRunIndex">The number of Glyph Runs drawn before it.</param>
     private void WriteImage(int index, DrawListBuffer drawList, int quadIndex, int glyphRunIndex)
     {
-        var version = drawList.AddImage(_picture[index]!, WindowBounds(index), _cornerRadius[index], quadIndex, glyphRunIndex);
+        var version = drawList.AddImage(_picture[index]!, WindowBounds(index), _cornerRadius[index], quadIndex, glyphRunIndex, _clipIndex[index]);
 
         // Pixels replaced since the changes of this frame were taken are drawn by it, so it must redraw them too.
         if (version != _drawnVersion[index])

@@ -314,15 +314,11 @@ internal sealed partial class ElementStore
 
     /// <summary>Gets where an Element is within the window now, whether or not a frame has drawn it there.</summary>
     /// <param name="id">The Element.</param>
-    /// <returns>Its top-left corner, in physical pixels from the top-left corner of the client area.</returns>
+    /// <returns>Its top-left corner, in physical pixels from the top-left corner of the client area, where the scrolling of its ancestors and its own sticky positioning put it.</returns>
     /// <exception cref="InvalidOperationException">The Element was removed.</exception>
     public Point WindowPosition(ElementId id)
     {
-        var origin = default(WindowOrigin);
-        for (var i = Index(id); i != None; i = _parent[i])
-            origin = origin.Offset(_bounds[i]);
-
-        return origin.ToPoint();
+        return PlacementOf(Index(id)).Origin.ToPoint();
     }
 
     /// <summary>Gets a reference to the rectangle of an Element.</summary>
@@ -468,19 +464,29 @@ internal sealed partial class ElementStore
     /// <param name="quads">The quad destination, at least <see cref="BoxCount"/> long.</param>
     /// <param name="runs">The Glyph Run destination, at least <see cref="GlyphRunCount"/> long.</param>
     /// <param name="glyphs">The glyph destination, at least <see cref="GlyphCount"/> long.</param>
-    /// <param name="images">The buffer that takes the Image quads, with room for <see cref="ImageCount"/> and holding none.</param>
+    /// <param name="images">The buffer that takes the Image quads and the clip regions, with room for <see cref="ImageCount"/> and <see cref="ClipperCount"/> and holding none.</param>
     /// <remarks>Every Text must be shaped and broken into lines with <see cref="WrapTexts"/>. The pixels of changed Elements are added to <see cref="Damage"/>.</remarks>
     public void WriteDrawList(Span<Quad> quads, Span<GlyphRun> runs, Span<Glyph> glyphs, DrawListBuffer images)
     {
+        ClipCount = 0;
+
         // A parent comes before its children in tree order, so its origin is already that of this draw list.
         for (var i = _firstChild[None]; i != None; i = Following(i))
         {
-            var origin = _origin[_parent[i]].Offset(_bounds[i]);
-            if (!origin.Equals(_origin[i]))
+            var parent = _parent[i];
+            var place = Place(i, new Placement(_origin[parent], _shift[parent], _scrollShift[parent]), cached: true);
+            _shift[i] = place.Shift;
+            _scrollShift[i] = place.Translate;
+            if (!place.Origin.Equals(_origin[i]))
             {
-                _origin[i] = origin;
+                _origin[i] = place.Origin;
                 _damaged[i] = true;
             }
+
+            // An Element that is clipped differently than before shows other pixels, whatever it is.
+            ClipFor(i, images.Clips);
+            if (!Nullable.Equals(_clip[i], _drawnClip[i]))
+                _damaged[i] = true;
 
             // Layout may give an Element another size, and one that settles on the same size must redraw nothing.
             var drawn = new LayoutSize(_bounds[i].Width, _bounds[i].Height);
@@ -521,6 +527,24 @@ internal sealed partial class ElementStore
     /// <param name="images">The buffer that takes the Image quads.</param>
     private void WriteElement(int i, Span<Quad> quads, ref int quad, Span<GlyphRun> runs, ref int run, Span<Glyph> glyphs, ref int glyph, DrawListBuffer images)
     {
+        // What a clip hides is not damaged, but what it hid before and shows now, or the reverse, is.
+        Damage.Limit = LimitOf(_clip[i], _drawnClip[i]);
+        WriteContent(i, quads, ref quad, runs, ref run, glyphs, ref glyph, images);
+        Damage.Limit = null;
+        _drawnClip[i] = _clip[i];
+    }
+
+    /// <summary>Writes the draw list entries of one Element, and adds the pixels it changed to the Damage.</summary>
+    /// <param name="i">The index of the Element.</param>
+    /// <param name="quads">The quad destination.</param>
+    /// <param name="quad">The number of quads written, which grows by what this Element adds.</param>
+    /// <param name="runs">The Glyph Run destination.</param>
+    /// <param name="run">The number of Glyph Runs written, which grows by what this Element adds.</param>
+    /// <param name="glyphs">The glyph destination.</param>
+    /// <param name="glyph">The number of glyphs written, which grows by what this Element adds.</param>
+    /// <param name="images">The buffer that takes the Image quads.</param>
+    private void WriteContent(int i, Span<Quad> quads, ref int quad, Span<GlyphRun> runs, ref int run, Span<Glyph> glyphs, ref int glyph, DrawListBuffer images)
+    {
         if (_kind[i] == ElementKind.Group)
         {
             _damaged[i] = false;
@@ -533,7 +557,7 @@ internal sealed partial class ElementStore
             var place = WindowBounds(i);
             _covered[i] = _shaped[i].Redamage(place.X, place.Y, _damaged[i], _covered[i], Damage);
             _damaged[i] = false;
-            _shaped[i].Write(place.X, place.Y, _fill[i], quad, runs, ref run, glyphs, ref glyph);
+            _shaped[i].Write(place.X, place.Y, _fill[i], quad, runs, ref run, glyphs, ref glyph, _clipIndex[i]);
             return;
         }
 
@@ -546,7 +570,7 @@ internal sealed partial class ElementStore
             return;
         }
 
-        quads[quad++] = new Quad(WindowBounds(i), _fill[i], _cornerRadius[i]);
+        quads[quad++] = new Quad(WindowBounds(i), _fill[i], _cornerRadius[i], _clipIndex[i]);
     }
 
     /// <summary>Changes how many glyphs and Glyph Runs a Text counts toward the totals.</summary>
@@ -714,6 +738,7 @@ internal sealed partial class ElementStore
             _face[index] = null;
         }
 
+        ClearScrolling(index);
         Damage.Add(_covered[index]);
         _covered[index] = default;
         _damaged[index] = false;
@@ -787,6 +812,7 @@ internal sealed partial class ElementStore
         Array.Resize(ref _damaged, capacity);
         GrowImages(capacity);
         GrowLayout(capacity);
+        GrowScrolling(capacity);
     }
 
     /// <summary>Where an Element is within the window, added up from the positions of it and its ancestors.</summary>

@@ -278,11 +278,12 @@ internal sealed class ShapedText
     /// <param name="run">The index of the next Glyph Run, which is advanced.</param>
     /// <param name="glyphs">The glyph destination.</param>
     /// <param name="glyph">The index of the next glyph, which is advanced.</param>
-    public void Write(float x, float y, Color color, int quad, Span<GlyphRun> runs, ref int run, Span<Glyph> glyphs, ref int glyph)
+    /// <param name="clip">The number of the clip region the runs are drawn through, or <c>0</c> for none.</param>
+    public void Write(float x, float y, Color color, int quad, Span<GlyphRun> runs, ref int run, Span<Glyph> glyphs, ref int glyph, int clip = 0)
     {
         if (_lineRuns == 0)
         {
-            runs[run++] = new GlyphRun(_face, _size, color, quad, glyph, 0, default);
+            runs[run++] = new GlyphRun(_face, _size, color, quad, glyph, 0, default, clip);
             return;
         }
 
@@ -304,7 +305,7 @@ internal sealed class ShapedText
                     if (!ReferenceEquals(face, faceRun.Face))
                     {
                         if (face is not null)
-                            runs[run++] = new GlyphRun(face, _size, color, quad, start, glyph - start, covered);
+                            runs[run++] = new GlyphRun(face, _size, color, quad, start, glyph - start, covered, clip);
 
                         face = faceRun.Face;
                         start = glyph;
@@ -320,7 +321,7 @@ internal sealed class ShapedText
             }
 
             if (face is not null)
-                runs[run++] = new GlyphRun(face, _size, color, quad, start, glyph - start, covered);
+                runs[run++] = new GlyphRun(face, _size, color, quad, start, glyph - start, covered, clip);
         }
     }
 

@@ -75,7 +75,7 @@ public sealed partial class Window
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
     internal void SetElementPositioning(ElementId id, Positioning positioning)
     {
-        if (positioning is < Positioning.Static or > Positioning.Fixed)
+        if (positioning is < Positioning.Static or > Positioning.Sticky)
             throw new ArgumentOutOfRangeException(nameof(positioning), positioning, "The positioning is not defined.");
 
         VerifyUiThread();
@@ -111,6 +111,62 @@ public sealed partial class Window
 
         if (Elements.SetZIndex(id, zIndex))
             RequestFrame();
+    }
+
+    /// <summary>Changes what an Element does with children that do not fit, and presents a frame if it is another.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="overflow">The overflow.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="overflow"/> is not defined.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
+    internal void SetElementOverflow(ElementId id, Overflow overflow)
+    {
+        if (overflow is < Overflow.Visible or > Overflow.Scroll)
+            throw new ArgumentOutOfRangeException(nameof(overflow), overflow, "The overflow is not defined.");
+
+        VerifyUiThread();
+
+        if (Elements.SetOverflow(id, overflow))
+            RequestFrame();
+    }
+
+    /// <summary>Asks for an offset to show the content of an Element at, and presents a frame if the Element scrolls and it is another offset.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="offset">The offset from the start edge of the content.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An axis of <paramref name="offset"/> is infinite or not a number.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
+    internal void SetElementScrollOffset(ElementId id, Point offset)
+    {
+        if (!float.IsFinite(offset.X) || !float.IsFinite(offset.Y))
+            throw new ArgumentOutOfRangeException(nameof(offset), offset, "A scroll offset must be finite numbers.");
+
+        VerifyUiThread();
+
+        if (Elements.SetScrollOffset(id, offset))
+            RequestFrame();
+    }
+
+    /// <summary>Gets the offset an Element shows its content at, laying out first if a change waits for that.</summary>
+    /// <param name="id">The Element.</param>
+    /// <returns>The offset, kept inside the content.</returns>
+    /// <exception cref="InvalidOperationException">The Element was removed, or a change waits for layout and the method is called from a thread other than the UI thread.</exception>
+    internal Point GetScrollOffset(ElementId id)
+    {
+        Elements.VerifyAlive(id);
+        UpdateLayout();
+
+        return Elements.GetScrollOffset(id);
+    }
+
+    /// <summary>Gets the size of what an Element holds, laying out first if a change waits for that.</summary>
+    /// <param name="id">The Element.</param>
+    /// <returns>The content size.</returns>
+    /// <exception cref="InvalidOperationException">The Element was removed, or a change waits for layout and the method is called from a thread other than the UI thread.</exception>
+    internal LayoutSize GetContentSize(ElementId id)
+    {
+        Elements.VerifyAlive(id);
+        UpdateLayout();
+
+        return Elements.GetContentSize(id);
     }
 
     /// <summary>Throws unless an offset is a number a position can have.</summary>

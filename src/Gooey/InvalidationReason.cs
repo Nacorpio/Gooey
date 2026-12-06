@@ -47,4 +47,10 @@ public enum InvalidationReason
 
     /// <summary>The z-index of an Element changed, so Elements may be drawn in another order.</summary>
     StackingOrderChanged,
+
+    /// <summary>The <see cref="Gooey.Overflow"/> of an Element changed, so what it holds is clipped or scrolled differently.</summary>
+    OverflowChanged,
+
+    /// <summary>The scroll offset of an Element changed, so what it holds is drawn somewhere else.</summary>
+    ScrollOffsetChanged,
 }

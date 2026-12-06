@@ -34,11 +34,12 @@ internal sealed partial class DrawListBuffer
     /// <param name="cornerRadius">The radius of every corner, in physical pixels.</param>
     /// <param name="quadIndex">The number of quads drawn before it.</param>
     /// <param name="glyphRunIndex">The number of Glyph Runs drawn before it.</param>
+    /// <param name="clip">The number of the clip region it is drawn through, or <c>0</c> for none.</param>
     /// <returns>The version of the pixels held.</returns>
-    public long AddImage(Picture picture, Rect bounds, float cornerRadius, int quadIndex, int glyphRunIndex)
+    public long AddImage(Picture picture, Rect bounds, float cornerRadius, int quadIndex, int glyphRunIndex, int clip)
     {
         var pixels = picture.Hold();
-        Images[_heldCount] = new ImageQuad(picture, pixels.Version, pixels.Pixels, bounds, cornerRadius, quadIndex, glyphRunIndex);
+        Images[_heldCount] = new ImageQuad(picture, pixels.Version, pixels.Pixels, bounds, cornerRadius, quadIndex, glyphRunIndex, clip);
         _held[_heldCount++] = (picture, pixels);
 
         return pixels.Version;

@@ -37,25 +37,32 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <summary>The number of quads an upload buffer holds before it first grows.</summary>
     private const int InitialCapacity = 256;
 
-    /// <summary>The offset of <see cref="Quad.Bounds"/> in a <see cref="Quad"/>, in bytes.</summary>
+    /// <summary>The offset of the rectangle in a <see cref="QuadInstance"/>, in bytes.</summary>
     private const uint BoundsOffset = 0;
 
-    /// <summary>The offset of <see cref="Quad.Color"/> in a <see cref="Quad"/>, in bytes.</summary>
+    /// <summary>The offset of the color in a <see cref="QuadInstance"/>, in bytes.</summary>
     private const uint ColorOffset = 16;
 
-    /// <summary>The offset of <see cref="Quad.CornerRadius"/> in a <see cref="Quad"/>, in bytes.</summary>
-    private const uint CornerRadiusOffset = 32;
+    /// <summary>The offset of the clip rectangle in a <see cref="QuadInstance"/>, in bytes.</summary>
+    private const uint ClipOffset = 32;
+
+    /// <summary>The offset of the corner radius in a <see cref="QuadInstance"/>, in bytes.</summary>
+    private const uint CornerRadiusOffset = 48;
+
+    /// <summary>The offset of the clip's corner radius in a <see cref="QuadInstance"/>, in bytes.</summary>
+    private const uint ClipRadiusOffset = 52;
 
     /// <summary>
     /// The shader. Each quad is drawn one pixel larger on every side than its rectangle, so the antialiased edge is never
     /// clipped when the rectangle does not sit on whole pixels; the pixel shader turns the signed distance to the rounded
-    /// rectangle into coverage.
+    /// rectangle into coverage, and that of the clip region into another, which are multiplied.
     /// </summary>
-    private static ReadOnlySpan<byte> ShaderSource => """
+    private static readonly byte[] _shaderSource = ClipShading.Source("""
         cbuffer Constants : register(b0) { float2 Viewport; };
-        struct VertexInput { float4 rect : RECT; float4 color : COLOR; float radius : RADIUS; uint vertex : SV_VertexID; };
+        struct VertexInput { float4 rect : RECT; float4 color : COLOR; float4 clipRect : CLIP; float radius : RADIUS; float clipRadius : CLIPRADIUS; uint vertex : SV_VertexID; };
         struct PixelInput { float4 position : SV_Position; float2 local : LOCAL; nointerpolation float4 color : COLOR;
-            nointerpolation float2 halfSize : HALFSIZE; nointerpolation float radius : RADIUS; };
+            nointerpolation float2 halfSize : HALFSIZE; nointerpolation float radius : RADIUS;
+            nointerpolation float4 clipRect : CLIP; nointerpolation float clipRadius : CLIPRADIUS; };
         PixelInput vs(VertexInput input)
         {
             float2 corner = float2(input.vertex & 1, input.vertex >> 1);
@@ -68,16 +75,18 @@ internal sealed unsafe class QuadRenderer : IDisposable
             output.color = input.color;
             output.halfSize = halfSize;
             output.radius = min(input.radius, min(halfSize.x, halfSize.y));
+            output.clipRect = input.clipRect;
+            output.clipRadius = input.clipRadius;
             return output;
         }
         float4 ps(PixelInput input) : SV_Target
         {
             float2 q = abs(input.local) - input.halfSize + input.radius;
             float distance = length(max(q, 0)) + min(max(q.x, q.y), 0) - input.radius;
-            float coverage = saturate(0.5 - distance);
+            float coverage = saturate(0.5 - distance) * ClipCoverage(input.position.xy, input.clipRect, input.clipRadius);
             return float4(input.color.rgb, input.color.a * coverage);
         }
-        """u8;
+        """);
 
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;
@@ -92,16 +101,16 @@ internal sealed unsafe class QuadRenderer : IDisposable
     private readonly ID3D12Resource*[] _buffers;
 
     /// <summary>The mapped memory of each slot's upload buffer.</summary>
-    private readonly Quad*[] _mapped;
+    private readonly QuadInstance*[] _mapped;
 
     /// <summary>The number of quads each slot's upload buffer holds.</summary>
     private readonly int[] _capacities;
 
     /// <summary>The vertex shader, compiled once per process.</summary>
-    private static readonly CompiledShader _vertexShader = new(static () => Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+    private static readonly CompiledShader _vertexShader = new(static () => Compile(_shaderSource, "vs"u8, "vs_5_0"u8));
 
     /// <summary>The pixel shader, compiled once per process.</summary>
-    private static readonly CompiledShader _pixelShader = new(static () => Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+    private static readonly CompiledShader _pixelShader = new(static () => Compile(_shaderSource, "ps"u8, "ps_5_0"u8));
 
     /// <summary>Creates a quad renderer that is ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
@@ -111,16 +120,16 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <exception cref="InvalidOperationException">The shader did not compile.</exception>
     public QuadRenderer(ID3D12Device* device, DXGI_FORMAT format, int slotCount)
     {
-        // The input layout reads Quad's fields at fixed offsets, so a change to Quad, Rect or Color must fail loudly here.
-        if (sizeof(Quad) != CornerRadiusOffset + sizeof(float))
-            throw new InvalidOperationException($"A Quad is {sizeof(Quad)} bytes, but the quad input layout expects {CornerRadiusOffset + sizeof(float)}.");
+        // The input layout reads QuadInstance's fields at fixed offsets, so a change to Rect or Color must fail loudly here.
+        if (sizeof(QuadInstance) != ClipRadiusOffset + sizeof(float))
+            throw new InvalidOperationException($"A quad instance is {sizeof(QuadInstance)} bytes, but the quad input layout expects {ClipRadiusOffset + sizeof(float)}.");
 
         _device = device;
         _rootSignature = CreateRootSignature();
         _pipeline = CreatePipeline(format);
 
         _buffers = new ID3D12Resource*[slotCount];
-        _mapped = new Quad*[slotCount];
+        _mapped = new QuadInstance*[slotCount];
         _capacities = new int[slotCount];
         for (var slot = 0; slot < slotCount; slot++)
             CreateBuffer(slot, InitialCapacity);
@@ -149,13 +158,23 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// <summary>Copies a whole draw list of quads into a slot's upload buffer.</summary>
     /// <param name="slot">The slot, which <see cref="Reserve"/> has sized.</param>
     /// <param name="quads">The quads, back to front.</param>
-    public void Upload(int slot, ReadOnlySpan<Quad> quads) => quads.CopyTo(new Span<Quad>(_mapped[slot], _capacities[slot]));
+    /// <param name="clips">The clip regions of the frame, which the quads name.</param>
+    public void Upload(int slot, ReadOnlySpan<Quad> quads, ReadOnlySpan<ClipRegion> clips)
+    {
+        for (var i = 0; i < quads.Length; i++)
+            Upload(slot, i, quads[i], clips);
+    }
 
     /// <summary>Copies one quad into a slot's upload buffer.</summary>
     /// <param name="slot">The slot, which <see cref="Reserve"/> has sized.</param>
     /// <param name="index">The place of the quad in the buffer.</param>
     /// <param name="quad">The quad.</param>
-    public void Upload(int slot, int index, in Quad quad) => _mapped[slot][index] = quad;
+    /// <param name="clips">The clip regions of the frame, which the quad names.</param>
+    public void Upload(int slot, int index, in Quad quad, ReadOnlySpan<ClipRegion> clips)
+    {
+        var clip = ClipShading.Of(quad.Clip, clips);
+        _mapped[slot][index] = new QuadInstance(quad.Bounds, quad.Color, clip.Bounds, quad.CornerRadius, clip.CornerRadius);
+    }
 
     /// <summary>Records a range of the quads last uploaded into a slot, over what the render target already holds.</summary>
     /// <param name="list">The command list, open for recording.</param>
@@ -184,8 +203,8 @@ internal sealed unsafe class QuadRenderer : IDisposable
         var view = new D3D12_VERTEX_BUFFER_VIEW
         {
             BufferLocation = _buffers[slot]->GetGPUVirtualAddress(),
-            SizeInBytes = (uint)(_capacities[slot] * sizeof(Quad)),
-            StrideInBytes = (uint)sizeof(Quad),
+            SizeInBytes = (uint)(_capacities[slot] * sizeof(QuadInstance)),
+            StrideInBytes = (uint)sizeof(QuadInstance),
         };
         list->IASetVertexBuffers(0, 1, &view);
         list->DrawInstanced(4, (uint)count, 0, (uint)start);
@@ -209,7 +228,7 @@ internal sealed unsafe class QuadRenderer : IDisposable
         var desc = new D3D12_RESOURCE_DESC
         {
             Dimension = D3D12_RESOURCE_DIMENSION_BUFFER,
-            Width = (ulong)(capacity * sizeof(Quad)),
+            Width = (ulong)(capacity * sizeof(QuadInstance)),
             Height = 1,
             DepthOrArraySize = 1,
             MipLevels = 1,
@@ -226,7 +245,7 @@ internal sealed unsafe class QuadRenderer : IDisposable
         Direct3D12Surface.ThrowIfFailed(buffer->Map(0, &nothingRead, &mapped));
 
         _buffers[slot] = buffer;
-        _mapped[slot] = (Quad*)mapped;
+        _mapped[slot] = (QuadInstance*)mapped;
         _capacities[slot] = capacity;
     }
 
@@ -279,12 +298,16 @@ internal sealed unsafe class QuadRenderer : IDisposable
         {
             fixed (byte* rect = "RECT"u8)
             fixed (byte* color = "COLOR"u8)
+            fixed (byte* clip = "CLIP"u8)
             fixed (byte* radius = "RADIUS"u8)
+            fixed (byte* clipRadius = "CLIPRADIUS"u8)
             {
-                var elements = stackalloc D3D12_INPUT_ELEMENT_DESC[3];
+                var elements = stackalloc D3D12_INPUT_ELEMENT_DESC[5];
                 elements[0] = Element(rect, DXGI_FORMAT_R32G32B32A32_FLOAT, BoundsOffset);
                 elements[1] = Element(color, DXGI_FORMAT_R32G32B32A32_FLOAT, ColorOffset);
-                elements[2] = Element(radius, DXGI_FORMAT_R32_FLOAT, CornerRadiusOffset);
+                elements[2] = Element(clip, DXGI_FORMAT_R32G32B32A32_FLOAT, ClipOffset);
+                elements[3] = Element(radius, DXGI_FORMAT_R32_FLOAT, CornerRadiusOffset);
+                elements[4] = Element(clipRadius, DXGI_FORMAT_R32_FLOAT, ClipRadiusOffset);
 
                 var desc = new D3D12_GRAPHICS_PIPELINE_STATE_DESC
                 {
@@ -295,7 +318,7 @@ internal sealed unsafe class QuadRenderer : IDisposable
                     PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = 1,
                     SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 3 },
+                    InputLayout = new D3D12_INPUT_LAYOUT_DESC { pInputElementDescs = elements, NumElements = 5 },
                 };
                 desc.RTVFormats[0] = format;
                 desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
@@ -371,4 +394,12 @@ internal sealed unsafe class QuadRenderer : IDisposable
             code->Release();
         }
     }
+
+    /// <summary>One quad as the GPU reads it: the quad, and the clip region it is drawn through.</summary>
+    /// <param name="Bounds">The rectangle of the quad.</param>
+    /// <param name="Color">The fill color.</param>
+    /// <param name="Clip">The rectangle of the clip region.</param>
+    /// <param name="CornerRadius">The corner radius of the quad.</param>
+    /// <param name="ClipRadius">The corner radius of the clip region.</param>
+    private readonly record struct QuadInstance(Rect Bounds, Color Color, Rect Clip, float CornerRadius, float ClipRadius);
 }

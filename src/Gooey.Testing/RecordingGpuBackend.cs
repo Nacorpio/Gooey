@@ -78,6 +78,7 @@ public sealed class RecordingGpuBackend : IGpuBackend
             GlyphRuns = packet.GlyphRuns.ToArray(),
             Glyphs = packet.Glyphs.ToArray(),
             Damage = packet.Damage.ToArray(),
+            Clips = packet.Clips.ToArray(),
         };
 
         var images = packet.Images.ToArray();

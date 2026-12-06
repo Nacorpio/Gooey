@@ -19,8 +19,12 @@ Which side of the screen the start of a line is on in a subtree: standard, as in
 _Avoid_: Reading order, text direction, right-to-left mode
 
 **Positioning**:
-How an Element is placed: static (by its parent's Layout), relative (as static, then shifted by its offsets), absolute (by its offsets within the nearest positioned ancestor, taking no room in its parent's Layout) or fixed (by its offsets within the window). Offsets are logical: start, top, end and bottom.
+How an Element is placed: static (by its parent's Layout), relative (as static, then shifted by its offsets), absolute (by its offsets within the nearest positioned ancestor, taking no room in its parent's Layout) fixed (by its offsets within the window) or sticky (as static, then held in view by its offsets while its section scrolls). Offsets are logical: start, top, end and bottom.
 _Avoid_: Float, anchor, dock
+
+**Overflow**:
+What an Element does with children that do not fit its rectangle: draw them whole (visible), draw only what lies inside the rectangle and its rounded corners (clip), or clip and let the app move the content by a scroll offset (scroll). Scrolling moves the drawn positions and never measures the content again. Offsets count from the start edge, so a mirrored subtree starts at the other edge.
+_Avoid_: Viewport clip, scroll view, scroll pane
 
 **Stacking Order**:
 Which Element is drawn over which. Positioned Elements are drawn over those that are not; a z-index puts an Element and its subtree in a layer that is drawn behind the layers of a higher z-index and in front of those of a lower one, across subtrees, as CSS stacking contexts do.

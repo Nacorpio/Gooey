@@ -49,6 +49,10 @@ public sealed class DamageRegions
     /// <summary>Gets whether the whole window must be redrawn.</summary>
     public bool CoversEverything { get; private set; }
 
+    /// <summary>Gets or sets the pixels that regions are limited to while they are added, or <see langword="null"/> for the whole window.</summary>
+    /// <remarks>An Element that clips its children sets it while it adds what they paint, so pixels they cannot reach are not redrawn.</remarks>
+    internal PixelRect? Limit { get; set; }
+
     /// <summary>Gets the regions to redraw. They are valid until the set next changes.</summary>
     public ReadOnlySpan<PixelRect> Regions => _regions.AsSpan(0, _count);
 
@@ -83,6 +87,9 @@ public sealed class DamageRegions
             return;
 
         region = region.Intersect(new PixelRect(0, 0, Size.Width, Size.Height));
+        if (Limit is { } limit)
+            region = region.Intersect(limit);
+
         if (region.IsEmpty)
             return;
 
