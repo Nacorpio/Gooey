@@ -21,4 +21,7 @@ public enum Positioning
 
     /// <summary>The Element takes no room in the layout of its parent, and is placed by its offsets within the window.</summary>
     Fixed,
+
+    /// <summary>The Element is placed as a static one is, then kept inside the scrolling ancestor by its offsets while its parent is in view, so a heading stays at the edge of its section.</summary>
+    Sticky,
 }

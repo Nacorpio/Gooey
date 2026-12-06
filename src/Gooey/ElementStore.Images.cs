@@ -105,9 +105,10 @@ internal sealed partial class ElementStore
     /// <param name="drawList">The buffer that takes the quad.</param>
     /// <param name="quadIndex">The number of quads drawn before it.</param>
     /// <param name="glyphRunIndex">The number of Glyph Runs drawn before it.</param>
-    private void WriteImage(int index, DrawListBuffer drawList, int quadIndex, int glyphRunIndex)
+    /// <param name="clipIndex">The index of the clip it is drawn within.</param>
+    private void WriteImage(int index, DrawListBuffer drawList, int quadIndex, int glyphRunIndex, int clipIndex)
     {
-        var version = drawList.AddImage(_picture[index]!, WindowBounds(index), _cornerRadius[index], quadIndex, glyphRunIndex);
+        var version = drawList.AddImage(_picture[index]!, WindowBounds(index), _cornerRadius[index], quadIndex, glyphRunIndex, clipIndex);
 
         // Pixels replaced since the changes of this frame were taken are drawn by it, so it must redraw them too.
         if (version != _drawnVersion[index])

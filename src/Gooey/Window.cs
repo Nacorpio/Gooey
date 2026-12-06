@@ -556,6 +556,7 @@ public sealed partial class Window : IDisposable
         {
             drawList.Reserve(Elements.BoxCount, Elements.GlyphRunCount, Elements.GlyphCount);
             drawList.ReserveImages(Elements.ImageCount);
+            drawList.ReserveClips(Elements.OverflowCount);
         }
     }
 
@@ -749,7 +750,8 @@ public sealed partial class Window : IDisposable
             new ReadOnlyMemory<Quad>(drawList.Quads, 0, Elements.BoxCount),
             new ReadOnlyMemory<GlyphRun>(drawList.GlyphRuns, 0, Elements.GlyphRunCount),
             new ReadOnlyMemory<Glyph>(drawList.Glyphs, 0, Elements.GlyphCount),
-            Images: new ReadOnlyMemory<ImageQuad>(drawList.Images, 0, Elements.ImageCount));
+            Images: new ReadOnlyMemory<ImageQuad>(drawList.Images, 0, Elements.ImageCount),
+            Clips: new ReadOnlyMemory<ClipRegion>(drawList.Clips, 0, Elements.ClipCount));
     }
 
     /// <summary>Applies a new client size on the UI thread.</summary>

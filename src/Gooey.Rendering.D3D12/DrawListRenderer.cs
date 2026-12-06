@@ -37,6 +37,9 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
     /// <summary>Draws the Glyph Runs.</summary>
     private readonly GlyphRenderer _glyphs = new(device, srgbFormat, slotCount, eviction);
 
+    /// <summary>Holds the clips of each frame for the pixel shaders.</summary>
+    private readonly ClipBuffer _clips = new(device, slotCount);
+
     /// <summary>The Glyph Runs that reach a region, each placed among the uploaded quads, reused from frame to frame.</summary>
     private GlyphRun[] _runs = new GlyphRun[32];
 
@@ -117,6 +120,12 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         if (regions.IsEmpty)
             return;
 
+        var clips = _clips.Upload(slot, packet.Clips.Span);
+        _quads.ClipAddress = clips;
+        _glyphs.ClipAddress = clips;
+        if (_images is not null)
+            _images.ClipAddress = clips;
+
         var everything = regions.Length == 1 && regions[0] == new PixelRect(0, 0, size.Width, size.Height);
         var (quadCount, runCount, imageCount) = Upload(slot, packet, regions, everything);
         var runs = new ReadOnlySpan<GlyphRun>(_runs, 0, runCount);
@@ -153,6 +162,7 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
     /// <inheritdoc/>
     public void Dispose()
     {
+        _clips.Dispose();
         _images?.Dispose();
         _glyphs.Dispose();
         _quads.Dispose();

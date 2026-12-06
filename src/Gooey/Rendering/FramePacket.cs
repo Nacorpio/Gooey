@@ -31,6 +31,7 @@ namespace Gooey.Rendering;
 /// is new, was resized or lost them, draws everything whatever the Damage says.
 /// </param>
 /// <param name="Images">The image draw list: the Image quads, back to front, each placed among the quads and Glyph Runs by its indices.</param>
+/// <param name="Clips">The clips the entries of the draw list name by index, where the first is <see cref="ClipRegion.Unclipped"/>, or none when no entry is clipped.</param>
 public readonly record struct FramePacket(
     long FrameNumber,
     PixelSize Size,
@@ -39,4 +40,5 @@ public readonly record struct FramePacket(
     ReadOnlyMemory<GlyphRun> GlyphRuns = default,
     ReadOnlyMemory<Glyph> Glyphs = default,
     ReadOnlyMemory<PixelRect> Damage = default,
-    ReadOnlyMemory<ImageQuad> Images = default);
+    ReadOnlyMemory<ImageQuad> Images = default,
+    ReadOnlyMemory<ClipRegion> Clips = default);
