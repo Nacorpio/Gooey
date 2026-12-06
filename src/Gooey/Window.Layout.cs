@@ -68,6 +68,60 @@ public sealed partial class Window
             RequestFrame();
     }
 
+    /// <summary>Changes how an Element is positioned, and presents a frame if it is another way.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="positioning">The positioning.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="positioning"/> is not defined.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
+    internal void SetElementPositioning(ElementId id, Positioning positioning)
+    {
+        if (positioning is < Positioning.Static or > Positioning.Fixed)
+            throw new ArgumentOutOfRangeException(nameof(positioning), positioning, "The positioning is not defined.");
+
+        VerifyUiThread();
+
+        if (Elements.SetPositioning(id, positioning))
+            RequestFrame();
+    }
+
+    /// <summary>Changes the offsets of an Element, and presents a frame if they matter to where it is.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="offsets">The offsets.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An offset is infinite or not a number.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
+    internal void SetElementOffsets(ElementId id, PositionOffsets offsets)
+    {
+        VerifyOffset(offsets.Start);
+        VerifyOffset(offsets.Top);
+        VerifyOffset(offsets.End);
+        VerifyOffset(offsets.Bottom);
+        VerifyUiThread();
+
+        if (Elements.SetOffsets(id, offsets))
+            RequestFrame();
+    }
+
+    /// <summary>Changes the z-index of an Element, and presents a frame if it is another.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="zIndex">The z-index, or <see langword="null"/> for none.</param>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
+    internal void SetElementZIndex(ElementId id, int? zIndex)
+    {
+        VerifyUiThread();
+
+        if (Elements.SetZIndex(id, zIndex))
+            RequestFrame();
+    }
+
+    /// <summary>Throws unless an offset is a number a position can have.</summary>
+    /// <param name="offset">The offset, or <see langword="null"/> for none.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="offset"/> is infinite or not a number.</exception>
+    private static void VerifyOffset(float? offset)
+    {
+        if (offset is { } value && !float.IsFinite(value))
+            throw new ArgumentOutOfRangeException(nameof(offset), value, "An offset must be a finite number.");
+    }
+
     /// <summary>Has the layout of an Element asked again, and presents a frame.</summary>
     /// <param name="id">The Element, or <see cref="ElementId.Root"/> for the window.</param>
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>

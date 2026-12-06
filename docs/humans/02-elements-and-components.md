@@ -269,6 +269,39 @@ flowchart LR
 - Changing it places children again without measuring anything.
 - Only what a Layout places is mirrored. Positions given under a parent without a Layout stay, and a Text draws its line from the left edge of its rectangle, even when stretched wider than the line.
 
+## Positioning and stacking
+
+`Positioning` takes an Element out of the normal flow, or shifts it within it. Its `Offsets` are logical, so they mirror with the Flow Direction:
+
+```csharp
+badge.Positioning = Positioning.Absolute;
+badge.Offsets = new PositionOffsets(Top: -4f, End: -4f);   // Over the end corner of the card.
+menu.Positioning = Positioning.Fixed;                      // Placed within the window, whatever its ancestors do.
+menu.Offsets = new PositionOffsets(Start: 8f, Top: 8f);
+menu.ZIndex = 10;                                          // Above everything with a lower z-index.
+```
+
+| Positioning | Where it goes | Room in the parent's Layout |
+| --- | --- | --- |
+| `Static` | Where the parent's Layout puts it | Yes |
+| `Relative` | Where the Layout puts it, then moved by its offsets | Yes, as if not moved |
+| `Absolute` | By its offsets within the nearest positioned ancestor, or the window | No |
+| `Fixed` | By its offsets within the window | No |
+
+- An axis with both offsets and no size of its own fills what they leave. An axis with no offsets keeps the position the Element was given or the Layout would have chosen.
+- A start offset wins over an end offset for a relative Element.
+- Changing a position or a stacking order lays out and redraws only what it affects. A window with no positioned Element and no z-index draws in tree order and pays nothing for any of it.
+
+```mermaid
+flowchart TD
+    Tree["Elements in tree order"] --> Any{"Any positioned Element<br/>or z-index?"}
+    Any -- No --> Plain["Draw in tree order"]
+    Any -- Yes --> Contexts["Group into stacking contexts"]
+    Contexts --> Order["Negative z-index, then Elements in the flow,<br/>then z-index 0 and positioned, then positive z-index"]
+```
+
+Stacking follows CSS. A z-index counts on a positioned Element, and on a child of an Element with a Layout. It starts a stacking context: the Element and everything below it are drawn as one layer, so a descendant cannot rise above a layer of a higher z-index outside it. A positioned Element without a z-index starts none, and its descendants take part in the order of the ancestor context.
+
 ## Images
 
 An **Image** draws one **Picture**, scaled to its rectangle, with rounded corners. A Picture holds pixels: the app gives them, or the platform decodes them from an encoded file such as a PNG or a JPEG.

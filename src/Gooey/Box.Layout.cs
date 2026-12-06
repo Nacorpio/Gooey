@@ -19,4 +19,25 @@ public readonly partial struct Box
 
     /// <inheritdoc cref="Element.LayoutBounds"/>
     public Rect LayoutBounds => _window.GetLayoutBounds(_id);
+
+    /// <inheritdoc cref="Element.Positioning"/>
+    public Positioning Positioning
+    {
+        get => _window.Elements.GetPositioning(_id);
+        set => _window.SetElementPositioning(_id, value);
+    }
+
+    /// <inheritdoc cref="Element.Offsets"/>
+    public PositionOffsets Offsets
+    {
+        get => _window.Elements.GetOffsets(_id);
+        set => _window.SetElementOffsets(_id, value);
+    }
+
+    /// <inheritdoc cref="Element.ZIndex"/>
+    public int? ZIndex
+    {
+        get => _window.Elements.GetZIndex(_id);
+        set => _window.SetElementZIndex(_id, value);
+    }
 }

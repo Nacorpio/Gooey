@@ -66,6 +66,7 @@ internal sealed partial class ElementStore
 
         _previousSibling[index] = previous;
         _nextSibling[index] = next;
+        _paintDirty = true;
 
         if (previous == None)
             _firstChild[parent] = index;
