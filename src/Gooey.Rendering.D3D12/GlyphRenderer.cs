@@ -162,6 +162,21 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <summary>The number of times the frame has had to draw before it could prepare more.</summary>
     private int _extraPasses;
 
+    /// <summary>Probe.</summary>
+    private long _uploadHash;
+
+    /// <summary>Probe.</summary>
+    private long _instanceHash;
+
+    /// <summary>Probe.</summary>
+    private static long Mix(long h, ReadOnlySpan<byte> bytes)
+    {
+        foreach (var b in bytes)
+            h = (h ^ b) * 1099511628211L;
+
+        return h;
+    }
+
     /// <summary>The instance upload buffer of each slot.</summary>
     private readonly ID3D12Resource*[] _buffers;
 
@@ -262,7 +277,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
                 stagingBytes += staging.Capacity;
 
             return new GlyphStatistics((int)(_atlas.Rasterized - _rasterizedBefore), (int)(_atlas.Evicted - _evictedBefore), _uploadedBytes,
-                _extraPasses, _atlas.PageCount, textureBytes, stagingBytes);
+                _extraPasses, _atlas.PageCount, textureBytes, stagingBytes, _uploadHash, _instanceHash);
         }
     }
 
@@ -276,6 +291,8 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         _evictedBefore = _atlas.Evicted;
         _uploadedBytes = 0;
         _extraPasses = 0;
+        _uploadHash = 1469598103934665603L;
+        _instanceHash = 1469598103934665603L;
     }
 
     /// <summary>Gets whether a slot holds more staging memory than it keeps between frames.</summary>
@@ -449,6 +466,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <param name="slot">The slot the frame was begun in.</param>
     private void EndPass(ID3D12GraphicsCommandList* list, int slot)
     {
+        _instanceHash = Mix(_instanceHash, new ReadOnlySpan<byte>(_mapped[slot], _capacities[slot] * sizeof(GlyphInstance)));
         var bytes = 0L;
         for (var i = 0; i < _atlas.PageCount; i++)
         {
@@ -517,6 +535,10 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         var pixels = page.Pixels + ((((long)row.Top * page.Size) + row.DirtyLeft) * page.BytesPerPixel);
         for (var line = 0; line < row.Height; line++)
             new ReadOnlySpan<byte>(pixels + ((long)line * page.Size * page.BytesPerPixel), rowBytes).CopyTo(new Span<byte>(target + ((long)line * rowPitch), rowBytes));
+
+        _uploadHash = Mix(_uploadHash, BitConverter.GetBytes((row.DirtyLeft * 100000L) + row.Top));
+        for (var line = 0; line < row.Height; line++)
+            _uploadHash = Mix(_uploadHash, new ReadOnlySpan<byte>(target + ((long)line * rowPitch), rowBytes));
 
         var source = new D3D12_TEXTURE_COPY_LOCATION { pResource = _staging[slot].Buffer, Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
         source.PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT

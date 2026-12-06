@@ -24,5 +24,7 @@ namespace Gooey.Rendering;
 /// </param>
 /// <param name="Pages">The number of pages the atlas has after the frame.</param>
 /// <param name="TextureBytes">The bytes of pixels those pages hold.</param>
+/// <param name="UploadHash">Probe.</param>
+/// <param name="InstanceHash">Probe.</param>
 /// <param name="StagingBytes">The bytes of memory the surface keeps after the frame to upload glyphs through.</param>
-public readonly record struct GlyphStatistics(int Rasterized, int Evicted, long UploadedBytes, int ExtraPasses, int Pages, long TextureBytes, long StagingBytes);
+public readonly record struct GlyphStatistics(int Rasterized, int Evicted, long UploadedBytes, int ExtraPasses, int Pages, long TextureBytes, long StagingBytes, long UploadHash = 0, long InstanceHash = 0);

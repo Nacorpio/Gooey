@@ -483,7 +483,11 @@ public sealed class GlyphAtlasEvictionTests
                 AddTo(again.Window, 0, cells.Count, default);
                 again.Render();
                 var second = again.Capture();
-                _probe.Add($"regrid identical to first grid: {second.Pixels.SequenceEqual(image.Pixels)}; evicted {again.Latest.Glyphs.Evicted}");
+                _probe.Add($"regrid identical to first grid: {second.Pixels.SequenceEqual(image.Pixels)}; evicted {again.Latest.Glyphs.Evicted}; hashes regrid {again.Latest.Glyphs.UploadHash}/{again.Latest.Glyphs.InstanceHash}");
+                using var third = AtlasWindow.Open(Size, fonts);
+                AddTo(third.Window, 0, cells.Count, default);
+                third.Render();
+                _probe.Add($"grid2 vs grid3 identical: {third.Capture().Pixels.SequenceEqual(second.Pixels)}; hashes {third.Latest.Glyphs.UploadHash}/{third.Latest.Glyphs.InstanceHash}");
                 var f = differences[0] / columns * columns;
                 using var r1 = AtlasWindow.Open(new PixelSize(columns * cellSize.Width, cellSize.Height), fonts);
                 using var r2 = AtlasWindow.Open(new PixelSize(columns * cellSize.Width, cellSize.Height), fonts);
