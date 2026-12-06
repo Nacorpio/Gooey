@@ -41,6 +41,17 @@ internal static class ClipShader
 
         """;
 
+    /// <summary>The HLSL of a pixel shader that does not clip, which is what a frame without clips draws with, so that costs it nothing.</summary>
+    private const string None = """
+        float ClipCoverage(uint index, float2 pixel) { return 1; }
+
+        """;
+
+    /// <summary>Puts no clip code before the code of a shader, which makes its <c>ClipCoverage</c> always <c>1</c>.</summary>
+    /// <param name="source">The HLSL of the shader.</param>
+    /// <returns>The source, as UTF-8.</returns>
+    public static byte[] Without(string source) => Encoding.UTF8.GetBytes(None + source);
+
     /// <summary>Puts the clip code before the code of a shader.</summary>
     /// <param name="source">The HLSL of the shader.</param>
     /// <returns>The source, as UTF-8.</returns>

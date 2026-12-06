@@ -120,7 +120,8 @@ internal sealed unsafe class DrawListRenderer(ID3D12Device* device, DXGI_FORMAT 
         if (regions.IsEmpty)
             return;
 
-        var clips = _clips.Upload(slot, packet.Clips.Span);
+        // A frame with no clips draws with pixel shaders that do not read any, which costs it nothing.
+        var clips = packet.Clips.IsEmpty ? 0UL : _clips.Upload(slot, packet.Clips.Span);
         _quads.ClipAddress = clips;
         _glyphs.ClipAddress = clips;
         if (_images is not null)

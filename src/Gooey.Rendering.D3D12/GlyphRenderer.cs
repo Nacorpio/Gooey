@@ -139,8 +139,11 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <summary>Gets the source of the vertex shader.</summary>
     private static byte[] VertexSource { get; } = System.Text.Encoding.UTF8.GetBytes(Common + VertexCode);
 
-    /// <summary>Gets the source of the pixel shader, with the code that clips.</summary>
-    private static byte[] PixelSource { get; } = ClipShader.With(Common + PixelCode);
+    /// <summary>Gets the source of the pixel shader of frames without clips.</summary>
+    private static byte[] PixelSource { get; } = ClipShader.Without(Common + PixelCode);
+
+    /// <summary>Gets the source of the pixel shader of frames with clips, which clips its pixels.</summary>
+    private static byte[] ClippedPixelSource { get; } = ClipShader.With(Common + PixelCode);
 
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;
@@ -150,6 +153,12 @@ internal sealed unsafe class GlyphRenderer : IDisposable
 
     /// <summary>The pipeline that draws glyph quads with straight-alpha blending into an sRGB view.</summary>
     private readonly ID3D12PipelineState* _pipeline;
+
+    /// <summary>The pipeline of frames with clips, created when the first one needs it.</summary>
+    private ID3D12PipelineState* _clippedPipeline;
+
+    /// <summary>The format of the render target views the pipelines draw into.</summary>
+    private readonly DXGI_FORMAT _targetFormat;
 
     /// <summary>The shader-visible heap that holds the shader resource view of each atlas page, null for pages not added yet.</summary>
     private readonly ID3D12DescriptorHeap* _srvHeap;
@@ -196,6 +205,9 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// <summary>The pixel shader, compiled once per process.</summary>
     private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(PixelSource, "ps"u8, "ps_5_0"u8));
 
+    /// <summary>The pixel shader of frames with clips, compiled when the first one needs it.</summary>
+    private static readonly CompiledShader _clippedPixelShader = new(static () => QuadRenderer.Compile(ClippedPixelSource, "ps"u8, "ps_5_0"u8));
+
     /// <summary>Creates a glyph renderer with an empty atlas, ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
     /// <param name="srgbFormat">The <c>_SRGB</c> format of the render target views glyphs are drawn into.</param>
@@ -211,7 +223,8 @@ internal sealed unsafe class GlyphRenderer : IDisposable
 
         _device = device;
         _rootSignature = CreateRootSignature();
-        _pipeline = CreatePipeline(srgbFormat);
+        _targetFormat = srgbFormat;
+        _pipeline = CreatePipeline(srgbFormat, _pixelShader);
 
         var heapDesc = new D3D12_DESCRIPTOR_HEAP_DESC
         {
@@ -420,14 +433,15 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         list->RSSetViewports(1, &viewport);
         list->RSSetScissorRects(1, &scissor);
 
-        list->SetPipelineState(_pipeline);
+        list->SetPipelineState(ClipAddress != 0 ? ClippedPipeline() : _pipeline);
         list->SetGraphicsRootSignature(_rootSignature);
         var heap = _srvHeap;
         list->SetDescriptorHeaps(1, &heap);
         var constants = stackalloc float[2] { size.Width, size.Height };
         list->SetGraphicsRoot32BitConstants(0, 2, constants, 0);
         list->SetGraphicsRootDescriptorTable(1, _srvHeap->GetGPUDescriptorHandleForHeapStart());
-        list->SetGraphicsRootShaderResourceView(2, ClipAddress);
+        if (ClipAddress != 0)
+            list->SetGraphicsRootShaderResourceView(2, ClipAddress);
 
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
         var view = new D3D12_VERTEX_BUFFER_VIEW
@@ -461,6 +475,9 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         }
 
         _srvHeap->Release();
+        if (_clippedPipeline != null)
+            _clippedPipeline->Release();
+
         _pipeline->Release();
         _rootSignature->Release();
     }
@@ -744,13 +761,24 @@ internal sealed unsafe class GlyphRenderer : IDisposable
         }
     }
 
+    /// <summary>Gets the pipeline of frames with clips, creating it the first time.</summary>
+    /// <returns>The pipeline.</returns>
+    private ID3D12PipelineState* ClippedPipeline()
+    {
+        if (_clippedPipeline == null)
+            _clippedPipeline = CreatePipeline(_targetFormat, _clippedPixelShader);
+
+        return _clippedPipeline;
+    }
+
     /// <summary>Creates the pipeline that draws glyph quads with straight-alpha blending in linear light.</summary>
     /// <param name="srgbFormat">The <c>_SRGB</c> format of the render target views.</param>
+    /// <param name="pixel">The pixel shader.</param>
     /// <returns>The pipeline.</returns>
-    private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT srgbFormat)
+    private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT srgbFormat, CompiledShader pixel)
     {
         fixed (byte* vertexShader = _vertexShader.Bytecode)
-        fixed (byte* pixelShader = _pixelShader.Bytecode)
+        fixed (byte* pixelShader = pixel.Bytecode)
         {
             fixed (byte* rect = "RECT"u8)
             fixed (byte* uv = "UV"u8)
@@ -767,7 +795,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
                 {
                     pRootSignature = _rootSignature,
                     VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vertexShader, BytecodeLength = (nuint)_vertexShader.Bytecode.Length },
-                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)_pixelShader.Bytecode.Length },
+                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)pixel.Bytecode.Length },
                     SampleMask = uint.MaxValue,
                     PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = 1,

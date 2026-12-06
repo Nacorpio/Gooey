@@ -86,14 +86,20 @@ internal sealed unsafe class ImageRenderer : IDisposable
     /// <summary>Gets the source of the vertex shader.</summary>
     private static byte[] VertexSource { get; } = System.Text.Encoding.UTF8.GetBytes(Common + VertexCode);
 
-    /// <summary>Gets the source of the pixel shader, with the code that clips.</summary>
-    private static byte[] PixelSource { get; } = ClipShader.With(Common + PixelCode);
+    /// <summary>Gets the source of the pixel shader of frames without clips.</summary>
+    private static byte[] PixelSource { get; } = ClipShader.Without(Common + PixelCode);
+
+    /// <summary>Gets the source of the pixel shader of frames with clips, which clips its pixels.</summary>
+    private static byte[] ClippedPixelSource { get; } = ClipShader.With(Common + PixelCode);
 
     /// <summary>The vertex shader, compiled once per process.</summary>
     private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(VertexSource, "vs"u8, "vs_5_0"u8));
 
     /// <summary>The pixel shader, compiled once per process.</summary>
     private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(PixelSource, "ps"u8, "ps_5_0"u8));
+
+    /// <summary>The pixel shader of frames with clips, compiled when the first one needs it.</summary>
+    private static readonly CompiledShader _clippedPixelShader = new(static () => QuadRenderer.Compile(ClippedPixelSource, "ps"u8, "ps_5_0"u8));
 
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;
@@ -103,6 +109,12 @@ internal sealed unsafe class ImageRenderer : IDisposable
 
     /// <summary>The pipeline that draws textured quads with premultiplied-alpha blending.</summary>
     private readonly ID3D12PipelineState* _pipeline;
+
+    /// <summary>The pipeline of frames with clips, created when the first one needs it.</summary>
+    private ID3D12PipelineState* _clippedPipeline;
+
+    /// <summary>The format of the render target views the pipelines draw into.</summary>
+    private readonly DXGI_FORMAT _targetFormat;
 
     /// <summary>The instance upload buffer of each slot.</summary>
     private readonly nint[] _buffers;
@@ -127,7 +139,8 @@ internal sealed unsafe class ImageRenderer : IDisposable
 
         _device = device;
         _rootSignature = CreateRootSignature();
-        _pipeline = CreatePipeline(format);
+        _targetFormat = format;
+        _pipeline = CreatePipeline(format, _pixelShader);
         Textures = new PictureTextureCache(device, slotCount);
 
         _buffers = new nint[slotCount];
@@ -202,13 +215,14 @@ internal sealed unsafe class ImageRenderer : IDisposable
         list->RSSetViewports(1, &viewport);
         list->RSSetScissorRects(1, &scissor);
 
-        list->SetPipelineState(_pipeline);
+        list->SetPipelineState(ClipAddress != 0 ? ClippedPipeline() : _pipeline);
         list->SetGraphicsRootSignature(_rootSignature);
         var heap = Textures.Heap;
         list->SetDescriptorHeaps(1, &heap);
         var constants = stackalloc float[2] { size.Width, size.Height };
         list->SetGraphicsRoot32BitConstants(0, 2, constants, 0);
-        list->SetGraphicsRootShaderResourceView(2, ClipAddress);
+        if (ClipAddress != 0)
+            list->SetGraphicsRootShaderResourceView(2, ClipAddress);
 
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
         var view = new D3D12_VERTEX_BUFFER_VIEW
@@ -239,6 +253,9 @@ internal sealed unsafe class ImageRenderer : IDisposable
         Textures.Dispose();
         foreach (var buffer in _buffers)
             ((ID3D12Resource*)buffer)->Release();
+
+        if (_clippedPipeline != null)
+            _clippedPipeline->Release();
 
         _pipeline->Release();
         _rootSignature->Release();
@@ -321,13 +338,24 @@ internal sealed unsafe class ImageRenderer : IDisposable
         }
     }
 
+    /// <summary>Gets the pipeline of frames with clips, creating it the first time.</summary>
+    /// <returns>The pipeline.</returns>
+    private ID3D12PipelineState* ClippedPipeline()
+    {
+        if (_clippedPipeline == null)
+            _clippedPipeline = CreatePipeline(_targetFormat, _clippedPixelShader);
+
+        return _clippedPipeline;
+    }
+
     /// <summary>Creates the pipeline that draws textured quads with premultiplied-alpha blending in gamma sRGB.</summary>
     /// <param name="format">The format of the render targets.</param>
+    /// <param name="pixel">The pixel shader.</param>
     /// <returns>The pipeline.</returns>
-    private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT format)
+    private ID3D12PipelineState* CreatePipeline(DXGI_FORMAT format, CompiledShader pixel)
     {
         fixed (byte* vertexShader = _vertexShader.Bytecode)
-        fixed (byte* pixelShader = _pixelShader.Bytecode)
+        fixed (byte* pixelShader = pixel.Bytecode)
         {
             fixed (byte* rect = "RECT"u8)
             fixed (byte* radius = "RADIUS"u8)
@@ -344,7 +372,7 @@ internal sealed unsafe class ImageRenderer : IDisposable
                 {
                     pRootSignature = _rootSignature,
                     VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vertexShader, BytecodeLength = (nuint)_vertexShader.Bytecode.Length },
-                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)_pixelShader.Bytecode.Length },
+                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = pixelShader, BytecodeLength = (nuint)pixel.Bytecode.Length },
                     SampleMask = uint.MaxValue,
                     PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = 1,
