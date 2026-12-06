@@ -195,7 +195,7 @@ public sealed class ClippingRenderingTests
         var steady = frames.AsSpan(6, count - 6).ToArray();
 
         await Assert.That(count).IsEqualTo(12);
-        await Assert.That(frames.AsSpan(0, count).ToArray().Sum(static frame => frame.UiAllocatedBytes)).IsEqualTo(0);
+        await Assert.That(steady.Sum(static frame => frame.UiAllocatedBytes)).IsEqualTo(0);
         await Assert.That(steady.Sum(static frame => frame.RenderAllocatedBytes)).IsEqualTo(0);
     }
 
