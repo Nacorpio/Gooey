@@ -105,18 +105,6 @@ internal sealed partial class ElementStore
     /// <exception cref="InvalidOperationException">The Element was removed.</exception>
     public LayoutSize GetContentSize(ElementId id) => ContentSizeOf(Index(id));
 
-    /// <summary>Gets the size of the part of the content an Element shows.</summary>
-    /// <param name="id">The Element.</param>
-    /// <returns>The size of its rectangle.</returns>
-    /// <remarks>Layout must be up to date.</remarks>
-    /// <exception cref="InvalidOperationException">The Element was removed.</exception>
-    public LayoutSize GetViewportSize(ElementId id)
-    {
-        var index = Index(id);
-
-        return new LayoutSize(_bounds[index].Width, _bounds[index].Height);
-    }
-
     /// <summary>Gets where an Element is within the window now, whether or not a frame has drawn it there.</summary>
     /// <param name="index">The index of the Element.</param>
     /// <returns>Where the positions, scrolling and sticky positioning of it and its ancestors put it.</returns>
