@@ -98,7 +98,7 @@ Rect local = button.Bounds;               // Still at (32, 0) of the toolbar.
 
 ## Layout
 
-A **Layout** places the children of a window or an Element. Without one, children stay where they are put. `StackLayout` is the built-in Layout: it places children one after another along one axis. Flexbox, wrapping text, positioning, scrolling and the virtualized list build on the same protocol in later tickets (ADR-0028).
+A **Layout** places the children of a window or an Element. Without one, children stay where they are put. `StackLayout` places children one after another along one axis, and `FlexLayout` is CSS flexbox (see below). Wrapping text, positioning, scrolling and the virtualized list build on the same protocol in later tickets (ADR-0028).
 
 ```csharp
 window.Layout = new StackLayout();                          // The window's size reaches it, also after a resize.
@@ -139,7 +139,7 @@ An Element decides its size like this, on each axis separately.
 
 - A parent's Layout ignores the position a child was given. `Bounds`, `Position` and `Origin` still return what the app set, and removing the Layout puts the children back there. `LayoutBounds`, `WindowPosition` and `Text.Bounds` say where an Element is.
 - A Group in a Layout takes room only if it has a Layout of its own. Give the Group that `MountEach` returns one to stack its rows.
-- Directions are logical: a Layout places a child from its **start**. Start is the left edge until right-to-left subtrees arrive with flexbox.
+- Directions are logical: a Layout places a child from its **start**. Start is the left edge, or the right edge in a subtree with a Flow Direction of `Rtl` (see below).
 - A child may carry values for the Layout of its parent, such as how many columns it spans (see `09-extending-gooey.md`).
 - Layout runs once before a frame, and only for what a change affects.
 
@@ -155,6 +155,76 @@ flowchart TD
 
 - Each Invalidation Cause says why Layout ran: `LayoutChanged`, `LayoutChildrenChanged` or `LayoutSizeChanged`, with the Element.
 - Changing a color lays out nothing. Layout that ends in the same places adds no Damage. A steady frame with Layout allocates 0 bytes.
+
+### Flexbox
+
+`FlexLayout` lays children out as CSS flexbox does, written with start and end. Its rectangles are those of a browser for the same input: the tests hold it to what Chromium gives, including a shrinking item that meets its smallest size.
+
+```csharp
+// A chat: the message list takes the room the composer leaves; in the composer the field grows and the button does not.
+window.Layout = new FlexLayout { Direction = FlexDirection.Column };
+
+var messages = window.AddGroup();
+Element list = messages;
+list.SetLayoutValue(FlexLayout.Grow, 1f);
+list.SetLayoutValue(FlexLayout.MinHeight, 0f);       // Like min-height: 0 in CSS.
+
+var composer = window.AddBox(new Rect(0f, 0f, 0f, 48f), Color.White);
+composer.Layout = new FlexLayout { Gap = 8f, Padding = new LayoutThickness(8f), AlignItems = LayoutAlignment.Center };
+var field = composer.AddBox(new Rect(0f, 0f, 0f, 32f), Color.Black);
+((Element)field).SetLayoutValue(FlexLayout.Grow, 1f);
+composer.AddBox(new Rect(0f, 0f, 32f, 32f), Color.Black);
+```
+
+| CSS | Gooey |
+| --- | --- |
+| `flex-direction`, `flex-wrap` | `FlexLayout.Direction` (`Row`, `Column`), `Wrap` (`NoWrap`, `Wrap`, `WrapReverse`) |
+| `gap`, `column-gap`, `row-gap` | `Gap` sets `ItemGap` (between items) and `LineGap` (between lines) |
+| `padding` | `Padding`, a `LayoutThickness` of `Start`, `Top`, `End`, `Bottom` |
+| `align-items`, `justify-content`, `align-content` | `AlignItems`, `JustifyContent`, `AlignContent` |
+| `flex-grow`, `flex-shrink`, `flex-basis` | The layout values `Grow`, `Shrink`, `Basis` of a child |
+| `margin`, `align-self` | The layout values `Margin`, `AlignSelf` |
+| `min-width`, `max-width`, `min-height`, `max-height` | The layout values `MinWidth`, `MaxWidth`, `MinHeight`, `MaxHeight` |
+
+A `Row` runs along the flow of a line, from start to end, and a `Column` from the top down. Across a `Row` the start is the top. With `WrapReverse` the start across the axis is the bottom, as in CSS.
+
+```mermaid
+flowchart LR
+    Base["Base size of each item<br/>basis, else given size, else what it wants"] --> Hyp["Clamp to min and max"]
+    Hyp --> Lines["Break into lines<br/>when the Layout wraps"]
+    Lines --> Share["Share the free room by grow,<br/>or the missing room by shrink and base size"]
+    Share --> Freeze["Items that hit a limit keep it,<br/>the rest share what is left"]
+    Freeze --> Cross["Size lines and items across the axis"]
+    Cross --> Place["Justify along, align across"]
+```
+
+- A size of `0` means none, as `auto` does: the item takes what it wants. A `Basis` of `0f` is how to say a basis of zero.
+- Where an item has no smallest size, it cannot shrink below what it holds, or below its given size if that is smaller, as in CSS. Set `MinWidth` or `MinHeight` to `0f` to let it. Where an item holds a layout that can shrink, "what it holds" is what the layout wants with no limit, which can be more than a browser's minimum content.
+- Auto margins and baseline alignment are not supported. Fractions of a pixel are kept as CSS keeps them.
+- `FlexLayout` is written on the public protocol alone, with `LayoutChild.MeasureContent` for what an item holds apart from its given size. A layout of your own can do the same.
+- A layout of a dense window of nested flex Elements allocates 0 bytes once warm.
+
+### Flow direction
+
+`FlowDirection` decides where the start is. `Ltr` starts at the left edge and `Rtl` at the right. It is set on the window or on any Element, applies to everything below it, and a descendant can set another. `Inherit` is the default.
+
+```csharp
+window.Layout = new FlexLayout { Gap = 8f, Padding = new LayoutThickness(16f, 0f, 0f, 0f) };
+window.FlowDirection = FlowDirection.Rtl;   // The same code now serves Arabic and Hebrew.
+
+sidebar.FlowDirection = FlowDirection.Ltr;  // A subtree can keep the other direction.
+```
+
+```mermaid
+flowchart LR
+    Layout["Layout.Arrange<br/>rectangle from the start"] --> Store["ElementStore.Arrange<br/>the one place start becomes a side"]
+    Store -- "parent flows Ltr" --> L["x = start"]
+    Store -- "parent flows Rtl" --> R["x = parent width - start - width"]
+```
+
+- Only where children are placed is mirrored. Sizes, and what a Layout measures, stay the same, so changing the direction measures nothing again, and presents one frame.
+- Padding and margins are logical too: `Padding.Start` is at the right edge in a right-to-left subtree. No public member of the layout API says left or right.
+- Mirroring is done per parent, relative to it: a child's own children are mirrored by the child's direction.
 
 ## Images
 

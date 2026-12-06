@@ -34,7 +34,7 @@ Ticket 30 confirms or revises this section.
 
 ## What later layout work adds
 
-- **Flexbox**: its per-child values (grow, shrink, basis, margin) are layout properties. A flow direction mirrors start in the one place that maps it.
+- **Flexbox** (built): `FlexLayout` reads its per-child values (grow, shrink, basis, margin, align-self, smallest and largest sizes) as layout properties, and is written on this protocol alone. A flow direction mirrors start in the one place that maps it, `ElementStore.Arrange`, per parent, so layouts and their tests never see a side of the screen. Flexbox needed one addition: `LayoutChild.MeasureContent`, the size an item wants from what it holds whatever size the app gave it along an axis, which CSS uses for the automatic smallest size of an item. The shape held; no existing layout changed.
 - **Wrapping Text**: a Text answers `Measure` from the width in the constraints; the protocol does not change.
 - **Positioning and stacking**: absolute and fixed children are left out of the `LayoutChildren` of their parent's layout and placed afterwards.
 - **Scrolling**: the content is measured with no limit along the scroll axis, and the offset moves it without measuring or arranging it again.

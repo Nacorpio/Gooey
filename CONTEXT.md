@@ -14,6 +14,10 @@ _Avoid_: Widget, control, view, node
 What a window or an Element uses to measure and place its children, through the public measure-and-arrange protocol, which apps and Extensions implement too. Not to be confused with a Dock Layout or a Named Layout, which are arrangements the user makes.
 _Avoid_: Layout manager, layout engine, panel type
 
+**Flow Direction**:
+The direction the lines of a window or an Element flow in, left to right or right to left, which decides where Layouts put the start. It applies to everything below it until a descendant sets another, so one Layout serves Arabic and Hebrew too.
+_Avoid_: Text direction, RTL mode, mirroring flag
+
 **Box**:
 The primitive rectangle Element: a filled rectangle with rounded corners, drawn as one quad. Not to be confused with Components whose names end in "Box", such as Text Box.
 _Avoid_: Rectangle, panel, div

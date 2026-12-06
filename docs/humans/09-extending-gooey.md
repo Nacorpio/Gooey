@@ -104,7 +104,7 @@ Button.Create(new()
 
 ## Example: a custom layout
 
-A layout implements `ILayout`, the protocol `StackLayout` is written on (ADR-0028). This masonry layout puts each child in the shortest column, and lets a child span several. The tests of Gooey compile and run it (`tests/Gooey.Tests/MasonryLayout.cs`).
+A layout implements `ILayout`, the protocol `StackLayout` and `FlexLayout` are written on (ADR-0028). A layout of your own mirrors for right-to-left subtrees without any code: it places children from their start, and the one place that maps start to a side does the rest (see `02-elements-and-components.md`). This masonry layout puts each child in the shortest column, and lets a child span several. The tests of Gooey compile and run it (`tests/Gooey.Tests/MasonryLayout.cs`).
 
 ```csharp
 public sealed record MasonryLayout(int Columns, float Gap) : ILayout

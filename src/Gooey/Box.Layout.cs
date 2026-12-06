@@ -12,4 +12,11 @@ public readonly partial struct Box
 
     /// <inheritdoc cref="Element.LayoutBounds"/>
     public Rect LayoutBounds => _window.GetLayoutBounds(_id);
+
+    /// <inheritdoc cref="Element.FlowDirection"/>
+    public FlowDirection FlowDirection
+    {
+        get => _window.Elements.Flow(_id);
+        set => _window.SetFlowDirection(_id, value);
+    }
 }

@@ -79,4 +79,26 @@ public readonly partial struct Element
     /// </remarks>
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
     public void InvalidateLayout() => _window.InvalidateElementLayout(_id);
+
+    /// <summary>Gets or sets the direction the lines of the Element flow in, which decides where layouts put the start. The default is <see cref="Gooey.FlowDirection.Inherit"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// A value other than <see cref="Gooey.FlowDirection.Inherit"/> applies to the Element and everything below it, until
+    /// a descendant sets another. Layouts below place their children from the right edge where it is
+    /// <see cref="Gooey.FlowDirection.Rtl"/>, so one layout serves left-to-right and right-to-left languages.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// var chat = window.AddGroup();
+    /// chat.Layout = new FlexLayout { Gap = 8f };
+    /// chat.FlowDirection = FlowDirection.Rtl; // The first child is now at the right edge.
+    /// </code>
+    /// </example>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the property is set from a thread other than the UI thread or while a layout runs.</exception>
+    public FlowDirection FlowDirection
+    {
+        get => _window.Elements.Flow(_id);
+        set => _window.SetFlowDirection(_id, value);
+    }
 }

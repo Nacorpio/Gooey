@@ -52,6 +52,21 @@ public readonly ref struct LayoutChild
     /// <exception cref="InvalidOperationException">The layout of the child measured an infinite or undefined size.</exception>
     public LayoutSize Measure(LayoutConstraints constraints) => _store.Measure(_index, constraints);
 
+    /// <summary>Gets the size the child wants from what it holds, whatever size the app gave it along one axis.</summary>
+    /// <param name="constraints">The constraints, in physical pixels.</param>
+    /// <param name="axis">The axis whose given size does not count: <see cref="LayoutAxis.Horizontal"/> for the width, <see cref="LayoutAxis.Vertical"/> for the height.</param>
+    /// <returns>A size within <paramref name="constraints"/>.</returns>
+    /// <remarks>
+    /// <para>
+    /// A layout asks this to learn how small a child can be without cutting off what it holds, such as the automatic
+    /// smallest size of a flex item. The size it was given on the other axis still counts. The latest answer is kept until
+    /// something changes it.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">A smallest size of <paramref name="constraints"/> is negative, infinite, undefined or larger than the largest.</exception>
+    /// <exception cref="InvalidOperationException">The layout of the child measured an infinite or undefined size.</exception>
+    public LayoutSize MeasureContent(LayoutConstraints constraints, LayoutAxis axis) => _store.MeasureContent(_index, constraints, axis);
+
     /// <summary>Places the child, which arranges its own children too if it has a layout and its size or content changed.</summary>
     /// <param name="rectangle">Where the child goes, measured from the Element the layout is on.</param>
     /// <exception cref="ArgumentException">A value of <paramref name="rectangle"/> is infinite or undefined, or a size is negative.</exception>

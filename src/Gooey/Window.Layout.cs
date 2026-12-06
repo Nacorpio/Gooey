@@ -25,6 +25,35 @@ public sealed partial class Window
         set => SetLayout(ElementId.Root, value);
     }
 
+    /// <summary>Gets or sets the direction the lines of the window flow in, which decides where layouts put the start. The default is <see cref="Gooey.FlowDirection.Inherit"/>, which flows from left to right.</summary>
+    /// <remarks>
+    /// <para>The direction applies to every Element of the window that sets none of its own. See <see cref="Element.FlowDirection"/>.</para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// window.Layout = new FlexLayout { Gap = 8f };
+    /// window.FlowDirection = FlowDirection.Rtl; // The app mirrors for Arabic and Hebrew.
+    /// </code>
+    /// </example>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread, or while a layout runs.</exception>
+    public FlowDirection FlowDirection
+    {
+        get => Elements.Flow(ElementId.Root);
+        set => SetFlowDirection(ElementId.Root, value);
+    }
+
+    /// <summary>Changes the flow direction of an Element, and presents a frame if it is another one.</summary>
+    /// <param name="id">The Element, or <see cref="ElementId.Root"/> for the window.</param>
+    /// <param name="flow">The flow direction.</param>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
+    internal void SetFlowDirection(ElementId id, FlowDirection flow)
+    {
+        VerifyUiThread();
+
+        if (Elements.SetFlow(id, flow))
+            RequestFrame();
+    }
+
     /// <summary>Changes the layout of an Element, and presents a frame if it is another layout.</summary>
     /// <param name="id">The Element, or <see cref="ElementId.Root"/> for the window.</param>
     /// <param name="layout">The layout, or <see langword="null"/> for none.</param>

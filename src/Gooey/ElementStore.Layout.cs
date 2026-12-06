@@ -26,6 +26,12 @@ internal sealed partial class ElementStore
     /// <summary>The answer before the latest, so a layout that asks each child two questions finds both again.</summary>
     private Measurement[] _earlierMeasurement = new Measurement[InitialCapacity];
 
+    /// <summary>The answer to the latest question about what each Element holds, whatever size it was given.</summary>
+    private Measurement[] _contentMeasurement = new Measurement[InitialCapacity];
+
+    /// <summary>The axis whose given size the latest question about the content of each Element ignored, plus one, or <c>0</c> where there is no answer to keep.</summary>
+    private byte[] _contentAxis = new byte[InitialCapacity];
+
     /// <summary>The number of kept answers of each Element that still hold, from the latest.</summary>
     private byte[] _measurementCount = new byte[InitialCapacity];
 
@@ -237,6 +243,28 @@ internal sealed partial class ElementStore
         return size;
     }
 
+    /// <summary>Gets the size an Element wants from what it holds, whatever size the app gave it along an axis.</summary>
+    /// <param name="index">The index of an Element.</param>
+    /// <param name="constraints">The constraints.</param>
+    /// <param name="axis">The axis whose given size is ignored.</param>
+    /// <returns>The size.</returns>
+    /// <exception cref="ArgumentException"><paramref name="constraints"/> allow no size.</exception>
+    /// <exception cref="InvalidOperationException">A layout measured an infinite or undefined size.</exception>
+    internal LayoutSize MeasureContent(int index, LayoutConstraints constraints, LayoutAxis axis)
+    {
+        var tag = (byte)(axis == LayoutAxis.Horizontal ? 1 : 2);
+        if (_contentAxis[index] == tag && _contentMeasurement[index].Constraints == constraints)
+            return _contentMeasurement[index].Size;
+
+        Verify(constraints);
+        var size = Compute(index, constraints, axis);
+
+        _contentMeasurement[index] = new Measurement(constraints, size);
+        _contentAxis[index] = tag;
+
+        return size;
+    }
+
     /// <summary>Places an Element where the layout of its parent puts it, and arranges its children if that is needed.</summary>
     /// <param name="index">The index of a child of an Element whose layout is running.</param>
     /// <param name="rectangle">The rectangle, from the parent.</param>
@@ -246,8 +274,10 @@ internal sealed partial class ElementStore
         if (!float.IsFinite(rectangle.Start) || !float.IsFinite(rectangle.Top) || !IsExtent(rectangle.Width) || !IsExtent(rectangle.Height))
             throw new ArgumentException($"A layout cannot place an Element at {rectangle}.", nameof(rectangle));
 
-        // The one place where the start of a line becomes a side of the screen, which a flow direction will decide.
-        _bounds[index] = new Rect(rectangle.Start, rectangle.Top, rectangle.Width, rectangle.Height);
+        // The one place where the start of a line becomes a side of the screen, which the flow direction of the parent decides.
+        var parent = _parent[index];
+        var x = IsFlowReversed(parent) ? _arrangedSize[parent].Width - rectangle.Start - rectangle.Width : rectangle.Start;
+        _bounds[index] = new Rect(x, rectangle.Top, rectangle.Width, rectangle.Height);
         ArrangeChildren(index, rectangle.Size);
     }
 
@@ -266,7 +296,7 @@ internal sealed partial class ElementStore
     /// <param name="index">The index of an Element, which is not the root.</param>
     private void InvalidateSize(int index)
     {
-        _measurementCount[index] = 0;
+        ForgetMeasurements(index);
         var parent = _parent[index];
         if (_layout[parent] is not null)
         {
@@ -290,7 +320,7 @@ internal sealed partial class ElementStore
     {
         while (true)
         {
-            _measurementCount[index] = 0;
+            ForgetMeasurements(index);
             _needsArrange[index] = true;
             if (index == None || HasSizeWhateverItHolds(index) || _layout[_parent[index]] is null)
                 break;
@@ -362,6 +392,8 @@ internal sealed partial class ElementStore
         if (_layout[index] is not { } layout || (!_needsArrange[index] && _arrangedSize[index] == size))
             return;
 
+        // Children read the size of their parent to mirror in it, so it is known before they are placed.
+        _arrangedSize[index] = size;
         var first = PushChildren(index, out var count);
         try
         {
@@ -376,12 +408,21 @@ internal sealed partial class ElementStore
         _arrangedSize[index] = size;
     }
 
+    /// <summary>Forgets what was measured of an Element, because something it depends on changed.</summary>
+    /// <param name="index">The index of an Element.</param>
+    private void ForgetMeasurements(int index)
+    {
+        _measurementCount[index] = 0;
+        _contentAxis[index] = 0;
+    }
+
     /// <summary>Works out the size an Element wants.</summary>
     /// <param name="index">The index of an Element.</param>
     /// <param name="constraints">The constraints.</param>
+    /// <param name="ignored">The axis whose given size does not count, or <see langword="null"/> to count both.</param>
     /// <returns>The size, within the constraints.</returns>
     /// <exception cref="InvalidOperationException">The layout measured an infinite or undefined size.</exception>
-    private LayoutSize Compute(int index, LayoutConstraints constraints)
+    private LayoutSize Compute(int index, LayoutConstraints constraints, LayoutAxis? ignored = null)
     {
         if (_kind[index] == ElementKind.Text)
         {
@@ -390,6 +431,11 @@ internal sealed partial class ElementStore
         }
 
         var own = OwnSize(index);
+        if (ignored == LayoutAxis.Horizontal)
+            own = own with { Width = 0f };
+        else if (ignored == LayoutAxis.Vertical)
+            own = own with { Height = 0f };
+
         if (own.Width > 0f)
         {
             var width = Math.Clamp(own.Width, constraints.MinWidth, constraints.MaxWidth);
@@ -482,8 +528,9 @@ internal sealed partial class ElementStore
         _layout[index] = null;
         _given[index] = default;
         _line[index] = default;
-        _measurementCount[index] = 0;
+        ForgetMeasurements(index);
         _needsArrange[index] = false;
+        _flow[index] = FlowDirection.Inherit;
         ClearLayoutValues(index);
     }
 
@@ -497,11 +544,14 @@ internal sealed partial class ElementStore
         Array.Resize(ref _latestMeasurement, capacity);
         Array.Resize(ref _earlierMeasurement, capacity);
         Array.Resize(ref _measurementCount, capacity);
+        Array.Resize(ref _contentMeasurement, capacity);
+        Array.Resize(ref _contentAxis, capacity);
         Array.Resize(ref _needsArrange, capacity);
         Array.Resize(ref _arrangedSize, capacity);
         Array.Resize(ref _layoutQueue, capacity);
         Array.Resize(ref _isQueued, capacity);
         Array.Resize(ref _childStack, capacity);
+        Array.Resize(ref _flow, capacity);
         GrowLayoutValues(capacity);
     }
 
