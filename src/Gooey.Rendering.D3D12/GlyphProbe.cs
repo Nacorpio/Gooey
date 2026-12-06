@@ -1,9 +1,12 @@
 using System.Collections.Concurrent;
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.DirectX.DirectX;
 
 namespace Gooey.Rendering.D3D12;
 
 /// <summary>Probe.</summary>
-public static class GlyphProbe
+public static unsafe class GlyphProbe
 {
     /// <summary>Probe.</summary>
     public static readonly ConcurrentQueue<string> Log = new();
@@ -104,5 +107,70 @@ public static class GlyphProbe
             h = (h ^ b) * 1099511628211L;
 
         return h;
+    }
+
+    /// <summary>Probe.</summary>
+    /// <param name="label">Probe.</param>
+    /// <param name="path">Probe.</param>
+    /// <param name="sizes">Probe.</param>
+    /// <returns>Probe.</returns>
+    public static string Retest(string label, string path, IEnumerable<float> sizes)
+    {
+        IDWriteFactory2* factory;
+        Direct3D12Surface.ThrowIfFailed(DWriteCreateFactory(DWRITE_FACTORY_TYPE.DWRITE_FACTORY_TYPE_SHARED, __uuidof<IDWriteFactory2>(), (IUnknown**)&factory));
+        IDWriteFontFile* file;
+        fixed (char* p = path)
+            Direct3D12Surface.ThrowIfFailed(factory->CreateFontFileReference(p, null, &file));
+
+        BOOL isSupported;
+        DWRITE_FONT_FILE_TYPE fileType;
+        DWRITE_FONT_FACE_TYPE faceType;
+        uint faceCount;
+        Direct3D12Surface.ThrowIfFailed(file->Analyze(&isSupported, &fileType, &faceType, &faceCount));
+        IDWriteFontFace* face;
+        Direct3D12Surface.ThrowIfFailed(factory->CreateFontFace(faceType, 1, &file, 0, DWRITE_FONT_SIMULATIONS.DWRITE_FONT_SIMULATIONS_NONE, &face));
+        var sb = new System.Text.StringBuilder(label + ":");
+        foreach (var size in sizes)
+        {
+            ushort glyph = 36;
+            var advance = 0f;
+            var result = "";
+            for (var n = 0; n < 3; n++)
+            {
+                var run = new DWRITE_GLYPH_RUN { fontFace = face, fontEmSize = size, glyphCount = 1, glyphIndices = &glyph, glyphAdvances = &advance };
+                IDWriteGlyphRunAnalysis* analysis;
+                Direct3D12Surface.ThrowIfFailed(factory->CreateGlyphRunAnalysis(&run, null, DWRITE_RENDERING_MODE.DWRITE_RENDERING_MODE_NATURAL,
+                    DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL, DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
+                    DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, 0f, 0f, &analysis));
+                RECT b;
+                Direct3D12Surface.ThrowIfFailed(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b));
+                var data = new byte[(b.right - b.left) * (b.bottom - b.top)];
+                fixed (byte* d = data)
+                    Direct3D12Surface.ThrowIfFailed(analysis->CreateAlphaTexture(DWRITE_TEXTURE_TYPE.DWRITE_TEXTURE_ALIASED_1x1, &b, d, (uint)data.Length));
+
+                analysis->Release();
+                var hash = Hash(data) ^ ((long)b.left << 40) ^ ((long)b.top << 20) ^ b.right ^ ((long)b.bottom << 10);
+                var name = $"{size:R}/36/0";
+                var tag = "?";
+                if (States.TryGetValue(name, out var state))
+                {
+                    lock (state)
+                        tag = string.Concat(state.Variants.Select((v, i) => v.Hash == hash ? i.ToString() : ""));
+
+                    if (tag.Length == 0)
+                        tag = "new";
+                }
+
+                result += tag;
+            }
+
+            sb.Append($" {size:R}={result}");
+        }
+
+        face->Release();
+        file->Release();
+        factory->Release();
+
+        return sb.ToString();
     }
 }

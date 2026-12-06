@@ -73,11 +73,14 @@ public sealed class GlyphAtlasEvictionTests
         scene.AddTo(big.Window, 0, scene.Cells.Count, default);
         big.Render();
         var image = big.Capture();
+        var sizes = Enumerable.Range(0, 48).Select(static i => 230f - (i * 0.5f)).ToArray();
+        var retests = new List<string> { GlyphProbe.Retest("postGrid", @"C:\Windows\Fonts\segoeui.ttf", sizes) };
         var afterGrid = $"total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}";
         var differences = scene.Differences(image, null);
         await Task.CompletedTask;
+        retests.Add(GlyphProbe.Retest("postRefs", @"C:\Windows\Fonts\segoeui.ttf", sizes));
 
-        throw new InvalidOperationException($"RESULT differences=[{string.Join(",", differences)}] afterGrid {afterGrid}; final total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}\n" + string.Join("\n", GlyphProbe.Log.Where(static l => l.StartsWith("VARIANT")).Take(12)) + "\n" + GlyphProbe.Sequences());
+        throw new InvalidOperationException($"RESULT differences=[{string.Join(",", differences)}] afterGrid {afterGrid}; final total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}\n" + string.Join("\n", GlyphProbe.Log.Where(static l => l.StartsWith("VARIANT")).Take(12)) + "\n" + GlyphProbe.Sequences() + "\n" + string.Join("\n", retests));
     }
 
     /// <summary>
