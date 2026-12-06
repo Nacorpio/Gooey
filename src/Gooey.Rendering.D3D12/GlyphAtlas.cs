@@ -341,6 +341,7 @@ internal sealed unsafe class GlyphAtlas : IDisposable
             }
 
             var hash = GlyphProbe.Hash(first) ^ ((long)bounds.left << 40) ^ ((long)bounds.top << 20) ^ bounds.right ^ ((long)bounds.bottom << 10);
+            GlyphProbe.Record(name, hash, first.ToArray(), bounds.right - bounds.left, $"a{GetHashCode() % 10000}t{Environment.CurrentManagedThreadId}e{Evicted}");
             var seen = GlyphProbe.Seen.AddOrUpdate(name, (hash, 1), (_, old) => (old.Hash, old.Count + 1));
             if (seen.Hash != hash)
             {

@@ -77,7 +77,7 @@ public sealed class GlyphAtlasEvictionTests
         var differences = scene.Differences(image, null);
         await Task.CompletedTask;
 
-        throw new InvalidOperationException($"RESULT differences=[{string.Join(",", differences)}] afterGrid {afterGrid}; final total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}\n" + string.Join("\n", GlyphProbe.Log.Take(40)));
+        throw new InvalidOperationException($"RESULT differences=[{string.Join(",", differences)}] afterGrid {afterGrid}; final total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}\n" + string.Join("\n", GlyphProbe.Log.Where(static l => l.StartsWith("VARIANT")).Take(12)) + "\n" + GlyphProbe.Sequences());
     }
 
     /// <summary>
