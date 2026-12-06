@@ -64,6 +64,46 @@ public sealed class GlyphAtlasEvictionTests
         await Assert.That(Latest(headless.Timeline).Glyphs.Pages).IsEqualTo(1);
     }
 
+    [System.Runtime.InteropServices.DllImport("ucrtbase.dll")]
+    private static extern int _controlfp_s(out uint current, uint newValue, uint mask);
+
+    /// <summary>Probe.</summary>
+    [Test]
+    public async Task Probe_steps()
+    {
+        var path = @"C:\Windows\Fonts\segoeui.ttf";
+        var report = new List<string>();
+        void Mark(string label)
+        {
+            _controlfp_s(out var fp, 0, 0);
+            var seq = GlyphProbe.Sequence(path, new[] { 230f });
+            var tag = seq[(seq.IndexOf("A,A=", StringComparison.Ordinal) + 4)..][..4];
+            report.Add($"STEP {label}: A@230={tag} fp={fp:x8}");
+        }
+
+        Mark("s0 cold");
+        var platform = new HeadlessPlatform();
+        Mark("s1 platform created");
+        var gpu = new Direct3D12Backend { UseWarp = true };
+        Mark("s2 backend created");
+        var window = new Window(platform, gpu, new WindowOptions("Probe", new PixelSize(320, 320)));
+        Mark("s3 window created");
+        window.AddText(new Point(8f, 8f), "ABC", new Font("Segoe UI", 30f), Color.Black);
+        Mark("s4 text added");
+        platform.RunPendingFrames();
+        Mark("s5 frame run");
+        window.Flush();
+        Mark("s6 flushed");
+        gpu.CaptureLastFrame();
+        Mark("s7 captured");
+        window.Dispose();
+        Mark("s8 disposed");
+
+        await Task.CompletedTask;
+
+        throw new InvalidOperationException("RESULT\n" + string.Join("\n", report));
+    }
+
     /// <summary>Probe.</summary>
     [Test]
     public async Task Probe_timeline()
