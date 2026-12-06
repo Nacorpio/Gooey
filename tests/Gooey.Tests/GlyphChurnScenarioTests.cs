@@ -15,10 +15,13 @@ using Gooey.Testing;
 [SupportedOSPlatform("windows10.0.19045")]
 public sealed class GlyphChurnScenarioTests
 {
-    /// <summary>Settles DirectWrite for the steps of the Scenario once per process, as <see cref="DirectWriteSettling"/> describes.</summary>
+    /// <summary>
+    /// Settles DirectWrite for the steps the test compares once per process, as <see cref="DirectWriteSettling"/> describes.
+    /// The second cycle has sizes of its own, so the steps are those of the second cycle.
+    /// </summary>
     private static readonly Lazy<bool> _settled = new(static () =>
     {
-        DirectWriteSettling.Settle(GlyphChurnScenario.StepsPerCycle, RenderStep);
+        DirectWriteSettling.Settle(2, static index => RenderStep(index == 0 ? GlyphChurnScenario.StepsPerCycle : (2 * GlyphChurnScenario.StepsPerCycle) - 1));
 
         return true;
     });
