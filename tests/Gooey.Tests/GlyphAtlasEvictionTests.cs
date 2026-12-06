@@ -284,6 +284,8 @@ public sealed class GlyphAtlasEvictionTests
 
     private static readonly List<string> _probe = [];
 
+    private static string _vals = "";
+
     /// <summary>The bytes of the coverage page.</summary>
     private const long GlyphPageBytes = 2048 * 2048;
 
@@ -433,7 +435,7 @@ public sealed class GlyphAtlasEvictionTests
                     if (!Matches(image, expected, i * cellSize.Width, row * cellSize.Height))
                     {
                         differences.Add(first + i);
-                        var n = 0;
+                        var n = 0; _vals = "";
                         int fx = -1, fy = -1, minx = int.MaxValue, maxx = -1, miny = int.MaxValue, maxy = -1;
                         for (var y = 0; y < cellSize.Height; y++)
                         for (var x = 0; x < cellSize.Width; x++)
@@ -443,12 +445,12 @@ public sealed class GlyphAtlasEvictionTests
                             if (!image.Pixels.Slice(a, 4).SequenceEqual(expected.Pixels.Slice(b, 4)))
                             {
                                 n++;
-                                if (fx < 0) { fx = x; fy = y; }
+                                if (fx < 0) { fx = x; fy = y; } if (n <= 6) _vals += $" [{x},{y}: got {image.Pixels[a]:x2}{image.Pixels[a+1]:x2}{image.Pixels[a+2]:x2}{image.Pixels[a+3]:x2} want {expected.Pixels[b]:x2}{expected.Pixels[b+1]:x2}{expected.Pixels[b+2]:x2}{expected.Pixels[b+3]:x2}]";
                                 minx = Math.Min(minx, x); maxx = Math.Max(maxx, x); miny = Math.Min(miny, y); maxy = Math.Max(maxy, y);
                             }
                         }
 
-                        _probe.Add($"cell {first + i}: {n} px differ, first ({fx},{fy}), box x {minx}-{maxx} y {miny}-{maxy}");
+                        _probe.Add($"cell {first + i}: {n} px differ, first ({fx},{fy}), box x {minx}-{maxx} y {miny}-{maxy}{_vals}");
                     }
                 }
             }
