@@ -69,7 +69,7 @@ public sealed class GlyphAtlasEvictionTests
     public async Task Probe_first_rasterization_of_a_size_equals_later_ones()
     {
         var report = new List<string>();
-        foreach (var size in new[] { 231.37f, 207.11f, 188.73f, 229.91f })
+        foreach (var size in new[] { 231.37f, 207.11f, 188.73f, 229.91f, 230f, 229.5f, 229f, 228.5f, 227f, 225.5f, 215.25f, 199.5f })
         {
             var frames = new List<FrameImage>();
             for (var n = 0; n < 3; n++)
@@ -80,10 +80,10 @@ public sealed class GlyphAtlasEvictionTests
                 frames.Add(window.Capture());
             }
 
-            report.Add($"size {size}: 1==2 {frames[0].Pixels.SequenceEqual(frames[1].Pixels)}, 2==3 {frames[1].Pixels.SequenceEqual(frames[2].Pixels)}");
+            report.Add($"{size}:{(frames[0].Pixels.SequenceEqual(frames[1].Pixels) ? 1 : 0)}{(frames[1].Pixels.SequenceEqual(frames[2].Pixels) ? 1 : 0)}");
         }
 
-        await Assert.That(string.Join("; ", report)).IsEqualTo("never");
+        throw new InvalidOperationException("RESULT " + string.Join(" ", report));
     }
 
     /// <summary>
