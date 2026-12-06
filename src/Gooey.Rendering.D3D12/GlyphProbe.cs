@@ -111,6 +111,48 @@ public static unsafe class GlyphProbe
     }
 
     /// <summary>Probe.</summary>
+    /// <param name="path">Probe.</param>
+    /// <param name="size">Probe.</param>
+    /// <returns>Probe.</returns>
+    public static string One(string path, float size)
+    {
+        IDWriteFactory2* factory;
+        Direct3D12Surface.ThrowIfFailed(DWriteCreateFactory(DWRITE_FACTORY_TYPE.DWRITE_FACTORY_TYPE_SHARED, __uuidof<IDWriteFactory2>(), (IUnknown**)&factory));
+        IDWriteFontFile* file;
+        fixed (char* p = path)
+            Direct3D12Surface.ThrowIfFailed(factory->CreateFontFileReference(p, null, &file));
+
+        BOOL isSupported;
+        DWRITE_FONT_FILE_TYPE fileType;
+        DWRITE_FONT_FACE_TYPE faceType;
+        uint faceCount;
+        Direct3D12Surface.ThrowIfFailed(file->Analyze(&isSupported, &fileType, &faceType, &faceCount));
+        IDWriteFontFace* face;
+        Direct3D12Surface.ThrowIfFailed(factory->CreateFontFace(faceType, 1, &file, 0, DWRITE_FONT_SIMULATIONS.DWRITE_FONT_SIMULATIONS_NONE, &face));
+        var tag = RasterHash(factory, face, size, 36);
+        face->Release();
+        file->Release();
+        factory->Release();
+
+        return tag;
+    }
+
+    /// <summary>Probe.</summary>
+    /// <returns>Probe.</returns>
+    public static string SystemCollection()
+    {
+        IDWriteFactory2* factory;
+        Direct3D12Surface.ThrowIfFailed(DWriteCreateFactory(DWRITE_FACTORY_TYPE.DWRITE_FACTORY_TYPE_SHARED, __uuidof<IDWriteFactory2>(), (IUnknown**)&factory));
+        IDWriteFontCollection* collection;
+        Direct3D12Surface.ThrowIfFailed(factory->GetSystemFontCollection(&collection, false));
+        var count = collection->GetFontFamilyCount();
+        collection->Release();
+        factory->Release();
+
+        return $"families={count}";
+    }
+
+    /// <summary>Probe.</summary>
     public static void CompileShaders() => GlyphRenderer.CompileShaders();
 
     /// <summary>Probe.</summary>

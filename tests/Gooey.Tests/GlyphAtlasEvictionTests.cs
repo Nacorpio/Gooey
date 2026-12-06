@@ -125,6 +125,38 @@ public sealed class GlyphAtlasEvictionTests
     /// <summary>Probe.</summary>
     /// <returns>Probe.</returns>
     [Test]
+    public async Task Probe_poll()
+    {
+        var path = @"C:\Windows\Fonts\segoeui.ttf";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var report = new List<string>();
+        var last = "";
+        var collection = false;
+        while (clock.ElapsedMilliseconds < 12000)
+        {
+            var tag = GlyphProbe.One(path, 230f);
+            if (tag != last)
+            {
+                report.Add($"POLL t={clock.ElapsedMilliseconds}ms A@230={tag}");
+                last = tag;
+            }
+
+            if (!collection && clock.ElapsedMilliseconds >= 600)
+            {
+                collection = true;
+                var info = GlyphProbe.SystemCollection();
+                report.Add($"POLL t={clock.ElapsedMilliseconds}ms system collection done after {clock.ElapsedMilliseconds}ms {info}");
+            }
+
+            await Task.Delay(10);
+        }
+
+        throw new InvalidOperationException("RESULT\n" + string.Join("\n", report));
+    }
+
+    /// <summary>Probe.</summary>
+    /// <returns>Probe.</returns>
+    [Test]
     public Task Probe_steps_text() => StepsAsync("text");
 
     /// <summary>Probe.</summary>

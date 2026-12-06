@@ -29,8 +29,8 @@ jobs:
 
       - name: Test
         run: |
-          foreach ($t in 'text','box','shaders','idle') {
-            dotnet test --solution Gooey.slnx --configuration Release --no-build -- --treenode-filter "/*/*/GlyphAtlasEvictionTests/Probe_steps_$t"
+          foreach ($t in 'poll') {
+            dotnet test --solution Gooey.slnx --configuration Release --no-build -- --treenode-filter "/*/*/GlyphAtlasEvictionTests/Probe_$t"
           }
           exit 0
 
