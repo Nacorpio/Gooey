@@ -278,6 +278,18 @@ _Avoid_: Message provider, history loader, feed
 The rule that picks the Visual for each kind of message in a Chat List.
 _Avoid_: Message renderer, item template, cell
 
+**Overflow**:
+What an Element does with content outside its rectangle: draws it, clips it, including rounded corners, or clips it and lets the app scroll it by a Scroll Offset.
+_Avoid_: Mask, crop, viewport mode
+
+**Scroll Offset**:
+How far the content of a scrolling Element is moved, along its flow and down. It is kept inside the content, and moving it measures and arranges nothing.
+_Avoid_: Scroll position, scroll top, scroll left
+
+**Sticky**:
+A Positioning that keeps an Element at an offset from the edge of its scrolling ancestor while its parent is in view, so a heading stays at the top of its section.
+_Avoid_: Pinned, fixed header, frozen
+
 **Scroll Anchor**:
 The visible message, and its offset in the viewport, that a Chat List keeps in place when content above or around it changes.
 _Avoid_: Scroll lock, scroll position, pin

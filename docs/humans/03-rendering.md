@@ -12,7 +12,7 @@ flowchart LR
         Shape -- no --> Emit
         HB --> Emit["Write the draw list:<br/>a quad per Box,<br/>a Glyph Run per line<br/>of a Text and font,<br/>an Image quad per Image"]
     end
-    Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs,<br/>Image quads, Damage"]
+    Emit --> Packet["Frame packet<br/>quads, Glyph Runs, glyphs,<br/>Image quads, clips, Damage"]
     subgraph Render["Render thread"]
         Packet --> Atlas["Glyph Atlas<br/>DirectWrite rasterizes<br/>glyphs it does not hold:<br/>coverage, or a color picture"]
         Atlas --> Buffer["Persistently mapped<br/>upload buffers:<br/>only what reaches the Damage,<br/>new pictures into textures"]
@@ -26,7 +26,7 @@ The UI thread shapes a Text with HarfBuzz (ADR-0020) only when its text, font or
 
 The Element store keeps each position as the app gave it, measured from the parent (see `02-elements-and-components.md`). Writing the draw list walks parents before children, so it places each Element within the window with one addition, to where its parent is. A frame packet holds only window coordinates, and a backend knows nothing of parents.
 
-A Box is one 36-byte quad: its rectangle, color and corner radius. The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it at one of four positions within a pixel; a Color Glyph reads its picture instead (below). Quads, Glyph Runs and Image quads are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
+A Box is one 40-byte quad: its rectangle, color, corner radius and the index of its clip (below). The pixel shader turns the signed distance to the rounded rectangle into coverage, which gives smooth corners at any size. A glyph is a quad that covers whole pixels and reads its coverage from the Glyph Atlas, where DirectWrite rasterized it at one of four positions within a pixel; a Color Glyph reads its picture instead (below). Quads, Glyph Runs and Image quads are drawn in the order of their Elements, so a run of quads between two Texts is one instanced draw call.
 
 Glyphs blend in linear light: they are drawn through an sRGB view of the render target, so the GPU decodes the pixels below, blends, and encodes the result. Everything else blends in gamma-encoded sRGB, as browsers do (ADR-0027).
 
