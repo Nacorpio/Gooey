@@ -69,6 +69,8 @@ public sealed class GlyphAtlasEvictionTests
     public async Task Probe_rasterization_is_deterministic()
     {
         var scene = CoverageScene();
+        var probeSizes = new[] { 230f, 213.5f, 212f, 210.5f, 209f, 207.5f };
+        var coldSequence = GlyphProbe.Sequence(@"C:\Windows\Fonts\segoeui.ttf", probeSizes);
         using var big = AtlasWindow.Open(scene.Size);
         scene.AddTo(big.Window, 0, scene.Cells.Count, default);
         big.Render();
@@ -80,7 +82,7 @@ public sealed class GlyphAtlasEvictionTests
         await Task.CompletedTask;
         retests.Add(GlyphProbe.Retest("postRefs", @"C:\Windows\Fonts\segoeui.ttf", sizes));
 
-        throw new InvalidOperationException($"RESULT differences=[{string.Join(",", differences)}] afterGrid {afterGrid}; final total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}\n" + string.Join("\n", GlyphProbe.Log.Where(static l => l.StartsWith("VARIANT")).Take(12)) + "\n" + GlyphProbe.Sequences() + "\n" + string.Join("\n", retests));
+        throw new InvalidOperationException($"RESULT differences=[{string.Join(",", differences)}] afterGrid {afterGrid}; final total={GlyphProbe.Total} imm={GlyphProbe.Immediate} xt={GlyphProbe.CrossTime}\n" + string.Join("\n", GlyphProbe.Log.Where(static l => l.StartsWith("VARIANT")).Take(12)) + "\n" + GlyphProbe.Sequences() + "\n" + string.Join("\n", retests) + "\n" + coldSequence + "\nAFTER\n" + GlyphProbe.Sequence(@"C:\Windows\Fonts\segoeui.ttf", probeSizes));
     }
 
     /// <summary>
