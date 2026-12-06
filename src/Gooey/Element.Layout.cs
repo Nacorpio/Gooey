@@ -101,4 +101,62 @@ public readonly partial struct Element
     /// </remarks>
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread or while a layout runs.</exception>
     public void InvalidateLayout() => _window.InvalidateElementLayout(_id);
+
+    /// <summary>Gets or sets how the Element is positioned. The default is <see cref="Gooey.Positioning.Static"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// A <see cref="Gooey.Positioning.Relative"/> Element is placed as usual and then moved by <see cref="Offsets"/>. An
+    /// <see cref="Gooey.Positioning.Absolute"/> or <see cref="Gooey.Positioning.Fixed"/> Element takes no room in the
+    /// layout of its parent, and is placed by <see cref="Offsets"/> within its nearest positioned ancestor, or the window.
+    /// Positioned Elements are drawn above those that are not, in the order of CSS stacking contexts (see <see cref="ZIndex"/>).
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// Element badge = card.AddBox(new Rect(0f, 0f, 16f, 16f), Color.White);
+    /// badge.Positioning = Positioning.Absolute;
+    /// badge.Offsets = new PositionOffsets(Top: -4f, End: -4f); // Over the corner at the end of the card.
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">The property is set to a value that is not defined.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the property is set from a thread other than the UI thread or while a layout runs.</exception>
+    public Positioning Positioning
+    {
+        get => _window.Elements.GetPositioning(_id);
+        set => _window.SetElementPositioning(_id, value);
+    }
+
+    /// <summary>Gets or sets how far the Element is from the edges of its reference, in logical directions. The default leaves every edge free.</summary>
+    /// <remarks>
+    /// <para>They have no effect on a <see cref="Gooey.Positioning.Static"/> Element, which keeps them for when it is positioned. See <see cref="PositionOffsets"/>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An offset is infinite or not a number.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the property is set from a thread other than the UI thread or while a layout runs.</exception>
+    public PositionOffsets Offsets
+    {
+        get => _window.Elements.GetOffsets(_id);
+        set => _window.SetElementOffsets(_id, value);
+    }
+
+    /// <summary>Gets or sets where the Element is among those drawn over each other. The default is <see langword="null"/>: none.</summary>
+    /// <remarks>
+    /// <para>
+    /// As in CSS, a z-index takes effect on a positioned Element and on a child of an Element with a layout, where it
+    /// starts a stacking context: the Element and everything below it are drawn as one layer, behind the layers of a
+    /// lower z-index and in front of those of a higher one, across subtrees. Layers of the same z-index follow tree
+    /// order. Elements with none are drawn in tree order, positioned ones after those that are not.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// menu.Positioning = Positioning.Absolute;
+    /// menu.ZIndex = 10; // Above everything that has a lower z-index, wherever it is in the tree.
+    /// </code>
+    /// </example>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the property is set from a thread other than the UI thread or while a layout runs.</exception>
+    public int? ZIndex
+    {
+        get => _window.Elements.GetZIndex(_id);
+        set => _window.SetElementZIndex(_id, value);
+    }
 }

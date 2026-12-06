@@ -41,4 +41,10 @@ public enum InvalidationReason
 
     /// <summary>Layout must run because the <see cref="Gooey.FlowDirection"/> of an Element, or of the window, changed.</summary>
     FlowDirectionChanged,
+
+    /// <summary>The positioning or the offsets of an Element changed, so layout may place it somewhere else or give its siblings its room.</summary>
+    PositioningChanged,
+
+    /// <summary>The z-index of an Element changed, so Elements may be drawn in another order.</summary>
+    StackingOrderChanged,
 }

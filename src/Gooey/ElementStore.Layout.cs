@@ -60,7 +60,7 @@ internal sealed partial class ElementStore
     public long WindowId { get; init; }
 
     /// <summary>Gets whether a layout may place an Element somewhere else than where the store has it now.</summary>
-    public bool IsLayoutPending => _layoutCount > 0 && (_queuedCount > 0 || ChangedTextCount > 0);
+    public bool IsLayoutPending => (_layoutCount > 0 && (_queuedCount > 0 || ChangedTextCount > 0)) || _placementPending;
 
     /// <summary>Gets the layout of an Element.</summary>
     /// <param name="id">The Element, or <see cref="ElementId.Root"/> for the window.</param>
@@ -91,7 +91,9 @@ internal sealed partial class ElementStore
 
         for (var child = _firstChild[index]; child != None; child = _nextSibling[child])
         {
-            _bounds[child] = AsGiven(child);
+            if (!IsOutOfFlow(child))
+                _bounds[child] = Shifted(child, AsGiven(child));
+
             if (_layout[child] is not null)
                 InvalidateContent(child);
         }
@@ -99,11 +101,17 @@ internal sealed partial class ElementStore
         // Without its layout the Element no longer takes a size from its content.
         if (index != None)
         {
-            if (_layout[_parent[index]] is null)
-                _bounds[index] = AsGiven(index);
+            if (_layout[_parent[index]] is null && !IsOutOfFlow(index))
+                _bounds[index] = Shifted(index, AsGiven(index));
 
             InvalidateSize(index);
         }
+
+        // Elements with a z-index start a context only where a layout places them.
+        if (_orderedCount > 0)
+            ChangeOrder(index);
+
+        MarkPlacement();
 
         return true;
     }
@@ -143,14 +151,15 @@ internal sealed partial class ElementStore
             return false;
 
         _given[index] = given;
-        if (_layout[_parent[index]] is null)
+        MarkPlacement();
+        if (_layout[_parent[index]] is null && !IsOutOfFlow(index))
         {
             ref var bounds = ref _bounds[index];
 
             // A Text is as large as its lines, and a size taken from content stays until layout measures it again.
             var keepsWidth = _kind[index] == ElementKind.Text || (given.Width == 0f && _layout[index] is not null);
             var keepsHeight = _kind[index] == ElementKind.Text || (given.Height == 0f && _layout[index] is not null);
-            bounds = new Rect(given.X, given.Y, keepsWidth ? bounds.Width : given.Width, keepsHeight ? bounds.Height : given.Height);
+            bounds = Shifted(index, new Rect(given.X, given.Y, keepsWidth ? bounds.Width : given.Width, keepsHeight ? bounds.Height : given.Height));
             _damaged[index] = true;
         }
 
@@ -165,6 +174,7 @@ internal sealed partial class ElementStore
     public void ResizeRoot(PixelSize size)
     {
         _rootSize = new LayoutSize(size.Width, size.Height);
+        MarkPlacement();
         if (_layout[None] is null)
             return;
 
@@ -177,6 +187,11 @@ internal sealed partial class ElementStore
     public void LayOut(TextShaper shaper)
     {
         _shaper = shaper;
+
+        // What a pass moves or resizes may be what an absolute Element is placed within.
+        if (_queuedCount > 0)
+            MarkPlacement();
+
         while (_queuedCount > 0)
         {
             var index = _layoutQueue[_queuedCount - 1];
@@ -200,6 +215,9 @@ internal sealed partial class ElementStore
 
             LayOutFrom(highest);
         }
+
+        if (_placementPending)
+            PlaceOutOfFlow();
     }
 
     /// <summary>Gets the index of a child on the child stack.</summary>
@@ -252,7 +270,7 @@ internal sealed partial class ElementStore
             throw new ArgumentException($"A layout cannot place an Element at {rectangle}.", nameof(rectangle));
 
         // The one place where the start of a line becomes a side of the screen.
-        _bounds[index] = new Rect(HorizontalPosition(_parent[index], rectangle), rectangle.Top, rectangle.Width, rectangle.Height);
+        _bounds[index] = Shifted(index, new Rect(HorizontalPosition(_parent[index], rectangle), rectangle.Top, rectangle.Width, rectangle.Height));
         ArrangeChildren(index, rectangle.Size);
     }
 
@@ -272,6 +290,16 @@ internal sealed partial class ElementStore
     private void InvalidateSize(int index)
     {
         ForgetMeasurements(index);
+
+        // An Element that takes no room is no business of its parent's layout, only of the one that places it.
+        if (IsOutOfFlow(index))
+        {
+            Record(index, InvalidationReason.LayoutSizeChanged);
+            _needsArrange[index] = _layout[index] is not null;
+            MarkPlacement();
+            return;
+        }
+
         var parent = _parent[index];
         if (_layout[parent] is not null)
         {
@@ -299,6 +327,13 @@ internal sealed partial class ElementStore
             var isFixed = HasSizeWhateverItHolds(index) && !HasMinimum(index);
             ForgetMeasurements(index);
             _needsArrange[index] = true;
+            if (IsOutOfFlow(index))
+            {
+                // It takes no room, so nothing above it depends on it, and the placement pass arranges it.
+                MarkPlacement();
+                return;
+            }
+
             if (index == None || isFixed || _layout[_parent[index]] is null)
                 break;
 
@@ -339,6 +374,13 @@ internal sealed partial class ElementStore
         if (index == None)
         {
             ArrangeChildren(None, _rootSize);
+            return;
+        }
+
+        // The placement pass gives an Element that takes no room its size, and arranges it.
+        if (IsOutOfFlow(index))
+        {
+            MarkPlacement();
             return;
         }
 
@@ -456,7 +498,11 @@ internal sealed partial class ElementStore
         // The Elements whose children are on the stack lie on one path down the tree, so the children never outnumber the Elements.
         var first = _childStackCount;
         for (var child = _firstChild[index]; child != None; child = _nextSibling[child])
-            _childStack[_childStackCount++] = child;
+        {
+            // An Element that takes no room is not the layout's to place.
+            if (!IsOutOfFlow(child))
+                _childStack[_childStackCount++] = child;
+        }
 
         count = _childStackCount - first;
 
@@ -491,7 +537,7 @@ internal sealed partial class ElementStore
         _shaped[index].WasAskedNarrow = false;
 
         _line[index] = line;
-        if (_layout[_parent[index]] is null)
+        if (_layout[_parent[index]] is null && !IsOutOfFlow(index))
             _bounds[index] = _bounds[index] with { Width = line.Width, Height = line.Height };
 
         InvalidateSize(index);
@@ -511,6 +557,7 @@ internal sealed partial class ElementStore
         _needsArrange[index] = false;
         ClearLayoutValues(index);
         ClearFlowDirection(index);
+        ClearPositioning(index);
     }
 
     /// <summary>Grows the columns of layout, which also makes room for the queue and the child stack of any pass.</summary>
@@ -531,6 +578,7 @@ internal sealed partial class ElementStore
         GrowLayoutValues(capacity);
         GrowMinimums(capacity);
         GrowFlowDirections(capacity);
+        GrowPositioning(capacity);
     }
 
     /// <summary>Records why layout must run again.</summary>

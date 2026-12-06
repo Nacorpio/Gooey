@@ -34,7 +34,13 @@ internal sealed partial class ElementStore
         var isMirrored = direction == FlowDirection.Inherited
             ? index != None && _isMirrored[_parent[index]]
             : direction == FlowDirection.Mirrored;
-        if (_isMirrored[index] == isMirrored || !Mirror(index, isMirrored))
+        if (_isMirrored[index] == isMirrored)
+            return false;
+
+        // An Element placed within this one, or below it, is placed from its other edge.
+        var reachesLayout = Mirror(index, isMirrored);
+        MarkPlacement();
+        if (!reachesLayout && !_placementPending)
             return false;
 
         Record(index, InvalidationReason.FlowDirectionChanged);

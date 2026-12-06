@@ -18,6 +18,14 @@ _Avoid_: Layout manager, layout engine, panel type
 Which side of the screen the start of a line is on in a subtree: standard, as in Latin script, or mirrored, as Arabic and Hebrew read. Layouts speak of start and end only, so one layout serves both.
 _Avoid_: Reading order, text direction, right-to-left mode
 
+**Positioning**:
+How an Element is placed: static (by its parent's Layout), relative (as static, then shifted by its offsets), absolute (by its offsets within the nearest positioned ancestor, taking no room in its parent's Layout) or fixed (by its offsets within the window). Offsets are logical: start, top, end and bottom.
+_Avoid_: Float, anchor, dock
+
+**Stacking Order**:
+Which Element is drawn over which. Positioned Elements are drawn over those that are not; a z-index puts an Element and its subtree in a layer that is drawn behind the layers of a higher z-index and in front of those of a lower one, across subtrees, as CSS stacking contexts do.
+_Avoid_: Depth, layer order, z-order
+
 **Box**:
 The primitive rectangle Element: a filled rectangle with rounded corners, drawn as one quad. Not to be confused with Components whose names end in "Box", such as Text Box.
 _Avoid_: Rectangle, panel, div

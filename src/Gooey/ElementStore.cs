@@ -472,12 +472,9 @@ internal sealed partial class ElementStore
     /// <remarks>Every Text must be shaped and broken into lines with <see cref="WrapTexts"/>. The pixels of changed Elements are added to <see cref="Damage"/>.</remarks>
     public void WriteDrawList(Span<Quad> quads, Span<GlyphRun> runs, Span<Glyph> glyphs, DrawListBuffer images)
     {
-        var quad = 0;
-        var run = 0;
-        var glyph = 0;
+        // A parent comes before its children in tree order, so its origin is already that of this draw list.
         for (var i = _firstChild[None]; i != None; i = Following(i))
         {
-            // A parent comes before its children in tree order, so its origin is already that of this draw list.
             var origin = _origin[_parent[i]].Offset(_bounds[i]);
             if (!origin.Equals(_origin[i]))
             {
@@ -492,34 +489,64 @@ internal sealed partial class ElementStore
                 _drawnSize[i] = drawn;
                 _damaged[i] |= _kind[i] != ElementKind.Text;
             }
-
-            if (_kind[i] == ElementKind.Group)
-            {
-                _damaged[i] = false;
-                continue;
-            }
-
-            if (_kind[i] == ElementKind.Text)
-            {
-                // A Text compares its lines, so a change to some of them redraws only those.
-                var place = WindowBounds(i);
-                _covered[i] = _shaped[i].Redamage(place.X, place.Y, _damaged[i], _covered[i], Damage);
-                _damaged[i] = false;
-                _shaped[i].Write(place.X, place.Y, _fill[i], quad, runs, ref run, glyphs, ref glyph);
-                continue;
-            }
-
-            if (_damaged[i])
-                Redamage(i);
-
-            if (_kind[i] == ElementKind.Image)
-            {
-                WriteImage(i, images, quad, run);
-                continue;
-            }
-
-            quads[quad++] = new Quad(WindowBounds(i), _fill[i], _cornerRadius[i]);
         }
+
+        var quad = 0;
+        var run = 0;
+        var glyph = 0;
+        if (_orderedCount == 0)
+        {
+            for (var i = _firstChild[None]; i != None; i = Following(i))
+                WriteElement(i, quads, ref quad, runs, ref run, glyphs, ref glyph, images);
+
+            return;
+        }
+
+        // Positioned Elements and those with a z-index are drawn where the stacking contexts put them.
+        if (_paintDirty)
+            BuildPaintOrder();
+
+        for (var p = 0; p < _paintCount; p++)
+            WriteElement(_paintOrder[p], quads, ref quad, runs, ref run, glyphs, ref glyph, images);
+    }
+
+    /// <summary>Writes the draw list entries of one Element, whose origin and size are those of this draw list.</summary>
+    /// <param name="i">The index of the Element.</param>
+    /// <param name="quads">The quad destination.</param>
+    /// <param name="quad">The number of quads written, which grows by what this Element adds.</param>
+    /// <param name="runs">The Glyph Run destination.</param>
+    /// <param name="run">The number of Glyph Runs written, which grows by what this Element adds.</param>
+    /// <param name="glyphs">The glyph destination.</param>
+    /// <param name="glyph">The number of glyphs written, which grows by what this Element adds.</param>
+    /// <param name="images">The buffer that takes the Image quads.</param>
+    private void WriteElement(int i, Span<Quad> quads, ref int quad, Span<GlyphRun> runs, ref int run, Span<Glyph> glyphs, ref int glyph, DrawListBuffer images)
+    {
+        if (_kind[i] == ElementKind.Group)
+        {
+            _damaged[i] = false;
+            return;
+        }
+
+        if (_kind[i] == ElementKind.Text)
+        {
+            // A Text compares its lines, so a change to some of them redraws only those.
+            var place = WindowBounds(i);
+            _covered[i] = _shaped[i].Redamage(place.X, place.Y, _damaged[i], _covered[i], Damage);
+            _damaged[i] = false;
+            _shaped[i].Write(place.X, place.Y, _fill[i], quad, runs, ref run, glyphs, ref glyph);
+            return;
+        }
+
+        if (_damaged[i])
+            Redamage(i);
+
+        if (_kind[i] == ElementKind.Image)
+        {
+            WriteImage(i, images, quad, run);
+            return;
+        }
+
+        quads[quad++] = new Quad(WindowBounds(i), _fill[i], _cornerRadius[i]);
     }
 
     /// <summary>Changes how many glyphs and Glyph Runs a Text counts toward the totals.</summary>

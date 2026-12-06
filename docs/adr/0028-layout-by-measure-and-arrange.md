@@ -40,7 +40,7 @@ Ticket 30 confirms or revises this section.
 
 - **Flexbox** (built, ticket 26): `FlexLayout` is written on the protocol alone. Its per-child values (grow, shrink, basis, margin, self alignment, minimum and maximum sizes) are layout properties, and what a pass keeps about each child lives in an array per thread that only grows.
 - **Wrapping Text**: a Text answers `Measure` from the width in the constraints, and `MeasureMinimum` with its longest word.
-- **Positioning and stacking**: absolute and fixed children are left out of the `LayoutChildren` of their parent's layout and placed afterwards.
+- **Positioning and stacking** (built, ticket 28): absolute and fixed children are left out of the `LayoutChildren` of their parent's layout and placed afterwards, by offsets in logical directions within their nearest positioned ancestor (the window for fixed). A relative child is laid out as usual and shifted by its offsets. Layouts see none of this. The draw list follows the stacking contexts of CSS when any Element is positioned or has a z-index, and tree order otherwise, so a window that uses neither pays nothing.
 - **Scrolling**: the content is measured with no limit along the scroll axis, and the offset moves it without measuring or arranging it again.
 
 ## Considered Options
