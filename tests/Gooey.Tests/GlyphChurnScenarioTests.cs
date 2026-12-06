@@ -15,10 +15,20 @@ using Gooey.Testing;
 [SupportedOSPlatform("windows10.0.19045")]
 public sealed class GlyphChurnScenarioTests
 {
+    /// <summary>Settles DirectWrite for the steps of the Scenario once per process, as <see cref="DirectWriteSettling"/> describes.</summary>
+    private static readonly Lazy<bool> _settled = new(static () =>
+    {
+        DirectWriteSettling.Settle(GlyphChurnScenario.StepsPerCycle, RenderStep);
+
+        return true;
+    });
+
     /// <summary>Checks that two cycles of the Scenario evict glyphs, overflow single frames, and end with the pixels a fresh window has.</summary>
     [Test]
     public async Task Cycling_through_many_sizes_and_scripts_draws_every_step_correctly()
     {
+        _ = _settled.Value;
+
         using var headless = HeadlessWindow.OpenOnWarp(GlyphChurnScenario.WindowSize);
         var scenario = new GlyphChurnScenario(headless.Window);
         var differences = new List<int>();

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.Versioning;
 using Gooey;
 using Gooey.Diagnostics;
@@ -15,11 +14,9 @@ using Gooey.Testing;
 /// tests carry.
 /// </para>
 /// <para>
-/// DirectWrite rasterizes a glyph of a size it has not seen on the machine before in a slightly different way for about
-/// half a second, which moves the coverage of a few pixels along a slanted edge by one step, and in the same way ever
-/// after. A frame that rasterizes many new glyphs at once, as the Coverage Scene does, would then differ from references
-/// drawn a moment later. The <c>Settle</c> method of the grid therefore draws the scene once before a test begins, which makes
-/// the comparison independent of how long the machine has known the glyphs.
+/// A frame that rasterizes many new glyphs at once, as the Coverage Scene does, can differ from references drawn a moment
+/// later by a few pixels, because DirectWrite rasterizes a glyph it has just met in a slightly different way
+/// (<see cref="DirectWriteSettling"/>). The tests therefore draw the scene once before they begin.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows10.0.19045")]
@@ -371,12 +368,6 @@ public sealed class GlyphAtlasEvictionTests
     /// <param name="origin">The origin of the Text within its cell.</param>
     private sealed class GridScene(IReadOnlyList<(string Content, Font Font)> cells, PixelSize cellSize, int columns, Point origin)
     {
-        /// <summary>The least time, in milliseconds, that <see cref="Settle"/> draws the cells for, which DirectWrite is known to need.</summary>
-        private const int SettleMilliseconds = 2000;
-
-        /// <summary>The time, in milliseconds, after which <see cref="Settle"/> gives up.</summary>
-        private const int SettleLimitMilliseconds = 60000;
-
         /// <summary>The picture of the Images.</summary>
         private readonly Picture _picture = new(new PixelSize(2, 1), [new Rgba32(0, 128, 0, 128), new Rgba32(0, 0, 200, 255)]);
 
@@ -458,31 +449,11 @@ public sealed class GlyphAtlasEvictionTests
             return differences;
         }
 
-        /// <summary>
-        /// Draws the cells a row at a time, again and again, until DirectWrite has rasterized every glyph of them the same
-        /// way in two rounds that are a while apart, which it does only some time after it first sees a glyph of a size.
-        /// </summary>
+        /// <summary>Draws the cells a row at a time until DirectWrite has settled on how it rasterizes their glyphs.</summary>
         /// <param name="fonts">The font system, or <see langword="null"/> for that of Windows.</param>
-        /// <exception cref="InvalidOperationException">The rounds did not settle in a minute.</exception>
-        public void Settle(IFontSystem? fonts)
-        {
-            var clock = Stopwatch.StartNew();
-            byte[][]? previous = null;
-            while (true)
-            {
-                var rows = new byte[(cells.Count + columns - 1) / columns][];
-                for (var row = 0; row < rows.Length; row++)
-                    rows[row] = RenderRow(row * columns, fonts).Pixels.ToArray();
-
-                if (previous is not null && clock.ElapsedMilliseconds >= SettleMilliseconds && rows.Zip(previous).All(static pair => pair.First.AsSpan().SequenceEqual(pair.Second)))
-                    return;
-
-                if (clock.ElapsedMilliseconds > SettleLimitMilliseconds)
-                    throw new InvalidOperationException("DirectWrite kept rasterizing the glyphs of the scene in different ways.");
-
-                previous = rows;
-            }
-        }
+        /// <exception cref="InvalidOperationException">DirectWrite did not settle in a minute.</exception>
+        public void Settle(IFontSystem? fonts) =>
+            DirectWriteSettling.Settle((cells.Count + columns - 1) / columns, row => RenderRow(row * columns, fonts));
 
         /// <summary>Draws a row of cells in a window whose atlas never fills, with the transparent Box that the first row of the grid has.</summary>
         /// <param name="first">The index of the first cell of the row.</param>
