@@ -282,6 +282,8 @@ public sealed class GlyphAtlasEvictionTests
         await Assert.That(big.Render).Throws<InvalidOperationException>().WithMessageContaining(nameof(EveryRow));
     }
 
+    private static readonly List<string> _probe = [];
+
     /// <summary>The bytes of the coverage page.</summary>
     private const long GlyphPageBytes = 2048 * 2048;
 
@@ -322,10 +324,10 @@ public sealed class GlyphAtlasEvictionTests
         for (var i = 0; i < 48; i++)
         {
             var content = string.Concat(Enumerable.Range(i * 6, 6).Select(static n => Capitals[n % Capitals.Length]));
-            cells.Add((content, new Font("Segoe UI", 230f - (i * 0.5f))));
+            cells.Add((content, new Font(Environment.GetEnvironmentVariable("PROBE_FONT") ?? "Segoe UI", float.Parse(Environment.GetEnvironmentVariable("PROBE_SIZE") ?? "230", System.Globalization.CultureInfo.InvariantCulture) - (i * 0.5f))));
         }
 
-        return new GridScene(cells, new PixelSize(1200, 240), 3, new Point(8f, -60f));
+        return new GridScene(cells, new PixelSize(1200, 240), 3, new Point(8f, float.Parse(Environment.GetEnvironmentVariable("PROBE_Y") ?? "-60", System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     /// <summary>Helper: builds a grid of large emoji of the color font of the tests that together need more than the color pages.</summary>
@@ -429,9 +431,30 @@ public sealed class GlyphAtlasEvictionTests
                 for (var i = 0; i < count; i++)
                 {
                     if (!Matches(image, expected, i * cellSize.Width, row * cellSize.Height))
+                    {
                         differences.Add(first + i);
+                        var n = 0;
+                        int fx = -1, fy = -1, minx = int.MaxValue, maxx = -1, miny = int.MaxValue, maxy = -1;
+                        for (var y = 0; y < cellSize.Height; y++)
+                        for (var x = 0; x < cellSize.Width; x++)
+                        {
+                            var a = (((row * cellSize.Height) + y) * image.Size.Width + (i * cellSize.Width) + x) * 4;
+                            var b = ((y * expected.Size.Width) + (i * cellSize.Width) + x) * 4;
+                            if (!image.Pixels.Slice(a, 4).SequenceEqual(expected.Pixels.Slice(b, 4)))
+                            {
+                                n++;
+                                if (fx < 0) { fx = x; fy = y; }
+                                minx = Math.Min(minx, x); maxx = Math.Max(maxx, x); miny = Math.Min(miny, y); maxy = Math.Max(maxy, y);
+                            }
+                        }
+
+                        _probe.Add($"cell {first + i}: {n} px differ, first ({fx},{fy}), box x {minx}-{maxx} y {miny}-{maxy}");
+                    }
                 }
             }
+
+            if (_probe.Count > 0)
+                throw new InvalidOperationException(string.Join("\n", _probe));
 
             return differences;
         }
