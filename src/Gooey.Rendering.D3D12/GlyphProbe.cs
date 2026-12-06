@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.DirectX.DirectX;
+using static TerraFX.Interop.Windows.Windows;
 
 namespace Gooey.Rendering.D3D12;
 
