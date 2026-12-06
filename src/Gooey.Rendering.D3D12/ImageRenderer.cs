@@ -43,13 +43,17 @@ internal sealed unsafe class ImageRenderer : IDisposable
     /// The shader. The quad and its rounded edge are those of <see cref="QuadRenderer"/>. The gradients that pick a level
     /// of the texture are zero unless the picture is scaled down, so only then are the smaller levels read.
     /// </summary>
-    private static byte[] ShaderSource { get; } = ClipShader.With("""
+    private const string Common = """
         cbuffer Constants : register(b0) { float2 Viewport; };
         Texture2D<float4> Pixels : register(t0);
         SamplerState Smooth : register(s0);
         struct VertexInput { float4 rect : RECT; float radius : RADIUS; float shrinks : SHRINKS; uint clip : CLIP; uint vertex : SV_VertexID; };
         struct PixelInput { float4 position : SV_Position; float2 local : LOCAL; float2 uv : UV; nointerpolation float2 halfSize : HALFSIZE;
             nointerpolation float radius : RADIUS; nointerpolation float shrinks : SHRINKS; nointerpolation uint clip : CLIP; };
+        """;
+
+    /// <summary>The code of the vertex shader, which has no use for the clips.</summary>
+    private const string VertexCode = """
         PixelInput vs(VertexInput input)
         {
             float2 corner = float2(input.vertex & 1, input.vertex >> 1);
@@ -66,6 +70,10 @@ internal sealed unsafe class ImageRenderer : IDisposable
             output.clip = input.clip;
             return output;
         }
+        """;
+
+    /// <summary>The code of the pixel shader, which clips its pixels.</summary>
+    private const string PixelCode = """
         float4 ps(PixelInput input) : SV_Target
         {
             float2 q = abs(input.local) - input.halfSize + input.radius;
@@ -73,13 +81,19 @@ internal sealed unsafe class ImageRenderer : IDisposable
             float coverage = saturate(0.5 - distance) * ClipCoverage(input.clip, input.position.xy);
             return Pixels.SampleGrad(Smooth, input.uv, ddx(input.uv) * input.shrinks, ddy(input.uv) * input.shrinks) * coverage;
         }
-        """);
+        """;
+
+    /// <summary>Gets the source of the vertex shader.</summary>
+    private static byte[] VertexSource { get; } = System.Text.Encoding.UTF8.GetBytes(Common + VertexCode);
+
+    /// <summary>Gets the source of the pixel shader, with the code that clips.</summary>
+    private static byte[] PixelSource { get; } = ClipShader.With(Common + PixelCode);
 
     /// <summary>The vertex shader, compiled once per process.</summary>
-    private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+    private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(VertexSource, "vs"u8, "vs_5_0"u8));
 
     /// <summary>The pixel shader, compiled once per process.</summary>
-    private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+    private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(PixelSource, "ps"u8, "ps_5_0"u8));
 
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;

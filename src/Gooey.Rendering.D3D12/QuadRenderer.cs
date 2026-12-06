@@ -54,11 +54,15 @@ internal sealed unsafe class QuadRenderer : IDisposable
     /// clipped when the rectangle does not sit on whole pixels; the pixel shader turns the signed distance to the rounded
     /// rectangle into coverage.
     /// </summary>
-    private static byte[] ShaderSource { get; } = ClipShader.With("""
+    private const string Common = """
         cbuffer Constants : register(b0) { float2 Viewport; };
         struct VertexInput { float4 rect : RECT; float4 color : COLOR; float radius : RADIUS; uint clip : CLIP; uint vertex : SV_VertexID; };
         struct PixelInput { float4 position : SV_Position; float2 local : LOCAL; nointerpolation float4 color : COLOR;
             nointerpolation float2 halfSize : HALFSIZE; nointerpolation float radius : RADIUS; nointerpolation uint clip : CLIP; };
+        """;
+
+    /// <summary>The code of the vertex shader, which has no use for the clips.</summary>
+    private const string VertexCode = """
         PixelInput vs(VertexInput input)
         {
             float2 corner = float2(input.vertex & 1, input.vertex >> 1);
@@ -74,6 +78,10 @@ internal sealed unsafe class QuadRenderer : IDisposable
             output.clip = input.clip;
             return output;
         }
+        """;
+
+    /// <summary>The code of the pixel shader, which clips its pixels.</summary>
+    private const string PixelCode = """
         float4 ps(PixelInput input) : SV_Target
         {
             float2 q = abs(input.local) - input.halfSize + input.radius;
@@ -81,7 +89,13 @@ internal sealed unsafe class QuadRenderer : IDisposable
             float coverage = saturate(0.5 - distance) * ClipCoverage(input.clip, input.position.xy);
             return float4(input.color.rgb, input.color.a * coverage);
         }
-        """);
+        """;
+
+    /// <summary>Gets the source of the vertex shader.</summary>
+    private static byte[] VertexSource { get; } = System.Text.Encoding.UTF8.GetBytes(Common + VertexCode);
+
+    /// <summary>Gets the source of the pixel shader, with the code that clips.</summary>
+    private static byte[] PixelSource { get; } = ClipShader.With(Common + PixelCode);
 
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;
@@ -102,10 +116,10 @@ internal sealed unsafe class QuadRenderer : IDisposable
     private readonly int[] _capacities;
 
     /// <summary>The vertex shader, compiled once per process.</summary>
-    private static readonly CompiledShader _vertexShader = new(static () => Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+    private static readonly CompiledShader _vertexShader = new(static () => Compile(VertexSource, "vs"u8, "vs_5_0"u8));
 
     /// <summary>The pixel shader, compiled once per process.</summary>
-    private static readonly CompiledShader _pixelShader = new(static () => Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+    private static readonly CompiledShader _pixelShader = new(static () => Compile(PixelSource, "ps"u8, "ps_5_0"u8));
 
     /// <summary>Creates a quad renderer that is ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>

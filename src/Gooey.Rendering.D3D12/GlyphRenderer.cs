@@ -84,7 +84,7 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     /// blending in linear light makes lighter keep the weight Skia gives them. Color pages hold premultiplied
     /// gamma-encoded pixels, which are turned into straight alpha and linear light for the same blending.
     /// </summary>
-    private static byte[] ShaderSource { get; } = ClipShader.With("""
+    private const string Common = """
         cbuffer Constants : register(b0) { float2 Viewport; };
         Texture2D<float> Atlas : register(t0);
         Texture2D<float4> Color0 : register(t1);
@@ -99,6 +99,10 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             float3 magnitude = abs(c);
             return sign(c) * (magnitude <= 0.04045 ? magnitude / 12.92 : pow((magnitude + 0.055) / 1.055, 2.4));
         }
+        """;
+
+    /// <summary>The code of the vertex shader, which has no use for the clips.</summary>
+    private const string VertexCode = """
         PixelInput vs(VertexInput input)
         {
             float2 corner = float2(input.vertex & 1, input.vertex >> 1);
@@ -111,6 +115,10 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             output.clip = input.clip;
             return output;
         }
+        """;
+
+    /// <summary>The code of the pixel shader, which clips its pixels.</summary>
+    private const string PixelCode = """
         float4 ps(PixelInput input) : SV_Target
         {
             float clip = ClipCoverage(input.clip, input.position.xy);
@@ -126,7 +134,13 @@ internal sealed unsafe class GlyphRenderer : IDisposable
             coverage = coverage * (EnhancedContrast + 1) / (coverage * EnhancedContrast + 1);
             return float4(input.color.rgb, input.color.a * coverage * clip);
         }
-        """);
+        """;
+
+    /// <summary>Gets the source of the vertex shader.</summary>
+    private static byte[] VertexSource { get; } = System.Text.Encoding.UTF8.GetBytes(Common + VertexCode);
+
+    /// <summary>Gets the source of the pixel shader, with the code that clips.</summary>
+    private static byte[] PixelSource { get; } = ClipShader.With(Common + PixelCode);
 
     /// <summary>The device that owns every object.</summary>
     private readonly ID3D12Device* _device;
@@ -177,10 +191,10 @@ internal sealed unsafe class GlyphRenderer : IDisposable
     private readonly int[][] _runRanges;
 
     /// <summary>The vertex shader, compiled once per process.</summary>
-    private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(ShaderSource, "vs"u8, "vs_5_0"u8));
+    private static readonly CompiledShader _vertexShader = new(static () => QuadRenderer.Compile(VertexSource, "vs"u8, "vs_5_0"u8));
 
     /// <summary>The pixel shader, compiled once per process.</summary>
-    private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(ShaderSource, "ps"u8, "ps_5_0"u8));
+    private static readonly CompiledShader _pixelShader = new(static () => QuadRenderer.Compile(PixelSource, "ps"u8, "ps_5_0"u8));
 
     /// <summary>Creates a glyph renderer with an empty atlas, ready to draw into any slot.</summary>
     /// <param name="device">The device that creates and owns every GPU object of the renderer.</param>
