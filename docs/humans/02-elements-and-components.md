@@ -243,7 +243,7 @@ flowchart TD
     Pixels --> Across["Measure each child across the line,<br/>then align and justify"]
 ```
 
-- **A child does not shrink below its content.** As in CSS (`min-width: auto`), a Text that wraps shrinks to its longest word and keeps the height of its lines, a Text that stays on one line keeps that line, and a nested layout keeps what it needs. Set `MinWidth` or `MinHeight` to `0` on a child that may cut its content off, such as the part of an app that will scroll. Nothing clips yet, so such content is drawn past the child.
+- **A child does not shrink below its content.** As in CSS (`min-width: auto`), a Text that wraps shrinks to its longest word and keeps the height of its lines, a Text that stays on one line keeps that line, and a nested layout keeps what it needs. Set `MinWidth` or `MinHeight` to `0` on a child that may cut its content off, such as the part of an app that will scroll. Unless that child clips with `Overflow` (see "Clipping and scrolling" below), such content is drawn past it.
 - Sizes count as with `box-sizing: border-box`: a given width includes the padding, and a child never gets narrower than its padding.
 - Edges are rounded to whole pixels, so three equal shares of 100 are 33, 34 and 33 with no seam, where a browser keeps fractions.
 - **Not built yet:** reversed directions and wrap, automatic margins, baseline alignment, percentages, `order`, and minimum or maximum sizes under a parent that is not a flex layout.

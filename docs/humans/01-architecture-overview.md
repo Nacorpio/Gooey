@@ -57,7 +57,7 @@ sequenceDiagram
     Note over Loop: 0 bytes allocated in this whole sequence
 ```
 
-Input routing, Interceptors and Animations arrive in later milestones. Layout is built as a measure-and-arrange protocol with a stack layout (see [02 Elements and Components](02-elements-and-components.md)). In the On Demand Render Mode this sequence runs only when something changed. An idle app draws nothing (ADR-0007).
+Input routing, Interceptors and Animations arrive in later milestones. Layout is a measure-and-arrange protocol with a stack layout, flexbox, positioning, scrolling and a virtualized list built on it (see [02 Elements and Components](02-elements-and-components.md)); grid layout is not built yet. Layout is measured in isolation on dense trees, and CI judges it against recorded baselines (see [07 The frame loop](07-frame-loop.md)). In the On Demand Render Mode this sequence runs only when something changed. An idle app draws nothing (ADR-0007).
 
 ## Why it is built this way
 
