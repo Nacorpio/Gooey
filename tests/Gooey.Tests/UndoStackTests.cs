@@ -396,14 +396,19 @@ public sealed class UndoStackTests
             stack.Redo();
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100_000; i++)
+        // The smallest of several rounds, because the runtime can allocate a few kilobytes of its own in one round, while a real allocation shows in every round.
+        var allocated = long.MaxValue;
+        for (var round = 0; round < 5; round++)
         {
-            stack.Undo();
-            stack.Redo();
-        }
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 20_000; i++)
+            {
+                stack.Undo();
+                stack.Redo();
+            }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
 
         await Assert.That(allocated).IsEqualTo(0L);
     }
