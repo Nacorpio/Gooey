@@ -83,6 +83,10 @@ Tickets are written for the next stage only, as in the core and components specs
 34. As a maintainer, I want several reviewers' answers aggregated, so that one opinion does not decide alone.
 35. As a maintainer, I want a review linked to a pull request's exact head commit, with a required check that only allowed reviewers can pass, so that unreviewed code cannot merge on an old approval.
 
+### Reviews in pull requests
+
+38. As a pull request reviewer, I want a screenshot of the reviewed element in the pull request that carries the review, so that I see what was approved without opening the Review Record or pulling Git LFS files.
+
 ### Extending and testing
 
 36. As an Extension author, I want to register Review Pages, checks and property editors through public APIs, so that my Components are reviewed on what matters for them.
@@ -108,6 +112,7 @@ Tickets are written for the next stage only, as in the core and components specs
 
 - Reviews are stored next to the Component in `Reviews/<Component>/<version-hash>/`: `record.json`, which follows a published JSON Schema, `summary.md`, which is readable in pull requests, and PNG images, stored through Git LFS.
 - Storage goes through a public `IReviewStore` Strategy; the file store is the default.
+- **The pull request screenshot** (story 38): next to `record.json`, every review writes `pull-request.md`, a short Markdown block with the screenshot of the reviewed element in its default state and Theme Variant, its version hash, the rating and the approval. The screenshot is a regular PNG file kept outside Git LFS (`Reviews/<Component>/<version-hash>/pull-request.png`, small, one per review), because pull request pages show LFS pointers and not images. The pull request that adds the review shows it through the `pull-request.md` link in `summary.md`; the author pastes the block into the description, or in Stage 6 the tool posts it.
 
 ### The state matrix
 
@@ -144,7 +149,7 @@ The record keeps everything the next iteration needs, so a developer or an Agent
 
 1. **Identity**: Component name, version hash, commit, Gooey version, and the previous record it follows.
 2. **Environment**: operating system and version, DPI scale, monitor size and refresh rate, GPU, Theme, Theme Variant, Density, locale and text direction, reduced motion and high contrast.
-3. **What was shown**: the rendered matrix, each cell with its screenshot.
+3. **What was shown**: the rendered matrix, each cell with its screenshot, and the cell chosen as the pull request screenshot.
 4. **Answers per Review Page**: rating, comment, and the "what would make this better?" answer below the top rating.
 5. **Pinned comments**: region coordinates, a cropped screenshot, the Part under the region, and the text.
 6. **The Property Grid edit log and Proposals**.
@@ -159,7 +164,7 @@ The record keeps everything the next iteration needs, so a developer or an Agent
 ### Linking a review to a pull request (feature 30, Stage 6)
 
 1. **Link**: `dotnet gooey review <Component> --pr <number>` builds the pull request's exact head commit and reviews that build. The record stores the repository, the pull request number and the head commit.
-2. **Report**: the tool attaches the summary to the pull request, turns issues into review comments with their crops, and sets the required check `gooey/element-review` on that exact commit.
+2. **Report**: the tool posts the `pull-request.md` block, with the screenshot of the reviewed element, as a comment on the pull request and updates it when the review is replaced, attaches the summary to the pull request, turns issues into review comments with their crops, and sets the required check `gooey/element-review` on that exact commit.
 3. **Merge**: branch protection requires `gooey/element-review` with the normal CI checks, and GitHub's own auto-merge merges. The tool never merges.
 
 Rules: an approval belongs to one commit; every changed Component needs an approved record for the head commit; only allowed reviewers can set the check, through a GitHub App or a token they alone hold; Scenario budgets and tests remain required checks.
