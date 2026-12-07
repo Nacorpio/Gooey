@@ -43,6 +43,20 @@ flowchart LR
     Layout --> More["More rows fit on screen"]
 ```
 
+## Declaring and reading a Token
+
+A Token is declared once, with a name, a default and a one-sentence description, in a `TokenRegistry`. Names are lowercase and dotted (`color.accent`, `space.2`), and a name and its type are a public contract, because a Theme sets a Token by name (ADR-0014). A Token can hold any non-null type: a `Color`, a `float` length, a `TimeSpan` duration, a `Font` or a number.
+
+```csharp
+var registry = new TokenRegistry();
+var accent = registry.Declare("color.accent", new Color(0.18f, 0.49f, 0.2f), "The color of the one accent.");
+
+static Element Swatch(ComponentSetup setup, Token<Color> token) =>
+    setup.AddBox(new Rect(0f, 0f, 8f, 8f), setup.Read(token));
+```
+
+`Read` allocates nothing and returns the Token's default until a Theme sets it. Declaring a name twice, or a name that is not lowercase and dotted, fails with a message that names the Token. `registry.Tokens` lists every Token, which is what the schema of a Theme is generated from.
+
 ## Example
 
 ```csharp
