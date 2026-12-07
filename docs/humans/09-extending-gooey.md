@@ -312,6 +312,43 @@ var response = await chat.CompleteAsync(new AiChatRequest("openai/gpt-4o-mini", 
 Console.WriteLine($"{response.Text}: {response.Usage.TotalTokens} tokens, cost {response.Usage.Cost}");
 ```
 
+### Streaming
+
+A provider that can stream implements `IAiStreamingProvider`. `StreamAsync` returns the reply as events while the model writes it. An `AiStreamEvent` is a `[Union]` struct, so creating and matching events allocates nothing, and the compiler checks that a `switch` handles every case. Text points into a buffer that the stream reuses, so use it before asking for the next event, or copy it with `ToString()`:
+
+```csharp
+var streaming = registry.Get<IAiStreamingProvider>("openrouter");
+
+await foreach (var item in streaming.StreamAsync(request, cancellationToken))
+{
+    switch (item)
+    {
+        case AiTextDelta text: Append(text.Text.Span); break;
+        case AiReasoningDelta reasoning: ShowThinking(reasoning.Text.Span); break;
+        case AiToolCallDelta call: collector.Add(call); break;
+        case AiUsage usage: ShowCost(usage.Cost); break;
+        case AiCompleted done: Finish(done.FinishReason); break;
+        case AiFailed failed: ShowError(failed.Error); break;
+        case null: break;
+    }
+}
+```
+
+The stream ends with `AiCompleted` or `AiFailed`. A request the provider refuses before the reply starts (a bad key, no credit) throws an `AiException`, as `CompleteAsync` does; a failure after the reply has started arrives as `AiFailed`, because the status is already 200. Cancelling the token, or leaving the loop early, closes the connection.
+
+```mermaid
+flowchart LR
+    A[bytes of the response] --> B[find a line]
+    B --> C{kind}
+    C -- ": comment" --> B
+    C -- "data: JSON" --> D[Utf8JsonReader]
+    C -- "data: DONE" --> E[usage, then completed]
+    D --> F[text, reasoning, tool call deltas]
+    D --> G[error: failed]
+    D --> H[usage and finish reason are held back]
+    H --> E
+```
+
 A failure is thrown as an `AiException` whose `Error.Kind` is the same for every provider. `Gooey.Ai.OpenRouter` points at OpenRouter by default; give it another `BaseAddress` for any service that speaks Chat Completions.
 
 ```mermaid

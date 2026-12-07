@@ -754,6 +754,10 @@ _Avoid_: Key store, secret provider, auth handler
 A list of text messages sent to a model through an AI Provider (`IAiChatProvider`), answered by one complete reply with its token usage and cost. Settings that only one provider understands travel in the request as that provider's options and are ignored by every other provider.
 _Avoid_: Prompt call, completion call, LLM call
 
+**Stream Event**:
+One item of a streamed reply (`AiStreamEvent`, a `[Union]` struct): a text, reasoning or tool call delta, the usage, the end (`AiCompleted`) or a failure (`AiFailed`). Text deltas point into a buffer that the stream reuses until the next event.
+_Avoid_: Chunk, token event, SSE message
+
 ### Generated UI
 
 **UI Document**:
