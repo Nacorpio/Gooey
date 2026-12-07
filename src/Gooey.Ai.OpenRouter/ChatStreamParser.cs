@@ -7,12 +7,16 @@ namespace Gooey.Ai.OpenRouter;
 /// <summary>Reads the server-sent events of a streamed chat completion and turns them into <see cref="AiStreamEvent"/> values without allocating per event.</summary>
 /// <remarks>
 /// <para>It reads bytes into one buffer, finds lines, and parses each JSON chunk with <see cref="Utf8JsonReader"/>. Text is copied into one reusable character buffer, so a delta points into that buffer until the next call to <see cref="MoveNextAsync"/>.</para>
+/// <para>Each <c>data:</c> line is one chunk. A chunk that spans several lines, which OpenRouter does not send, is not joined.</para>
 /// <para>It skips comment lines, which OpenRouter sends as keep-alives. It treats a line that starts with <c>{</c> as a chunk too, because a failed request can answer 200 with a plain JSON error body. The usage arrives in a last chunk that has choices, so usage and finish reason are held back and sent as the last two events.</para>
 /// </remarks>
 internal sealed class ChatStreamParser : IDisposable
 {
     /// <summary>The size of the buffer for bytes, in bytes. It doubles for a line that does not fit.</summary>
     private const int InitialBufferSize = 16 * 1024;
+
+    /// <summary>The longest line that is accepted, in bytes, so a server that never ends a line cannot use all memory.</summary>
+    private const int MaxLineSize = 8 * 1024 * 1024;
 
     /// <summary>The size of the buffer for text, in characters. It is replaced by a larger one for a chunk that does not fit.</summary>
     private const int InitialCharCount = 4 * 1024;
@@ -156,6 +160,12 @@ internal sealed class ChatStreamParser : IDisposable
             }
             else
             {
+                if (_buffer.Length >= MaxLineSize)
+                {
+                    Fail(new AiError(AiErrorKind.Unknown, "OpenRouter sent a line that is too long."));
+                    return;
+                }
+
                 var larger = ArrayPool<byte>.Shared.Rent(_buffer.Length * 2);
                 Buffer.BlockCopy(_buffer, 0, larger, 0, remaining);
                 ArrayPool<byte>.Shared.Return(_buffer);
@@ -288,7 +298,7 @@ internal sealed class ChatStreamParser : IDisposable
                 }
             }
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or FormatException or InvalidOperationException)
         {
             Fail(new AiError(AiErrorKind.Unknown, "OpenRouter sent a chunk that is not valid."));
         }

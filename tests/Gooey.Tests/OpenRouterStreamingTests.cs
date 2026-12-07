@@ -25,6 +25,9 @@ public sealed class OpenRouterStreamingTests
 
         """;
 
+    /// <summary>The events of <see cref="TextStream"/>, joined with a bar.</summary>
+    private const string TextStreamEvents = "text:Hel|text:lo \"wörld\"\n|usage:12/5/8/2/0.000123|completed:Stop";
+
     /// <summary>Creates a request for a model with one user message.</summary>
     private static AiChatRequest Request() => new("openai/gpt-4o-mini", [AiChatMessage.User("Hello")]);
 
@@ -65,12 +68,12 @@ public sealed class OpenRouterStreamingTests
     [Test]
     public async Task A_text_stream_yields_deltas_then_the_usage_then_completed()
     {
-        var events = await Collect(Provider(() => Ok(TextStream)).StreamAsync(Request()));
+        var events = await Collect(Provider(static () => Ok(TextStream)).StreamAsync(Request()));
 
-        await Assert.That(string.Join("|", events)).IsEqualTo("text:Hel|text:lo \"wörld\"\n|usage:12/5/8/2/0.000123|completed:Stop");
+        await Assert.That(string.Join("|", events)).IsEqualTo(TextStreamEvents);
     }
 
-    /// <summary>Checks that the stream asks for streaming and has the final event only once.</summary>
+    /// <summary>Checks that the request body asks OpenRouter to stream.</summary>
     [Test]
     public async Task The_request_asks_for_a_stream()
     {
@@ -91,7 +94,7 @@ public sealed class OpenRouterStreamingTests
 
         var events = await Collect(provider.StreamAsync(Request()));
 
-        await Assert.That(string.Join("|", events)).IsEqualTo("text:Hel|text:lo \"wörld\"\n|usage:12/5/8/2/0.000123|completed:Stop");
+        await Assert.That(string.Join("|", events)).IsEqualTo(TextStreamEvents);
     }
 
     /// <summary>Checks reasoning deltas.</summary>
@@ -192,6 +195,18 @@ public sealed class OpenRouterStreamingTests
         await Assert.That(events[0].StartsWith("failed:Unknown:", StringComparison.Ordinal)).IsTrue();
     }
 
+    /// <summary>Checks that a number of the wrong kind ends the stream with a failure instead of an exception.</summary>
+    [Test]
+    public async Task A_number_of_the_wrong_kind_ends_the_stream_with_a_failed_event()
+    {
+        var stream = """data: {"choices":[{"delta":{"tool_calls":[{"index":1.5,"id":"c"}]},"finish_reason":null}]}""" + "\n\n";
+
+        var events = await Collect(Provider(() => Ok(stream)).StreamAsync(Request()));
+
+        await Assert.That(events.Count).IsEqualTo(1);
+        await Assert.That(events[0].StartsWith("failed:Unknown:", StringComparison.Ordinal)).IsTrue();
+    }
+
     /// <summary>Checks that an error status before the stream starts is thrown and not streamed.</summary>
     [Test]
     public async Task An_error_status_before_the_stream_starts_throws()
@@ -263,7 +278,7 @@ public sealed class OpenRouterStreamingTests
     public async Task The_registry_finds_the_provider_by_its_streaming_capability()
     {
         var registry = new AiProviderRegistry();
-        registry.Register(Provider(() => Ok(TextStream)));
+        registry.Register(Provider(static () => Ok(TextStream)));
 
         var streaming = registry.Get<IAiStreamingProvider>("openrouter");
 
@@ -281,7 +296,17 @@ public sealed class OpenRouterStreamingTests
 
         const int Warm = 500;
         const int Measured = 5000;
-        var chunk = """data: {"id":"gen-1","choices":[{"index":0,"delta":{"role":"assistant","content":"some text ö here"},"finish_reason":null}]}""" + "\n\n: OPENROUTER PROCESSING\n\n";
+        var chunk = """
+            data: {"id":"gen-1","choices":[{"index":0,"delta":{"role":"assistant","content":"some text \u00f6 here"},"finish_reason":null}]}
+
+            : OPENROUTER PROCESSING
+
+            data: {"id":"gen-1","choices":[{"index":0,"delta":{"reasoning":"thinking about it"},"finish_reason":null}]}
+
+            data: {"id":"gen-1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"edit.undo","arguments":"{\"steps\":2}"}}]},"finish_reason":null}]}
+
+
+            """;
         var builder = new StringBuilder();
         for (var i = 0; i < Warm + Measured + 100; i++)
             builder.Append(chunk);

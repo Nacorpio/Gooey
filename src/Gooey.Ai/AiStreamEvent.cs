@@ -85,9 +85,6 @@ public readonly struct AiStreamEvent : IUnion
     /// <summary>Gets whether this has a case. It is <see langword="false"/> for <c>default</c>.</summary>
     public bool HasValue => _tag != 0;
 
-    /// <summary>Gets whether this is the last event of a stream, which is a completed or a failed event.</summary>
-    public bool IsFinal => _tag is CompletedTag or FailedTag;
-
     /// <summary>Gets the case as an object, which boxes it, or <see langword="null"/> when <see cref="HasValue"/> is <see langword="false"/>. Prefer <see langword="switch"/> or <c>TryGetValue</c>.</summary>
     public object? Value => _tag switch
     {

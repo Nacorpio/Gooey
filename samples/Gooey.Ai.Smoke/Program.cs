@@ -45,7 +45,7 @@ public static class Program
                     case AiTextDelta text: Console.Write(text.Text.Span); break;
                     case AiUsage usage: Console.WriteLine($" ({usage.TotalTokens} tokens)"); break;
                     case AiFailed failed: Console.WriteLine($"Failed: {failed.Error.Message}"); return 1;
-                    default: break;
+                    case AiReasoningDelta or AiToolCallDelta or AiCompleted or null: break;
                 }
             }
 
