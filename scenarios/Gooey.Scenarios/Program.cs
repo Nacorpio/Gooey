@@ -9,6 +9,9 @@ if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045))
     return 1;
 }
 
+if (args.Contains("--styles"))
+    return StyleRun.Run(!args.Contains("--hardware"));
+
 if (args.Contains("--glyph-churn"))
     return GlyphChurnRun.Run(!args.Contains("--hardware"));
 

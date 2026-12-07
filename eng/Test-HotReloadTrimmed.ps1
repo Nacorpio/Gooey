@@ -26,7 +26,9 @@ $methods = @(
     'Gooey_Gooey_DeclaringTypeHotReloadStrategy__',
     'Gooey_Gooey_ElementStore__TryFillEmptied',
     'Gooey_Gooey_ElementStore__InTreeOrder',
-    'Gooey_Gooey_Window__Empty'
+    'Gooey_Gooey_Window__Empty',
+    'Gooey_Gooey_ThemeFileWatcher__Reload',
+    'Gooey_Gooey_ThemeFileWatcher__TryRead'
 )
 
 function Publish-Smoke([string]$name, [string[]]$properties) {

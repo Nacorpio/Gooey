@@ -76,6 +76,10 @@
     "pairedTolerance": 0.15,
     "allocatedBytes": 0,
     "allocatedBytesReason": "A frame that lays out a tree it laid out before reuses its buffers, so steady layout allocates nothing.",
+    "allocatedBytesLimits": {
+      "StyleBenchmarks.ResolveTheme": 16384
+    },
+    "allocatedBytesLimitsReason": "Resolving a new Theme into the Style tables of a Part allocates the tables, about 12 KB on the development machine in the four Theme Variant and Style Variant combinations the benchmark builds. The limit leaves room for a few more Tokens and fails a runaway regression. Restyling (StyleBenchmarks.ChangeState, ChangeStyleVariant, SwitchThemeVariant) is held to the exact zero above.",
     "baselines": {
       "github-windows-2025": {
         "microseconds": {

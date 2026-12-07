@@ -209,7 +209,7 @@ public static class Program
     }
 
     /// <summary>Loads a Theme from JSON, and an invalid one, and makes the schema, which must all work without reflection.</summary>
-    /// <returns><see langword="true"/> when the valid Theme sets its Token, the invalid one falls back with a message that names the Token, and the schema lists the Token.</returns>
+    /// <returns><see langword="true"/> when the valid Theme sets its Token, the invalid one falls back with a message that names the Token, the schema lists the Token, and a Theme file is watched only where Hot Reload is on.</returns>
     private static bool LoadTheme()
     {
         var registry = new TokenRegistry();
@@ -220,7 +220,9 @@ public static class Program
         var valid = loader.Load("""{ "tokens": { "radius.md": 10, "color.accent": "#2E7D32" } }""");
         var invalid = loader.Load("""{ "tokens": { "radius.mdd": 10 } }""");
 
-        return valid.IsValid && valid.Theme.Get(radius) == 10f && valid.Theme.Get(accent) == CssColor.ParseColor("#2E7D32")
+        using var watcher = ThemeFileWatcher.Watch(Path.Combine(Path.GetTempPath(), "gooey-smoke.theme.json"), loader, new Signal<Theme>(valid.Theme));
+
+        return (watcher is null) != HotReload.IsSupported && valid.IsValid && valid.Theme.Get(radius) == 10f && valid.Theme.Get(accent) == CssColor.ParseColor("#2E7D32")
             && !invalid.IsValid && invalid.Messages[0].Contains("radius.mdd", StringComparison.Ordinal) && invalid.Theme.Get(radius) == 6f
             && ThemeSchema.Generate(registry).Contains("color.accent", StringComparison.Ordinal);
     }

@@ -8,7 +8,7 @@ out a dense tree again, so its mean time is the cost of one frame that does that
 bytes of that frame. The first round only warms the file cache and is not counted.
 
 Allocation gates are exact: every benchmark must allocate the number of bytes stored in eng/performance-baselines.json
-(zero for steady layout).
+(zero for steady layout and for restyling). A benchmark that allocates by nature has a limit in allocatedBytesLimits instead.
 
 The median over the counted rounds of a benchmark's mean time must not exceed the runner's baseline by more than the
 tolerance stored with it. A runner type with no baseline for a benchmark is only warned about its timing, so that its
@@ -113,7 +113,14 @@ foreach ($name in $names) {
     $median = Get-Median $times
     $row = "  {0}: median {1:F1} us (runs {2}), allocated {3} B" -f $name, $median, (Format-Runs $times), ($bytes -join ', ')
 
-    if ($bytes.Count -ne 1 -or $bytes[0] -ne $layout.allocatedBytes) {
+    # A benchmark that allocates by nature, such as building a Theme, has a limit of its own, which it must not pass.
+    $limitBytes = $layout.allocatedBytesLimits.$name
+    if ($null -ne $limitBytes) {
+        if ($bytes.Count -ne 1 -or $bytes[0] -gt $limitBytes) {
+            $failures += "$name allocated $($bytes -join ', ') bytes per operation, and the limit is $limitBytes."
+        }
+    }
+    elseif ($bytes.Count -ne 1 -or $bytes[0] -ne $layout.allocatedBytes) {
         $failures += "$name allocated $($bytes -join ', ') bytes per frame, and the gate is $($layout.allocatedBytes)."
     }
 

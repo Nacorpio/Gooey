@@ -11,7 +11,9 @@ public sealed class BenchmarkScene : IDisposable
 
     /// <summary>Opens a window.</summary>
     /// <param name="size">The size of the window, in physical pixels.</param>
-    public BenchmarkScene(PixelSize size) => Window = new Window(_platform, new NoGpuBackend(), new WindowOptions("Benchmark", size));
+    /// <param name="environment">The values the window provides to every Component, or <see langword="null"/> for none.</param>
+    public BenchmarkScene(PixelSize size, EnvironmentValues? environment = null) =>
+        Window = new Window(_platform, new NoGpuBackend(), new WindowOptions("Benchmark", size) { Environment = environment ?? EnvironmentValues.Empty });
 
     /// <summary>Gets the font of the Texts of the benchmarks.</summary>
     public static Font Font { get; } = new(BenchmarkFonts.Family, 10f);

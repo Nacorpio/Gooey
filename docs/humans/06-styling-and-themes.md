@@ -226,6 +226,14 @@ var theme = Theme.Create(registry).Derive().With(accent, Color.Parse("#2E7D32"))
 Button.Create(new() { Label = "Delete", Variant = "danger", OnInvoke = Commands.Message.Delete });
 ```
 
+## Restyling costs nothing per frame
+
+A state change, a Style Variant change, a Theme Variant switch and a Theme replacement restyle every Part that follows them without allocating: the tables of a Theme are built once, and each Part swaps an index and writes only the values that differ. This is held by three checks:
+
+- `StyleAllocationTests` restyles 5,000 Boxes in two Style Variants and asserts 0 bytes on the UI thread.
+- The `--styles` mode of `Gooey.Scenarios` does the same on Direct3D 12 and adds the bytes of the render thread, which CI runs on every pull request.
+- `StyleBenchmarks` in `benchmarks/Gooey.Benchmarks` times each change and gates its allocation at 0 bytes. Resolving a new Theme into tables allocates by nature, so it has a limit of its own in `eng/performance-baselines.json`.
+
 ## Themes as JSON files
 
 A Theme is data that can be loaded at runtime, even under NativeAOT: apps, Extensions, users and LLMs can all write one. A file names an optional `base` Theme, sets Token values for every Theme Variant in `tokens`, and for one Variant in `variants`. It loads into the same data as a Theme built in code.
@@ -276,6 +284,37 @@ The Token 'color.text' on 'color.surface' in the Theme Variant 'dark' has a cont
 - **Contrast.** The registry says which text Token sits on which background Token: `registry.RequireContrast(text, surface)` (4.5 by default). A pair is judged in the light, dark and high-contrast Variants and in any Variant the file names, but only where the file changes one of its colors, so a problem in the base Theme is not blamed on the file.
 - **Schema.** `ThemeSchema.Generate(registry)` makes a JSON schema of the file from the registry, so editors can complete it and an LLM can write a Theme from it. A Token declared later appears in the next schema.
 - **Comments and trailing commas** are allowed in a Theme file.
+
+### Editing a Theme file in a running app
+
+In a debug build, `ThemeFileWatcher` reloads a Theme file when it is saved, so the window restyles without a restart:
+
+```csharp
+var theme = new Signal<Theme>(loader.Load(File.ReadAllText(path)).Theme);
+using var watcher = ThemeFileWatcher.Watch(path, loader, theme);
+
+window.Environment = EnvironmentValues.Empty.WithTheme(theme);
+```
+
+```mermaid
+sequenceDiagram
+    participant Editor
+    participant Watcher as ThemeFileWatcher
+    participant Loader as ThemeLoader
+    participant Window
+    Editor->>Watcher: save (after a short pause)
+    Watcher->>Loader: Load(file)
+    alt valid
+        Loader-->>Watcher: Theme
+        Watcher->>Window: Signal<Theme> write (queued to the next frame)
+        Window->>Window: tables built once, only changed values redrawn
+    else invalid
+        Loader-->>Watcher: problems named by Token
+        Watcher-->>Editor: reported, last valid Theme stays
+    end
+```
+
+The Signal write is queued to the frame boundary like any write from another thread. Each Part that follows the Theme swaps to the tables of the new Theme, which are built once, and writes only the values that differ, so an Element whose values did not change is not redrawn. `Watch` returns `null` and watches nothing where Hot Reload is off, so a release build holds no file watcher and trimming and NativeAOT remove its code.
 
 ## Colors
 
