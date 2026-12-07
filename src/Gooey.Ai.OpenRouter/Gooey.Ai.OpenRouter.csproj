@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Ai.OpenRouter</AssemblyName>
+    <RootNamespace>$(ProductName).Ai.OpenRouter</RootNamespace>
+    <Description>The OpenRouter AI Provider of $(ProductName): chat requests over Chat Completions, with source-generated JSON and no reflection.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gooey.Ai\Gooey.Ai.csproj" />
+  </ItemGroup>
+
+</Project>

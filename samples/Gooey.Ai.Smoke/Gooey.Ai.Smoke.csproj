@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Ai.Smoke</AssemblyName>
+    <RootNamespace>$(ProductName).Ai.Smoke</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Trim and AOT analysis warnings fail the publish, so the smoke app proves the AI packages stay AOT-clean. -->
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Gooey.Ai.OpenRouter\Gooey.Ai.OpenRouter.csproj" />
+  </ItemGroup>
+
+</Project>

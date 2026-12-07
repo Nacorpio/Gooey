@@ -38,6 +38,8 @@ Note (2026-11-30): the `extensions` spec puts `IExtension`, `ExtensionContext` a
 
 Note (2026-12-07): the `ai-providers` spec adds `Gooey.Ai`: the provider interfaces, shared types, Credential Sources and the provider registry, with no network code for any specific service. It depends on nothing else in Gooey. Each service is its own package that widens it (`Gooey.Ai.OpenRouter`, `Gooey.Ai.SystemOne`).
 
+Note (2026-12-07): `Gooey.Ai.OpenRouter` exists. It depends on `Gooey.Ai` only, uses `HttpClient` and source-generated `System.Text.Json`, and is NativeAOT-clean (`samples/Gooey.Ai.Smoke`).
+
 ## Working name
 
 "Gooey" is a working name. It is free on NuGet (checked on 2026-11-28: no package `Gooey` and none starting with `Gooey.`), but it may change before the first public package. To keep a rename cheap, the name lives in one place: a single root namespace, and one `Directory.Build.props` property from which package IDs are built. The `Gooey.` ID prefix should be reserved on NuGet before the first public package: `docs/specs/architecture-spikes/issues/03-reserve-nuget-prefix.md`.
