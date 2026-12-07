@@ -36,6 +36,8 @@ Note (2026-11-28): the `chat-list` spec adds `Gooey.Chat` (the Chat List, the Ch
 
 Note (2026-11-30): the `extensions` spec puts `IExtension`, `ExtensionContext` and the app builder in `Gooey`, and the `Register` generator and Extension analyzers in `Gooey.Generators`. Every package above that adds Components, Commands or other contributions is an Extension added through `AddExtension`, like a third-party package.
 
+Note (2026-12-07): the `ai-providers` spec adds `Gooey.Ai`: the provider interfaces, shared types, Credential Sources and the provider registry, with no network code for any specific service. It depends on nothing else in Gooey. Each service is its own package that widens it (`Gooey.Ai.OpenRouter`, `Gooey.Ai.SystemOne`).
+
 ## Working name
 
 "Gooey" is a working name. It is free on NuGet (checked on 2026-11-28: no package `Gooey` and none starting with `Gooey.`), but it may change before the first public package. To keep a rename cheap, the name lives in one place: a single root namespace, and one `Directory.Build.props` property from which package IDs are built. The `Gooey.` ID prefix should be reserved on NuGet before the first public package: `docs/specs/architecture-spikes/issues/03-reserve-nuget-prefix.md`.

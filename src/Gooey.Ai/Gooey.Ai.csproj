@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Ai</AssemblyName>
+    <RootNamespace>$(ProductName).Ai</RootNamespace>
+    <Description>The provider-neutral base of AI services in $(ProductName): provider interfaces, shared types, credentials and the provider registry. It contains no code for any specific service.</Description>
+  </PropertyGroup>
+
+</Project>
