@@ -27,6 +27,9 @@ internal sealed class WireChatRequest
     /// <summary>Gets or sets the <c>reasoning</c> field.</summary>
     public WireReasoning? Reasoning { get; set; }
 
+    /// <summary>Gets or sets the <c>stream</c> field.</summary>
+    public bool? Stream { get; set; }
+
     /// <summary>Gets or sets the <c>session_id</c> field.</summary>
     public string? SessionId { get; set; }
 }
@@ -199,5 +202,6 @@ internal sealed class WireTopProvider
 [JsonSerializable(typeof(WireChatRequest))]
 [JsonSerializable(typeof(WireChatResponse))]
 [JsonSerializable(typeof(WireErrorEnvelope))]
+[JsonSerializable(typeof(WireError))]
 [JsonSerializable(typeof(WireModelList))]
 internal sealed partial class OpenRouterJsonContext : JsonSerializerContext;

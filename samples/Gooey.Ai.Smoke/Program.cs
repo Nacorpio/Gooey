@@ -5,7 +5,7 @@ namespace Gooey.Ai.Smoke;
 
 /// <summary>The NativeAOT smoke app of the AI packages, which CI publishes to prove they stay trim- and AOT-clean.</summary>
 /// <remarks>
-/// <para>The app sends one chat request through OpenRouter when the <c>OPENROUTER_API_KEY</c> environment variable is set, and prints the reply with its token usage and cost. Without a key it exits successfully after it has built a request, so CI needs no secret.</para>
+/// <para>The app sends one chat request, once complete and once streamed, through OpenRouter when the <c>OPENROUTER_API_KEY</c> environment variable is set, and prints the reply with its token usage and cost. Without a key it exits successfully after it has built a request, so CI needs no secret.</para>
 /// </remarks>
 public static class Program
 {
@@ -37,6 +37,18 @@ public static class Program
         {
             var response = await chat.CompleteAsync(request);
             Console.WriteLine($"{response.Text} ({response.Usage.InputTokens} in, {response.Usage.OutputTokens} out, cost {response.Usage.Cost})");
+
+            await foreach (var item in registry.Get<IAiStreamingProvider>(OpenRouterProvider.ProviderId).StreamAsync(request))
+            {
+                switch (item)
+                {
+                    case AiTextDelta text: Console.Write(text.Text.Span); break;
+                    case AiUsage usage: Console.WriteLine($" ({usage.TotalTokens} tokens)"); break;
+                    case AiFailed failed: Console.WriteLine($"Failed: {failed.Error.Message}"); return 1;
+                    case AiReasoningDelta or AiToolCallDelta or AiCompleted or null: break;
+                }
+            }
+
             return 0;
         }
         catch (AiException exception)

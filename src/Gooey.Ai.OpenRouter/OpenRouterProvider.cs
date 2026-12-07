@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Gooey.Ai.OpenRouter;
@@ -19,7 +20,7 @@ namespace Gooey.Ai.OpenRouter;
 /// var response = await provider.CompleteAsync(new AiChatRequest("openai/gpt-4o-mini", [AiChatMessage.User("Hello")]));
 /// </code>
 /// </example>
-public sealed class OpenRouterProvider : IAiChatProvider
+public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
 {
     /// <summary>The identifier of this provider, for the registry and for its Credential Source.</summary>
     public const string ProviderId = "openrouter";
@@ -58,7 +59,7 @@ public sealed class OpenRouterProvider : IAiChatProvider
     public async ValueTask<IReadOnlyList<AiModel>> ListModelsAsync(CancellationToken cancellationToken = default)
     {
         using var request = await CreateRequestAsync(HttpMethod.Get, "models", cancellationToken).ConfigureAwait(false);
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
 
         var list = await ReadAsync(response, OpenRouterJsonContext.Default.WireModelList, cancellationToken).ConfigureAwait(false);
         var models = new List<AiModel>(list?.Data?.Count ?? 0);
@@ -75,9 +76,9 @@ public sealed class OpenRouterProvider : IAiChatProvider
         ArgumentNullException.ThrowIfNull(request);
 
         using var message = await CreateRequestAsync(HttpMethod.Post, "chat/completions", cancellationToken).ConfigureAwait(false);
-        message.Content = JsonContent.Create(ToWire(request), OpenRouterJsonContext.Default.WireChatRequest);
+        message.Content = JsonContent.Create(ToWire(request, stream: false), OpenRouterJsonContext.Default.WireChatRequest);
 
-        using var response = await SendAsync(message, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         var wire = await ReadAsync(response, OpenRouterJsonContext.Default.WireChatResponse, cancellationToken).ConfigureAwait(false);
 
         // A request that fails after the headers were sent still answers 200, with an error in the body.
@@ -105,16 +106,48 @@ public sealed class OpenRouterProvider : IAiChatProvider
             wire.Id);
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
+    public IAsyncEnumerable<AiStreamEvent> StreamAsync(AiChatRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return StreamCoreAsync(request, cancellationToken);
+    }
+
+    /// <summary>Sends a streaming request and returns its events.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">A token that cancels the request and closes the connection.</param>
+    /// <returns>The events of the reply.</returns>
+    private async IAsyncEnumerable<AiStreamEvent> StreamCoreAsync(AiChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var message = await CreateRequestAsync(HttpMethod.Post, "chat/completions", cancellationToken).ConfigureAwait(false);
+        message.Content = JsonContent.Create(ToWire(request, stream: true), OpenRouterJsonContext.Default.WireChatRequest);
+        message.Headers.Accept.ParseAdd("text/event-stream");
+
+        // Disposing the response when the enumeration ends, is cancelled or is abandoned closes the connection.
+        using var response = await SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using (body.ConfigureAwait(false))
+        {
+            using var parser = new ChatStreamParser(body);
+            while (await parser.MoveNextAsync(cancellationToken).ConfigureAwait(false))
+                yield return parser.Current;
+        }
+    }
+
     /// <summary>Converts a request to the body that OpenRouter reads.</summary>
     /// <param name="request">The request.</param>
+    /// <param name="stream">Whether the reply is streamed.</param>
     /// <returns>The body.</returns>
-    private static WireChatRequest ToWire(AiChatRequest request)
+    private static WireChatRequest ToWire(AiChatRequest request, bool stream)
     {
         var wire = new WireChatRequest
         {
             Model = request.Model,
             MaxTokens = request.MaxTokens,
             Temperature = request.Temperature,
+            Stream = stream ? true : null,
         };
 
         foreach (var message in request.Messages)
@@ -217,15 +250,16 @@ public sealed class OpenRouterProvider : IAiChatProvider
 
     /// <summary>Sends a request and turns every failure into an <see cref="AiException"/>.</summary>
     /// <param name="request">The request.</param>
+    /// <param name="completion">Whether to wait for the whole body or only for the headers.</param>
     /// <param name="cancellationToken">A token that cancels the request.</param>
     /// <returns>The response, whose status is a success.</returns>
     /// <exception cref="AiException">The request failed or OpenRouter answered with an error.</exception>
-    private async ValueTask<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async ValueTask<HttpResponseMessage> SendAsync(HttpRequestMessage request, HttpCompletionOption completion, CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
         try
         {
-            response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            response = await _http.SendAsync(request, completion, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException exception)
         {
@@ -285,7 +319,7 @@ public sealed class OpenRouterProvider : IAiChatProvider
     /// <param name="error">The error in the body, or <see langword="null"/> when there is none.</param>
     /// <param name="retryAfter">The <c>Retry-After</c> header, or <see langword="null"/>.</param>
     /// <returns>The error.</returns>
-    private static AiError MapError(HttpStatusCode status, WireError? error, RetryConditionHeaderValue? retryAfter)
+    internal static AiError MapError(HttpStatusCode status, WireError? error, RetryConditionHeaderValue? retryAfter)
     {
         int? code = null;
         if (error?.Code is { ValueKind: JsonValueKind.Number } element && element.TryGetInt32(out var number))
