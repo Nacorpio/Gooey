@@ -249,7 +249,7 @@ public readonly struct AuthoredColor : IUnion, IEquatable<AuthoredColor>
     public override int GetHashCode() => HashCode.Combine(_tag, _first, _second, _third, _alpha);
 
     /// <inheritdoc/>
-    public override string ToString() => Value?.ToString() ?? "none";
+    public override string ToString() => HasValue ? CssColor.Format(this) : "none";
 
     /// <summary>Gets the tag of a Color Space.</summary>
     /// <param name="space">The space.</param>

@@ -85,4 +85,22 @@ var lighter = (accent.ToOkLch() with { L = 0.8f }).ToColor();
 var vivid = new DisplayP3(1f, 0f, 0f).ToColor();
 ```
 
-Each space is a small struct with a `ToColor()` method; `Color` has the matching `To…()` methods. The CSS parser and formatter, `Contrast` and OKLab gradients come in later tickets of the color spec.
+Each space is a small struct with a `ToColor()` method; `Color` has the matching `To…()` methods. `Contrast` and OKLab gradients come in later tickets of the color spec.
+
+### Keeping the space an author wrote
+
+A `Color` forgets the space it came from. An `AuthoredColor` keeps it: it is one of `Color` (sRGB), `DisplayP3`, `Hsl`, `Hsv`, `OkLab` or `OkLch`, and a `switch` over it is checked for exhaustiveness. It allocates nothing, so it can be used where colors are read, and `Color` stays what Elements and Styles store.
+
+`CssColor` reads and writes CSS Color 4 syntax and keeps the space:
+
+```csharp
+var written = CssColor.Parse("oklch(70% 0.1 200)");    // An OkLch case, with 0.7, 0.1 and 200.
+CssColor.Format(written);                                // "oklch(0.7 0.1 200)", as written.
+CssColor.Format(new Color(0.2f, 0.4f, 0.6f));            // "#369", the shortest exact string.
+
+var color = CssColor.ParseColor("hsl(210 50% 40% / 80%)");   // A Color, for drawing.
+if (!CssColor.TryParse("rgb(1 2)", out _, out var error))
+    Console.WriteLine(error);                            // "The color has 2 components, and 3 are expected."
+```
+
+It reads hex of 3, 4, 6 and 8 digits, `rgb()`, `hsl()`, `oklab()`, `oklch()` and `color()` with `display-p3` or `srgb`, in the legacy syntax with commas and the modern syntax with spaces and a slash, with `deg`, `grad`, `rad`, `turn` and `none`. Color names are not read. Text that is not a color is refused with a message that names the problem, never read as a wrong color. Like CSS, `rgb()` and the alpha are clamped to 0 to 1; `color()` and the other functions are not, so wide-gamut values survive. Writing gives the fewest digits that read back as the same `float`s: hex when every channel is an 8-bit value, `rgb()` with decimals for another sRGB color, `color(srgb …)` outside the gamut, and the function of the space for the others. CSS has no hue, saturation and value, so an `Hsv` is written as sRGB.
