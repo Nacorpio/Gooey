@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Components</AssemblyName>
+    <RootNamespace>$(ProductName).Components</RootNamespace>
+    <Description>The built-in Components of $(ProductName) and the services they share, built on its public API only.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gooey\Gooey.csproj" />
+    <!-- Generates the registry entries of the Commands declared here; this assembly never references the generators at run time. -->
+    <ProjectReference Include="..\Gooey.Generators\Gooey.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

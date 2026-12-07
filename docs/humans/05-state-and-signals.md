@@ -295,3 +295,40 @@ var connection = setup.Environment.Get<Connection>();
 ```
 
 See [The Environment in 02 Elements and Components](02-elements-and-components.md#the-environment).
+
+## Undo and redo
+
+Edits that a user can take back go through one **Undo Stack** per document, from `Gooey.Components`. Every editor of the document applies its edits through the same stack, so undo works across views. Provide the stack through the Environment and bind its Commands once:
+
+```csharp
+var undo = new UndoStack();
+undo.RegisterCommands(registry);                 // edit.undo and edit.redo
+var environment = EnvironmentValues.Empty.With(undo);
+
+// An edit is a Do and an Undo that are inverses of each other.
+undo.Apply(new(() => title.Value = "Groceries", () => title.Value = previous, "Rename list"));
+
+// A Transaction groups edits into one step.
+using (undo.BeginTransaction("Move three cards"))
+{
+    foreach (var card in selection)
+        undo.Apply(new(() => card.MoveTo(target), () => card.MoveTo(card.Column)));
+}
+```
+
+```mermaid
+flowchart LR
+    Apply["Apply(edit)"] --> Do["edit.Do runs"]
+    Do --> Join{"same key, same maker,<br/>inside the window?"}
+    Join -- yes --> Last["joins the newest step"]
+    Join -- no --> New["new step"]
+    New --> Redo["redo history cleared"]
+    Last --> Redo
+    Undo["edit.undo"] -- "newest step, last edit first" --> RedoList["redo history"]
+    RedoList -- "edit.redo" --> Apply2["step runs again, first edit first"]
+```
+
+- Edits with the same `CoalesceKey` that follow each other within `CoalesceWindow` (500 ms by default) are one step, which suits typing and nudging. A step that was undone and redone, or made by a Transaction, never takes more edits.
+- A new edit clears the redo history.
+- An Agent passes its name to `Apply` or `BeginTransaction`. Its steps are on the same stack, `UndoEntry.Agent` carries the name for the Agent Badge, and its edits never join the user's.
+- `Do` and `Undo` must not apply edits of their own: the stack refuses that while an undo or redo runs.
