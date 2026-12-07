@@ -253,7 +253,12 @@ public sealed class ColorPickerModel
     private void Record(AuthoredColor previous, AuthoredColor next, object? key) =>
         _undo!.Apply(new(() => Restore(next), () => Restore(previous), "Change color", key));
 
-    /// <summary>Sets the color to a value, written in the Color Space the picker is in now, so that undo does not switch the picker's mode.</summary>
+    /// <summary>Sets the color to a value, written in the Color Space the picker is in now, so that undo does not switch the picker's mode, and opaque when the opacity is off.</summary>
     /// <param name="color">The color.</param>
-    private void Restore(AuthoredColor color) => Current.Value = color.ConvertTo(Space);
+    private void Restore(AuthoredColor color)
+    {
+        color = color.ConvertTo(Space);
+
+        Current.Value = _alphaEnabled ? color : color.WithChannel(ColorChannel.AlphaIndex, 1f);
+    }
 }

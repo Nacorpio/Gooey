@@ -76,6 +76,21 @@ public sealed class ColorPickerModelTests
         await Assert.That(picker.GetChannel(ColorChannel.AlphaIndex)).IsEqualTo(1f);
     }
 
+    /// <summary>Checks that undo does not bring back an opacity while the opacity is off.</summary>
+    [Test]
+    public async Task Undo_keeps_the_color_opaque_while_alpha_is_off()
+    {
+        var undo = new UndoStack();
+        var picker = new ColorPickerModel(new Hsv(210f, 0.6f, 0.9f, 0.5f), undo);
+        picker.SetChannel(0, 100f);
+        picker.AlphaEnabled = false;
+
+        undo.Undo();
+
+        await Assert.That(picker.GetChannel(ColorChannel.AlphaIndex)).IsEqualTo(1f);
+        await Assert.That(picker.GetChannel(0)).IsEqualTo(210f);
+    }
+
     /// <summary>Checks that the area maps saturation and value in HSV, with the top of the area as full value.</summary>
     [Test]
     public async Task The_hsv_area_maps_saturation_to_x_and_value_to_y()
