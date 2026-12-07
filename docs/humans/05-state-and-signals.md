@@ -331,4 +331,4 @@ flowchart LR
 - Edits with the same `CoalesceKey` that follow each other within `CoalesceWindow` (500 ms by default) are one step, which suits typing and nudging. A step that was undone and redone, or made by a Transaction, never takes more edits.
 - A new edit clears the redo history.
 - An Agent passes its name to `Apply` or `BeginTransaction`. Its steps are on the same stack, `UndoEntry.Agent` carries the name for the Agent Badge, and its edits never join the user's.
-- `Do` and `Undo` must not apply edits of their own: the stack refuses that while an undo or redo runs.
+- `Do` and `Undo` must not apply edits of their own: the stack refuses that. An `Undo` while a Transaction is open does nothing, and an exception from an edit reaches the caller and leaves the step where it was.

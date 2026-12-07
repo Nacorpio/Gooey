@@ -6,10 +6,18 @@ public readonly struct UndoTransaction : IDisposable
     /// <summary>The stack the transaction belongs to, or <see langword="null"/> for a default value.</summary>
     private readonly UndoStack? _stack;
 
+    /// <summary>The nesting level the transaction was started at.</summary>
+    private readonly int _level;
+
     /// <summary>Creates a handle on the stack's open transaction.</summary>
     /// <param name="stack">The stack.</param>
-    internal UndoTransaction(UndoStack stack) => _stack = stack;
+    /// <param name="level">The nesting level the transaction was started at.</param>
+    internal UndoTransaction(UndoStack stack, int level)
+    {
+        _stack = stack;
+        _level = level;
+    }
 
-    /// <summary>Ends the group. The step is recorded when the outermost transaction ends, and not at all when it holds no edits.</summary>
-    public void Dispose() => _stack?.EndTransaction();
+    /// <summary>Ends the group. The step is recorded when the outermost transaction ends, and not at all when it holds no edits. Disposing a transaction again does nothing.</summary>
+    public void Dispose() => _stack?.EndTransaction(_level);
 }

@@ -158,25 +158,49 @@ public sealed class UndoStackTests
         await Assert.That(counter.Value).IsEqualTo(0);
     }
 
-    /// <summary>Checks that a gap past the window, a different key, no key, or a different maker starts a new step.</summary>
+    /// <summary>Checks that a gap past the window starts a new step.</summary>
     [Test]
-    public async Task A_late_edit_or_one_with_another_key_or_maker_starts_a_new_step()
+    public async Task An_edit_after_the_window_starts_a_new_step()
     {
         var time = new ManualTimeProvider();
         var counter = new Counter();
         var stack = new UndoStack(time);
-
         stack.Apply(Add(counter, key: "typing"));
+
         time.Advance(TimeSpan.FromMilliseconds(501));
+        stack.Apply(Add(counter, key: "typing"));
+
+        await Assert.That(stack.UndoHistory.Count).IsEqualTo(2);
+    }
+
+    /// <summary>Checks that a different key, or no key, starts a new step.</summary>
+    [Test]
+    public async Task An_edit_with_another_key_or_no_key_starts_a_new_step()
+    {
+        var counter = new Counter();
+        var stack = new UndoStack(new ManualTimeProvider());
+
         stack.Apply(Add(counter, key: "typing"));
         stack.Apply(Add(counter, key: "nudging"));
         stack.Apply(Add(counter));
         stack.Apply(Add(counter));
+
+        await Assert.That(stack.UndoHistory.Count).IsEqualTo(4);
+    }
+
+    /// <summary>Checks that edits of an Agent join each other but not the user's.</summary>
+    [Test]
+    public async Task Edits_of_an_agent_join_each_other_but_not_the_users()
+    {
+        var counter = new Counter();
+        var stack = new UndoStack(new ManualTimeProvider());
+
+        stack.Apply(Add(counter, key: "typing"));
         stack.Apply(Add(counter, key: "typing"), agent: "Claude");
         stack.Apply(Add(counter, key: "typing"), agent: "Claude");
         stack.Apply(Add(counter, key: "typing"));
 
-        await Assert.That(stack.UndoHistory.Count).IsEqualTo(7);
+        await Assert.That(stack.UndoHistory.Count).IsEqualTo(3);
     }
 
     /// <summary>Checks that an edit made after an undo and redo does not join the step that came back.</summary>
@@ -267,9 +291,8 @@ public sealed class UndoStackTests
         stack.Apply(Add(counter));
         stack.Undo();
         stack.Redo();
-        stack.Clear();
 
-        await Assert.That(changes).IsEqualTo(4);
+        await Assert.That(changes).IsEqualTo(3);
     }
 
     /// <summary>Checks that an edit cannot be applied, or a Transaction started, while an undo runs.</summary>
@@ -283,9 +306,9 @@ public sealed class UndoStackTests
         await Assert.That(stack.CanUndo).IsTrue();
     }
 
-    /// <summary>Checks that undo is refused while a Transaction is open.</summary>
+    /// <summary>Checks that undo does nothing while a Transaction is open.</summary>
     [Test]
-    public async Task Undo_is_refused_while_a_transaction_is_open()
+    public async Task Undo_does_nothing_while_a_transaction_is_open()
     {
         var counter = new Counter();
         var stack = new UndoStack();
@@ -293,7 +316,60 @@ public sealed class UndoStackTests
 
         using var transaction = stack.BeginTransaction();
 
-        await Assert.That(() => stack.Undo()).Throws<InvalidOperationException>();
+        await Assert.That(stack.Undo()).IsFalse();
+        await Assert.That(counter.Value).IsEqualTo(1);
+    }
+
+    /// <summary>Checks that disposing a Transaction twice does not end the one around it.</summary>
+    [Test]
+    public async Task Disposing_a_transaction_twice_does_not_end_the_outer_one()
+    {
+        var counter = new Counter();
+        var stack = new UndoStack();
+
+        using (stack.BeginTransaction())
+        {
+            var inner = stack.BeginTransaction();
+            inner.Dispose();
+            inner.Dispose();
+            stack.Apply(Add(counter));
+            stack.Apply(Add(counter));
+
+            await Assert.That(stack.UndoHistory.Count).IsEqualTo(0);
+        }
+
+        await Assert.That(stack.UndoHistory.Count).IsEqualTo(1);
+    }
+
+    /// <summary>Checks that an edit inside a Transaction takes the Transaction's Agent, and that another Agent is refused.</summary>
+    [Test]
+    public async Task An_edit_in_a_transaction_takes_its_agent_and_another_agent_is_refused()
+    {
+        var counter = new Counter();
+        var stack = new UndoStack();
+
+        using (stack.BeginTransaction("Tidy", agent: "Claude"))
+        {
+            stack.Apply(Add(counter));
+            stack.Apply(Add(counter), agent: "Claude");
+
+            await Assert.That(() => stack.Apply(Add(counter), agent: "Other")).Throws<ArgumentException>();
+            await Assert.That(() => stack.BeginTransaction(agent: "Other")).Throws<ArgumentException>();
+        }
+
+        await Assert.That(stack.UndoHistory[0].Agent).IsEqualTo("Claude");
+        await Assert.That(stack.UndoHistory[0].EditCount).IsEqualTo(2);
+    }
+
+    /// <summary>Checks that an edit cannot apply edits from its own Do.</summary>
+    [Test]
+    public async Task An_edit_applied_from_within_do_is_refused()
+    {
+        var stack = new UndoStack();
+        var counter = new Counter();
+
+        await Assert.That(() => stack.Apply(new(() => stack.Apply(Add(counter)), () => { }))).Throws<InvalidOperationException>();
+        await Assert.That(stack.CanUndo).IsFalse();
     }
 
     /// <summary>Checks that a negative coalesce window and a missing action are refused.</summary>
