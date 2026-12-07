@@ -226,7 +226,56 @@ var theme = Theme.Create(registry).Derive().With(accent, Color.Parse("#2E7D32"))
 Button.Create(new() { Label = "Delete", Variant = "danger", OnInvoke = Commands.Message.Delete });
 ```
 
-A Theme is data that can be loaded at runtime, even under NativeAOT. It is checked on load: unknown Tokens, wrong value types and text that fails WCAG contrast are reported by name, and an invalid Theme falls back to its base (ADR-0014).
+## Themes as JSON files
+
+A Theme is data that can be loaded at runtime, even under NativeAOT: apps, Extensions, users and LLMs can all write one. A file names an optional `base` Theme, sets Token values for every Theme Variant in `tokens`, and for one Variant in `variants`. It loads into the same data as a Theme built in code.
+
+```json
+{
+  "name": "forest",
+  "base": "gooey-light",
+  "tokens": {
+    "color.accent": "#2E7D32",
+    "radius.md": 10,
+    "font.body": { "family": "Inter", "size": 15 },
+    "motion.fade": "200ms"
+  },
+  "variants": {
+    "dark": { "color.accent": "#66BB6A", "color.surface": "#101810" }
+  }
+}
+```
+
+```csharp
+var loader = new ThemeLoader(registry);
+var result = loader.Load(File.ReadAllText("forest.theme.json"), name => themes.GetValueOrDefault(name));
+
+foreach (var message in result.Messages)
+    Console.WriteLine(message);
+
+var environment = EnvironmentValues.Empty.WithTheme(result.Theme);   // The loaded Theme, or its base when it is invalid.
+```
+
+```mermaid
+flowchart LR
+    File["Theme file (JSON)"] --> Loader["ThemeLoader"]
+    Loader --> Check{"Unknown Tokens?<br/>Wrong types?<br/>Contrast below minimum?"}
+    Check -->|"none"| Theme["Theme<br/>(base + file values)"]
+    Check -->|"any"| Base["Base Theme<br/>+ a message for each problem"]
+```
+
+Loading checks the whole file and reports every problem at once, each naming its Token. An invalid file never throws and never takes effect: the result holds the base Theme, and each message also goes to `StyleDiagnostics`:
+
+```text
+The Token 'radius.mdd' is not declared.
+The Token 'radius.md' has an invalid value: A number is expected.
+The Token 'color.text' on 'color.surface' in the Theme Variant 'dark' has a contrast of 1.12:1, below the minimum of 4.5:1.
+```
+
+- **Types.** `Color` is any CSS color text, a number is a `float`, `double` or `int`, a `TimeSpan` is milliseconds or text such as `"200ms"` or `"0.2s"`, and a `Font` is an object with `family` and `size`. A Token of another type needs a converter: `loader.Converters.Add(new MyConverter())`. Converters are written by hand, so loading needs no reflection.
+- **Contrast.** The registry says which text Token sits on which background Token: `registry.RequireContrast(text, surface)` (4.5 by default). A pair is judged in the light, dark and high-contrast Variants and in any Variant the file names, but only where the file changes one of its colors, so a problem in the base Theme is not blamed on the file.
+- **Schema.** `ThemeSchema.Generate(registry)` makes a JSON schema of the file from the registry, so editors can complete it and an LLM can write a Theme from it. A Token declared later appears in the next schema.
+- **Comments and trailing commas** are allowed in a Theme file.
 
 ## Colors
 

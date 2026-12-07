@@ -25,6 +25,9 @@ public sealed class TokenRegistry
     /// <summary>The Tokens in the order they were declared. The array is replaced, never changed.</summary>
     private volatile IToken[] _tokens = [];
 
+    /// <summary>The text and background pairs a loaded Theme is checked for contrast. The array is replaced, never changed.</summary>
+    private volatile ContrastPair[] _contrastPairs = [];
+
     /// <summary>Gets the Tokens in the order they were declared.</summary>
     /// <remarks>The list does not change; a Token declared later is in the list that is read after it.</remarks>
     public IReadOnlyList<IToken> Tokens => _tokens;
@@ -60,6 +63,30 @@ public sealed class TokenRegistry
 
             return token;
         }
+    }
+
+    /// <summary>Gets the text and background pairs that a Theme loaded from JSON must keep above their minimum contrast.</summary>
+    public IReadOnlyList<ContrastPair> ContrastPairs => _contrastPairs;
+
+    /// <summary>Requires that a text Token keeps a minimum WCAG contrast with a background Token, in every Theme Variant of a Theme that is loaded.</summary>
+    /// <param name="text">The Token that holds the text color.</param>
+    /// <param name="background">The Token that holds the background color.</param>
+    /// <param name="minimumRatio">The lowest contrast ratio, from <c>1</c> to <c>21</c>. The default is <c>4.5</c>, the WCAG AA minimum for normal text.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="background"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A Token was declared in another registry.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minimumRatio"/> is outside <c>1</c> to <c>21</c>.</exception>
+    public void RequireContrast(Token<Color> text, Token<Color> background, double minimumRatio = 4.5)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(background);
+        ArgumentOutOfRangeException.ThrowIfLessThan(minimumRatio, 1d);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minimumRatio, 21d);
+
+        if (IndexOf(text) < 0 || IndexOf(background) < 0)
+            throw new ArgumentException($"The Tokens '{text.Name}' and '{background.Name}' must both be declared in this registry.", nameof(text));
+
+        lock (_gate)
+            _contrastPairs = [.. _contrastPairs, new ContrastPair(text, background, minimumRatio)];
     }
 
     /// <summary>Finds the position of a Token in this registry.</summary>

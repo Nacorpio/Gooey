@@ -60,6 +60,9 @@ public static class Program
         if (!InvokeCommand())
             return Fail("Invoking the smoke.greet Command did not run its handler.");
 
+        if (!LoadTheme())
+            return Fail("Loading a Theme from JSON did not give the Token values of the file, or did not reject an invalid Theme.");
+
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045))
             return Fail("Gooey needs Windows 10 22H2 or later.");
 
@@ -203,6 +206,23 @@ public static class Program
         registry.Invoke("smoke.greet", new(new Dictionary<string, object?> { ["Name"] = "NativeAOT" }));
 
         return greeted == "NativeAOT";
+    }
+
+    /// <summary>Loads a Theme from JSON, and an invalid one, and makes the schema, which must all work without reflection.</summary>
+    /// <returns><see langword="true"/> when the valid Theme sets its Token, the invalid one falls back with a message that names the Token, and the schema lists the Token.</returns>
+    private static bool LoadTheme()
+    {
+        var registry = new TokenRegistry();
+        var radius = registry.Declare("radius.md", 6f, "The corner radius of most Components.");
+        var accent = registry.Declare("color.accent", new Color(0.18f, 0.49f, 0.2f), "The color of the one accent.");
+        var loader = new ThemeLoader(registry);
+
+        var valid = loader.Load("""{ "tokens": { "radius.md": 10, "color.accent": "#2E7D32" } }""");
+        var invalid = loader.Load("""{ "tokens": { "radius.mdd": 10 } }""");
+
+        return valid.IsValid && valid.Theme.Get(radius) == 10f && valid.Theme.Get(accent) == CssColor.ParseColor("#2E7D32")
+            && !invalid.IsValid && invalid.Messages[0].Contains("radius.mdd", StringComparison.Ordinal) && invalid.Theme.Get(radius) == 6f
+            && ThemeSchema.Generate(registry).Contains("color.accent", StringComparison.Ordinal);
     }
 
     /// <summary>Measures the time from the start of this process to the end of its window's first presented frame.</summary>
