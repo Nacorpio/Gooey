@@ -98,4 +98,45 @@ public sealed partial class ComponentSetup
     /// <returns>The value, or <see langword="null"/> when there is none.</returns>
     private T? Find<T>()
         where T : class => Environment.TryGet<T>(out var value) ? value : null;
+
+    /// <summary>Styles a Box with the Part Style of a Part, and keeps it styled as its state, the Theme and the Variant change.</summary>
+    /// <param name="box">The Box.</param>
+    /// <param name="part">The Part Style. Its idle Style is applied now.</param>
+    /// <returns>The Styler, whose <see cref="PartStyler.State"/> a Behavior sets.</returns>
+    /// <remarks>
+    /// <para>
+    /// Call it while the Component runs, so the Component owns the subscription and ends it when it is unmounted.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="part"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The Part Style uses a Token of another registry than the Theme's.</exception>
+    public PartStyler Style(Box box, PartStyle part) => MakeStyler(part, box, null);
+
+    /// <summary>Styles a Text with the Part Style of a Part, and keeps it styled as its state, the Theme and the Variant change.</summary>
+    /// <param name="text">The Text. Only the text color and the font of the Part Style apply.</param>
+    /// <param name="part">The Part Style. Its idle Style is applied now.</param>
+    /// <returns>The Styler, whose <see cref="PartStyler.State"/> a Behavior sets.</returns>
+    /// <remarks>
+    /// <para>
+    /// Call it while the Component runs, so the Component owns the subscription and ends it when it is unmounted.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="part"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The Part Style uses a Token of another registry than the Theme's.</exception>
+    public PartStyler Style(Text text, PartStyle part) => MakeStyler(part, null, text);
+
+    /// <summary>Makes a Styler and subscribes it.</summary>
+    /// <param name="part">The Part Style.</param>
+    /// <param name="box">The Box, or <see langword="null"/>.</param>
+    /// <param name="text">The Text, or <see langword="null"/>.</param>
+    /// <returns>The Styler.</returns>
+    private PartStyler MakeStyler(PartStyle part, Box? box, Text? text)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+
+        var styler = new PartStyler(part, box, text, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>());
+        styler.Follow();
+
+        return styler;
+    }
 }

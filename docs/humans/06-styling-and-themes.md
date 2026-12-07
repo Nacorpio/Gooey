@@ -131,6 +131,41 @@ static Element Hud(ComponentSetup setup, Rect bounds)
 
 The function runs when the Theme is provided and again each time the enclosing Theme is replaced (write the `Signal<Theme>` that `WithTheme` took), never per frame. The scoped Theme follows the enclosing one where it inherits, and keeps its own value where it overrides. `ProvideTheme(theme)` with a ready-made Theme instead hides the enclosing one.
 
+## Styles per Part and state
+
+A Part is a named region of a Component, such as a Button's Root or Label. A `PartStyle` says what the Part looks like as Tokens: a fill, a corner radius, a text color and a font, for idle and for each `InteractionState` (hover, pressed, focused, disabled, inactive window). It is declared once, in a static field, and shared by every Element of the Part.
+
+```csharp
+static readonly PartStyle ButtonRoot = PartStyle.Create("Button.Root")
+    .WithFill(Tokens.Surface)
+    .WithFill(InteractionState.Hover, Tokens.SurfaceHover)
+    .WithFill(InteractionState.Pressed, Tokens.SurfacePressed)
+    .WithFill(InteractionState.Disabled, Tokens.SurfaceDisabled)
+    .WithCornerRadius(Tokens.RadiusMd);
+
+static Element Button(ComponentSetup setup, Rect bounds)
+{
+    var box = setup.AddBox(bounds, Color.Black);
+    var styler = setup.Style(box, ButtonRoot);   // Applies the idle Style now.
+
+    return box;                                   // A Behavior sets styler.State from input.
+}
+```
+
+States combine, and for each property alone the state with the highest priority that sets it wins, from highest down: disabled, pressed, hover, focused, inactive window. A state sets only the properties it names, so a pressed Button keeps the corner radius of idle. A disabled Part looks disabled whatever else is set.
+
+```mermaid
+flowchart LR
+    Part["PartStyle<br/>Tokens per state"] --> Resolve["Resolve(Theme, Variant)<br/>once per Theme and Variant"]
+    Resolve --> Table["PartStyleTable<br/>32 flat rows, shared by<br/>every Element of the Part"]
+    State["styler.State = Hover"] --> Row["Read row 1"]
+    Table --> Row
+    Row --> Element["Write Fill, CornerRadius<br/>only what changed redraws"]
+    Theme["Theme or Variant changes"] --> Resolve
+```
+
+Building a table is the only work, and it happens when a Theme or Variant is first asked for, not per Element and never per frame: a thousand Buttons share one table, and a Theme change builds one. A state change reads one row and writes the properties of one Element, so it allocates nothing and damages only that Element. There are no selectors that reach other Elements (ADR-0019): a Part Style describes only its own Part.
+
 ## Example
 
 ```csharp
