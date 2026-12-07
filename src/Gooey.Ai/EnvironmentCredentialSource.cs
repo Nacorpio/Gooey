@@ -28,7 +28,7 @@ public sealed class EnvironmentCredentialSource : ICredentialSource
     /// <inheritdoc/>
     public ValueTask<AiApiKey?> GetKeyAsync(string providerId, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrEmpty(providerId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
 
         if (!_variables.TryGetValue(providerId, out var name))
             return ValueTask.FromResult<AiApiKey?>(null);

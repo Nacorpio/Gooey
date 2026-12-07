@@ -22,17 +22,18 @@ public sealed class AiProviderRegistry
     /// <summary>The registered providers by ID, compared without regard to case.</summary>
     private readonly ConcurrentDictionary<string, IAiProvider> _providers = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Gets the providers that are registered, in no particular order.</summary>
-    public IReadOnlyCollection<IAiProvider> Providers => _providers.Values.ToArray();
+    /// <summary>Lists the providers that are registered, in no particular order.</summary>
+    /// <returns>A new array of the providers, which does not change when more are registered.</returns>
+    public IAiProvider[] GetProviders() => _providers.Values.ToArray();
 
     /// <summary>Adds a provider.</summary>
-    /// <param name="provider">The provider, whose <see cref="IAiProvider.Id"/> is not empty.</param>
+    /// <param name="provider">The provider, whose <see cref="IAiProvider.Id"/> is not empty or white space.</param>
     /// <exception cref="ArgumentNullException"><paramref name="provider"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The provider's ID is empty, or a provider with that ID is already registered.</exception>
+    /// <exception cref="ArgumentException">The provider's ID is empty or white space, or a provider with that ID is already registered.</exception>
     public void Register(IAiProvider provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        ArgumentException.ThrowIfNullOrEmpty(provider.Id, nameof(provider));
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider.Id, nameof(provider));
 
         if (!_providers.TryAdd(provider.Id, provider))
             throw new ArgumentException($"An AI provider with the ID '{provider.Id}' is already registered.", nameof(provider));
@@ -47,7 +48,7 @@ public sealed class AiProviderRegistry
     public T Get<T>(string id)
         where T : class, IAiProvider
     {
-        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
         if (!_providers.TryGetValue(id, out var provider))
             throw new KeyNotFoundException($"No AI provider with the ID '{id}' is registered. Registered providers: {Describe()}.");
@@ -64,7 +65,7 @@ public sealed class AiProviderRegistry
     public bool TryGet<T>(string id, [NotNullWhen(true)] out T? provider)
         where T : class, IAiProvider
     {
-        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
         provider = _providers.TryGetValue(id, out var found) ? found as T : null;
         return provider is not null;

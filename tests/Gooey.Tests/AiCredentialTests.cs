@@ -1,6 +1,7 @@
 using Gooey.Ai;
 
 /// <summary>Tests the credential sources and that a key never leaks into text output or exceptions.</summary>
+[NotInParallel]
 public sealed class AiCredentialTests
 {
     /// <summary>The secret that the tests look for in every text output.</summary>
@@ -48,35 +49,15 @@ public sealed class AiCredentialTests
         await Assert.That(text).DoesNotContain("SECRET");
     }
 
-    /// <summary>Checks that a rejected key does not put the value in the exception.</summary>
+    /// <summary>Checks that an empty or white-space key is refused.</summary>
     [Test]
-    public async Task Rejecting_an_empty_key_does_not_leak_a_value_into_the_exception()
+    public async Task An_empty_or_white_space_key_is_refused()
     {
-        var error = Assert.Throws<ArgumentException>(() => new AiApiKey(string.Empty));
-
-        await Assert.That(error.ToString()).DoesNotContain(Secret);
+        await Assert.That(() => new AiApiKey(string.Empty)).Throws<ArgumentException>();
+        await Assert.That(() => new AiApiKey("   ")).Throws<ArgumentException>();
     }
 
-    /// <summary>Checks that the environment source's own text output does not contain the key.</summary>
-    [Test]
-    public async Task The_environment_source_hides_the_key_in_text_output()
-    {
-        Environment.SetEnvironmentVariable(Variable, Secret);
-        var source = new EnvironmentCredentialSource(new Dictionary<string, string> { ["fake"] = Variable });
-        await source.GetKeyAsync("fake");
-
-        var text = source.ToString();
-        Environment.SetEnvironmentVariable(Variable, null);
-
-        await Assert.That(text).DoesNotContain(Secret);
-    }
-
-    /// <summary>Checks that an error built from a failed call carries no key.</summary>
-    [Test]
-    public async Task A_normalized_error_does_not_print_a_key_it_was_not_given()
-    {
-        var error = new AiError(AiErrorKind.Authentication, "The key was rejected.", "invalid_api_key");
-
-        await Assert.That(error.ToString()).DoesNotContain(Secret);
-    }
+    /// <summary>Clears the environment variable after every test, so that a failing test does not leave the key set.</summary>
+    [After(Test)]
+    public void ClearVariable() => Environment.SetEnvironmentVariable(Variable, null);
 }

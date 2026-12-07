@@ -102,7 +102,7 @@ public sealed class AiProviderRegistryTests
         registry.Register(new FakeProvider("a"));
         registry.Register(new FakeProvider("b"));
 
-        var ids = registry.Providers.Select(static provider => provider.Id).Order().ToArray();
+        var ids = registry.GetProviders().Select(static provider => provider.Id).Order().ToArray();
 
         await Assert.That(string.Join(",", ids)).IsEqualTo("a,b");
     }
