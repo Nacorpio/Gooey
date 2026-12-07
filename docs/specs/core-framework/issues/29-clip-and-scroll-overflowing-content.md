@@ -1,18 +1,18 @@
 # 29: Clip and scroll overflowing content
 
-Status: ready-for-human
+Status: resolved
 Type: task
 Blocked by: 28
 
 **What to build:** content that does not fit an Element is clipped, and the app scrolls it by setting an offset, directly or from a Signal. Wheel, drag and keyboard scrolling arrive with input in M4. Sticky positioning arrives here because it needs scrolling.
 
-- [ ] An Element clips its subtree to its rectangle, including rounded corners, on Direct3D 12 and on the recording backend. (Recording backend done and tested; Direct3D 12 written but never run.)
+- [x] An Element clips its subtree to its rectangle, including rounded corners, on Direct3D 12 and on the recording backend.
 - [x] A scrolling Element exposes its content size, viewport size and offset, with the offset kept inside the content and usable from a Binding.
 - [x] Scrolling does not measure the content again.
 - [x] Sticky positioning keeps an Element in view while its section scrolls.
 - [x] Layout and scrolling use logical directions, so a right-to-left subtree starts at the other edge.
 - [x] A scrolled frame allocates 0 bytes.
-- [ ] Golden images on WARP cover clipping and sticky positioning. The tests exist, but their reference PNGs could not be made on the Linux machine this ticket was built on: see the comments.
+- [x] Golden images on WARP cover clipping and sticky positioning.
 - [x] The guides in `docs/humans/` show scrolling as built.
 
 ## Comments
@@ -23,4 +23,4 @@ Blocked by: 28
 - Clips: one region for each clipping Element, already the overlap of the clips above it. Corners of an overlap come from the clip that sets the edges, square where both do. This is exact for one rounded clip. Where clips nest, only the corners of one are kept: a child clip inside a rounded parent drops the parent's rounding, so its content may show at the parent's corners. Fixed Elements escape the clips above them; absolute ones do not (CSS lets them escape when their reference is outside the clip).
 - Sticky: held against the nearest scrolling ancestor or the window, within its parent (a scrolling parent holds it for the whole content). Where both offsets of an axis are set and it does not fit, top or start wins.
 - Not covered: wheel, drag and keyboard scrolling (M4). The root of the window cannot scroll. A frame still writes every Element, clipped away or not, so a very long scrolled list is the job of the virtualized list (ticket 30). Hit testing will need the clip regions.
-- **Not verified here.** The ticket was built on a Linux machine with no Windows, Direct3D 12 or DirectWrite. The core, the recording backend and all their tests ran and pass (`ClippingTests`, `ScrollingTests`, `StickyPositioningTests`; 31 tests, which cover clip regions, damage, logical directions, binding, no re-measure and 0 UI-thread bytes per scrolled frame). The Direct3D 12 changes (clip rectangle and radius in every quad, glyph and image instance; `ClipCoverage` in the three pixel shaders; instance sizes 56, 68 and 44 bytes) compile but never ran, and the HLSL was never compiled. `ClippingRenderingTests` holds the WARP tests: pixel assertions worked out by hand, and goldens `clip-rounded.png` and `scroll-sticky.png`, which do not exist yet. Run them on Windows, check the `.actual.png` files in `golden-failures` by eye, and copy them to `tests/Gooey.Tests/Golden`. The existing Windows-only tests were not run either.
+- **Verified on CI.** The ticket was written on a Linux machine, so the Direct3D 12 changes first ran on the Windows CI runner (WARP). Its build and tests, including `ClippingRenderingTests`, pass. The goldens `clip-rounded.png` and `scroll-sticky.png` are the CI-rendered images, checked by eye.
