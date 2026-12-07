@@ -85,7 +85,7 @@ public sealed class ThemeFileWatcherTests
             using var watcher = ThemeFileWatcher.Watch(folder.File, loader, theme);
 
             folder.Write("""{ "tokens": { "color.accnt": "#cc3300" } }""");
-            WaitFor(() => { lock (reports) return reports.Count >= 2; });
+            WaitFor(() => { lock (reports) return reports.Any(static m => m.Contains("color.accnt")); });
             scene.RenderFrames();
             var keptFill = Fill(gpu);
             folder.Write("""{ "tokens": { "color.accent": "#cc3300" } }""");
