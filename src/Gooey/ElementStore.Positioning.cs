@@ -403,7 +403,7 @@ internal sealed partial class ElementStore
         EmitFlow(root);
 
         // Positioned Elements without a z-index, and contexts at zero, follow each other in tree order.
-        for (var e = _firstChild[root]; e != None;)
+        for (var e = FirstVisibleChild(root); e != None;)
         {
             if (IsContext(e))
             {
@@ -431,7 +431,7 @@ internal sealed partial class ElementStore
     /// <param name="root">The index of the Element whose subtree is walked, which is not drawn.</param>
     private void EmitFlow(int root)
     {
-        for (var e = _firstChild[root]; e != None;)
+        for (var e = FirstVisibleChild(root); e != None;)
         {
             if (IsContext(e) || _positioning[e] != Positioning.Static)
             {
@@ -450,7 +450,7 @@ internal sealed partial class ElementStore
     private void EmitLayers(int root, bool negative)
     {
         var first = _sortTop;
-        for (var e = _firstChild[root]; e != None;)
+        for (var e = FirstVisibleChild(root); e != None;)
         {
             if (IsContext(e))
             {
@@ -485,12 +485,36 @@ internal sealed partial class ElementStore
     /// <returns>The index, or <see cref="None"/> after the last.</returns>
     private int After(int index, int root, bool descend)
     {
-        if (descend && _firstChild[index] != None)
-            return _firstChild[index];
+        var next = descend && _firstChild[index] != None ? _firstChild[index] : AfterWithin(index, root);
 
+        // A hidden Element is never reached, so neither is anything below it.
+        while (_hiddenCount > 0 && next != None && _hidden[next])
+            next = AfterWithin(next, root);
+
+        return next;
+    }
+
+    /// <summary>Gets the Element that follows a subtree, within the subtree of a root.</summary>
+    /// <param name="index">The index of the top of the subtree.</param>
+    /// <param name="root">The index of the Element whose subtree is walked.</param>
+    /// <returns>The index, or <see cref="None"/> after the last.</returns>
+    private int AfterWithin(int index, int root)
+    {
         while (index != root && _nextSibling[index] == None)
             index = _parent[index];
 
         return index == root ? None : _nextSibling[index];
+    }
+
+    /// <summary>Gets the first child of an Element that is not hidden.</summary>
+    /// <param name="root">The index of the Element.</param>
+    /// <returns>The index, or <see cref="None"/> when it has none.</returns>
+    private int FirstVisibleChild(int root)
+    {
+        var child = _firstChild[root];
+        while (_hiddenCount > 0 && child != None && _hidden[child])
+            child = _nextSibling[child];
+
+        return child;
     }
 }

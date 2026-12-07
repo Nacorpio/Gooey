@@ -14,7 +14,7 @@ namespace Gooey;
 /// item at the top of the view stays at the same pixel.
 /// </para>
 /// <para>
-/// An item is as wide as the list. A layout keeps state, so give each virtualized Element a layout of its own.
+/// An item is as wide as the list. A layout keeps state about its items, so give each virtualized Element a layout of its own: one instance must not be shared between two lists.
 /// </para>
 /// </remarks>
 /// <example>
@@ -130,6 +130,22 @@ public sealed class VirtualListLayout : IVirtualizingLayout
     /// <inheritdoc/>
     public void ItemsChanged(CollectionChangeKind kind, int index, int oldIndex)
     {
+        // Edits that came before the layout first ran, or that this layout did not see one by one, leave nothing to move.
+        var fits = kind switch
+        {
+            CollectionChangeKind.Insert => index >= 0 && index <= _count,
+            CollectionChangeKind.Remove => index >= 0 && index < _count,
+            CollectionChangeKind.Move => index >= 0 && index < _count && oldIndex >= 0 && oldIndex < _count,
+            _ => index >= 0 && index < _count,
+        };
+        if (!fits)
+        {
+            Array.Fill(_measured, float.NaN);
+            _isTreeStale = true;
+
+            return;
+        }
+
         switch (kind)
         {
             case CollectionChangeKind.Insert:

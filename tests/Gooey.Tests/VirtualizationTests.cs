@@ -104,6 +104,35 @@ public sealed class VirtualizationTests
         await Assert.That(scroller.ScrollContentSize.Height).IsGreaterThan(0f);
     }
 
+    /// <summary>Checks that children kept for later are not drawn when another Element has a z-index, which draws by stacking contexts.</summary>
+    [Test]
+    public async Task Hidden_children_are_not_drawn_when_an_element_has_a_z_index()
+    {
+        var plain = QuadsAfterScrolling(withBadge: false);
+
+        var stacked = QuadsAfterScrolling(withBadge: true);
+
+        // The badge is one quad more; a child kept for later would be another.
+        await Assert.That(stacked).IsEqualTo(plain + 1);
+    }
+
+    /// <summary>Checks that edits made before the list is first laid out are followed.</summary>
+    [Test]
+    public async Task Edits_before_the_first_layout_are_followed()
+    {
+        using var scene = new Scene();
+        var items = new SignalCollection<Row>(Items(10));
+        var (scroller, _) = scene.List(items);
+
+        items.Insert(5, new Row(100f));
+        items.RemoveAt(0);
+        items.Move(2, 8);
+        scene.RenderFrames();
+
+        await Assert.That(scroller.ScrollContentSize.Height).IsGreaterThan(0f);
+        await Assert.That(scene.Heights().Count).IsEqualTo(10);
+    }
+
     /// <summary>Checks that scrolling frames of a list of different heights allocate nothing once warm.</summary>
     [Test]
     public async Task Scrolled_frames_allocate_nothing_once_warm()
@@ -126,6 +155,26 @@ public sealed class VirtualizationTests
         }
 
         await Assert.That(GC.GetAllocatedBytesForCurrentThread() - before).IsEqualTo(0L);
+    }
+
+    /// <summary>Scrolls a list through many views and counts the quads of the last frame.</summary>
+    /// <param name="withBadge">Whether an Element with a z-index is in the window, which makes the window draw by stacking contexts.</param>
+    /// <returns>The number of quads.</returns>
+    private static int QuadsAfterScrolling(bool withBadge)
+    {
+        using var scene = new Scene();
+        var (scroller, _) = scene.List(Items(100_000));
+        if (withBadge)
+            scene.Window.AddBox(new Rect(300f, 0f, 20f, 20f), Color.Black).ZIndex = 1;
+
+        scene.RenderFrames();
+        for (var i = 1; i <= 20; i++)
+        {
+            scroller.ScrollOffset = new Point(0f, i * 10_000f);
+            scene.RenderFrames();
+        }
+
+        return scene.Frame.Quads.Length;
     }
 
     /// <summary>Gets the height of the row of an item: it varies, so that sizes differ from the estimate.</summary>

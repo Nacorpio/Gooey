@@ -195,7 +195,7 @@ Element banner = board.AddBox(new Rect(0f, 0f, 0f, 40f), Color.Black);
 banner.SetLayoutValue(MasonryLayout.Span, 3);
 ```
 
-A virtualizing layout reads only the children it needs. On a virtualized Element (`MountVirtual`), `children.Count` is the number of items and `children[i]` builds the child of item `i` the first time it is read, so a layout that reads the items inside `children.Viewport` builds only those. `VirtualListLayout` is written on exactly this, and uses nothing else:
+A virtualizing layout reads only the children it needs. On a virtualized Element (`MountVirtual`), `children.Count` is the number of items and `children[i]` builds the child of item `i` the first time it is read, so a layout that reads the items inside `children.Viewport` builds only those. `VirtualListLayout` is written on exactly this, and uses nothing else. This sketch leaves out its bookkeeping (`FirstItemAt`, `TopOf`, `Loose` and the shift stand for it):
 
 ```csharp
 public void Arrange(LayoutChildren children, LayoutSize size)
