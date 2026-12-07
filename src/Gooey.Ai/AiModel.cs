@@ -13,6 +13,15 @@ public sealed record AiModel(
     int? ContextLength = null,
     int? MaxOutputTokens = null)
 {
+    /// <summary>Gets or sets the kinds of content the model reads. The default is <see cref="AiModalities.None"/>, which means the provider did not say.</summary>
+    public AiModalities InputModalities { get; init; }
+
+    /// <summary>Gets or sets the kinds of content the model writes. The default is <see cref="AiModalities.None"/>, which means the provider did not say.</summary>
+    public AiModalities OutputModalities { get; init; }
+
+    /// <summary>Gets or sets what the model costs, or <see langword="null"/> when the price is not known, for example when it depends on the host that serves the request. The default is <see langword="null"/>.</summary>
+    public AiPricing? Pricing { get; init; }
+
     /// <summary>Gets whether the model has every capability in <paramref name="capabilities"/>.</summary>
     /// <param name="capabilities">The capabilities to check, which may be several.</param>
     /// <returns><see langword="true"/> when the model has all of them.</returns>
