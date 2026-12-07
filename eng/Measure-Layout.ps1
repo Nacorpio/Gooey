@@ -113,10 +113,10 @@ foreach ($name in $names) {
     $median = Get-Median $times
     $row = "  {0}: median {1:F1} us (runs {2}), allocated {3} B" -f $name, $median, (Format-Runs $times), ($bytes -join ', ')
 
-    # A benchmark that allocates by nature, such as building a Theme, has a limit of its own, which it must not pass.
+    # A benchmark that allocates by nature, such as building a Theme, has a limit of its own, which no round may pass. Its bytes vary by a few between rounds.
     $limitBytes = $layout.allocatedBytesLimits.$name
     if ($null -ne $limitBytes) {
-        if ($bytes.Count -ne 1 -or $bytes[0] -gt $limitBytes) {
+        if (($bytes | Measure-Object -Maximum).Maximum -gt $limitBytes) {
             $failures += "$name allocated $($bytes -join ', ') bytes per operation, and the limit is $limitBytes."
         }
     }
