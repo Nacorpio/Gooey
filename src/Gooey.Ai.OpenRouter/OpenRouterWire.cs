@@ -186,6 +186,38 @@ internal sealed class WireModel
 
     /// <summary>Gets or sets the <c>top_provider</c> field.</summary>
     public WireTopProvider? TopProvider { get; set; }
+
+    /// <summary>Gets or sets the <c>architecture</c> field.</summary>
+    public WireArchitecture? Architecture { get; set; }
+
+    /// <summary>Gets or sets the <c>pricing</c> field.</summary>
+    public WirePricing? Pricing { get; set; }
+
+    /// <summary>Gets or sets the <c>supported_parameters</c> field.</summary>
+    public List<string>? SupportedParameters { get; set; }
+}
+
+/// <summary>The <c>architecture</c> object of a model.</summary>
+internal sealed class WireArchitecture
+{
+    /// <summary>Gets or sets the <c>input_modalities</c> field.</summary>
+    public List<string>? InputModalities { get; set; }
+
+    /// <summary>Gets or sets the <c>output_modalities</c> field.</summary>
+    public List<string>? OutputModalities { get; set; }
+}
+
+/// <summary>The <c>pricing</c> object of a model, whose prices are decimal texts in US dollars per token.</summary>
+internal sealed class WirePricing
+{
+    /// <summary>Gets or sets the <c>prompt</c> field.</summary>
+    public string? Prompt { get; set; }
+
+    /// <summary>Gets or sets the <c>completion</c> field.</summary>
+    public string? Completion { get; set; }
+
+    /// <summary>Gets or sets the <c>input_cache_read</c> field.</summary>
+    public string? InputCacheRead { get; set; }
 }
 
 /// <summary>The <c>top_provider</c> object of a model.</summary>

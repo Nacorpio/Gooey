@@ -34,12 +34,25 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
     /// <summary>The settings of the provider.</summary>
     private readonly OpenRouterProviderOptions _options;
 
+    /// <summary>The clock that ages the list of models.</summary>
+    private readonly TimeProvider _time;
+
+    /// <summary>Lets one call at a time read the list of models.</summary>
+    private readonly SemaphoreSlim _modelsGate = new(1, 1);
+
+    /// <summary>The list of models that was read last, or <see langword="null"/> when there is none.</summary>
+    private AiModel[]? _models;
+
+    /// <summary>The time when <see cref="_models"/> was read.</summary>
+    private long _modelsStamp;
+
     /// <summary>Creates a provider that sends its requests with <paramref name="http"/> and reads its key from <paramref name="credentials"/>.</summary>
     /// <param name="http">The client to send requests with. The provider does not dispose it.</param>
     /// <param name="credentials">The source of the key for <see cref="ProviderId"/>.</param>
     /// <param name="options">The settings of the provider, or <see langword="null"/> to use the defaults.</param>
+    /// <param name="timeProvider">The clock that ages the list of models, or <see langword="null"/> to use <see cref="TimeProvider.System"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="http"/> or <paramref name="credentials"/> is <see langword="null"/>.</exception>
-    public OpenRouterProvider(HttpClient http, ICredentialSource credentials, OpenRouterProviderOptions? options = null)
+    public OpenRouterProvider(HttpClient http, ICredentialSource credentials, OpenRouterProviderOptions? options = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(credentials);
@@ -47,6 +60,7 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
         _http = http;
         _credentials = credentials;
         _options = options ?? new();
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc/>
@@ -56,17 +70,46 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
     public string DisplayName => "OpenRouter";
 
     /// <inheritdoc/>
+    /// <remarks>The list is kept for <see cref="OpenRouterProviderOptions.ModelCacheDuration"/>, so calls in that time make no request. Use <see cref="ClearModelCache"/> to read it again at once.</remarks>
     public async ValueTask<IReadOnlyList<AiModel>> ListModelsAsync(CancellationToken cancellationToken = default)
     {
-        using var request = await CreateRequestAsync(HttpMethod.Get, "models", cancellationToken).ConfigureAwait(false);
-        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
+        if (TryGetCachedModels() is { } cached)
+            return cached;
 
-        var list = await ReadAsync(response, OpenRouterJsonContext.Default.WireModelList, cancellationToken).ConfigureAwait(false);
-        var models = new List<AiModel>(list?.Data?.Count ?? 0);
-        foreach (var wire in list?.Data ?? [])
-            models.Add(new AiModel(wire.Id, wire.Name ?? wire.Id, AiCapabilities.None, wire.ContextLength, wire.TopProvider?.MaxCompletionTokens));
+        await _modelsGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // A caller that waited for the gate finds the list that the one before it read.
+            if (TryGetCachedModels() is { } fresh)
+                return fresh;
 
-        return models;
+            using var request = await CreateRequestAsync(HttpMethod.Get, "models", cancellationToken).ConfigureAwait(false);
+            using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
+
+            var list = await ReadAsync(response, OpenRouterJsonContext.Default.WireModelList, cancellationToken).ConfigureAwait(false);
+            var models = new List<AiModel>(list?.Data?.Count ?? 0);
+            foreach (var wire in list?.Data ?? [])
+                models.Add(OpenRouterCatalog.ToModel(wire));
+
+            _models = models.ToArray();
+            _modelsStamp = _time.GetTimestamp();
+            return _models;
+        }
+        finally
+        {
+            _modelsGate.Release();
+        }
+    }
+
+    /// <summary>Forgets the list of models, so the next call to <see cref="ListModelsAsync"/> reads it again.</summary>
+    public void ClearModelCache() => Volatile.Write(ref _models, null);
+
+    /// <summary>Gets the list of models when it is still fresh.</summary>
+    /// <returns>The list, or <see langword="null"/> when there is none or it is older than <see cref="OpenRouterProviderOptions.ModelCacheDuration"/>.</returns>
+    private IReadOnlyList<AiModel>? TryGetCachedModels()
+    {
+        var models = Volatile.Read(ref _models);
+        return models is not null && _time.GetElapsedTime(_modelsStamp) < _options.ModelCacheDuration ? models : null;
     }
 
     /// <inheritdoc/>
