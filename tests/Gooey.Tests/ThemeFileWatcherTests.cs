@@ -3,6 +3,7 @@ using Gooey.Rendering;
 using Gooey.Testing;
 
 /// <summary>Tests that saving a Theme file restyles a running window, and that an invalid file keeps the last valid Theme.</summary>
+[NotInParallel]
 public sealed class ThemeFileWatcherTests
 {
     /// <summary>The accent in the first version of the file.</summary>

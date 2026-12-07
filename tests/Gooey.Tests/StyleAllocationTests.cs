@@ -3,6 +3,7 @@ using Gooey.Rendering;
 using Gooey.Testing;
 
 /// <summary>Tests that restyling 5,000 stateful Boxes in two Style Variants allocates nothing once the tables of the Themes exist (ADR-0005).</summary>
+[NotInParallel]
 public sealed class StyleAllocationTests
 {
     /// <summary>Checks that a state change of every Box allocates nothing.</summary>
