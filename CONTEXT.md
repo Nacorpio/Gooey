@@ -750,6 +750,10 @@ _Avoid_: Backend, model service, LLM client
 The Strategy (`ICredentialSource`) that supplies the key for an AI Provider, from an environment variable, a credential store or an app backend. A key never appears in logs, exceptions or text output.
 _Avoid_: Key store, secret provider, auth handler
 
+**Chat Request**:
+A list of text messages sent to a model through an AI Provider (`IAiChatProvider`), answered by one complete reply with its token usage and cost. Settings that only one provider understands travel in the request as that provider's options and are ignored by every other provider.
+_Avoid_: Prompt call, completion call, LLM call
+
 ### Generated UI
 
 **UI Document**:

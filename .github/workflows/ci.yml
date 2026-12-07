@@ -56,6 +56,15 @@ jobs:
           ./artifacts/smoke/Gooey.Smoke.exe
           if ($LASTEXITCODE -ne 0) { throw "The smoke app exited with code $LASTEXITCODE." }
 
+      # Without a key the app skips its request, so CI needs no secret; the publish alone proves the AI packages are AOT-clean.
+      - name: Publish and run the NativeAOT AI smoke app
+        shell: pwsh
+        run: |
+          dotnet publish samples/Gooey.Ai.Smoke/Gooey.Ai.Smoke.csproj --configuration Release --runtime win-x64 --output artifacts/ai-smoke
+          if ($LASTEXITCODE -ne 0) { throw "The AI smoke app did not publish." }
+          ./artifacts/ai-smoke/Gooey.Ai.Smoke.exe
+          if ($LASTEXITCODE -ne 0) { throw "The AI smoke app exited with code $LASTEXITCODE." }
+
       - name: Check that a NativeAOT publish contains no Hot Reload code
         shell: pwsh
         run: ./eng/Test-HotReloadTrimmed.ps1

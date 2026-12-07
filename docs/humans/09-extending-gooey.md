@@ -294,3 +294,36 @@ if (registry.TryGet<IMyCapability>("my-provider", out var found)) { /* ... */ }
 ```
 
 Keys come from an `ICredentialSource`, a Strategy you can replace. `EnvironmentCredentialSource` reads environment variables for development. A key is an `AiApiKey`, which hides its value in `ToString` and in every message, so it never reaches a log or an exception. Failures are reported as an `AiError` with one of the same kinds (`RateLimited`, `Authentication`, ...) for every provider. The package contains no network code; each service is its own package.
+
+### Chat requests
+
+A provider that can chat implements `IAiChatProvider`. A request holds the model, the messages and the shared settings; settings only one provider understands go in `Options`, and every other provider ignores them:
+
+```csharp
+var credentials = new EnvironmentCredentialSource(new Dictionary<string, string> { ["openrouter"] = "OPENROUTER_API_KEY" });
+registry.Register(new OpenRouterProvider(new HttpClient(), credentials));
+
+var chat = registry.Get<IAiChatProvider>("openrouter");
+var response = await chat.CompleteAsync(new AiChatRequest("openai/gpt-4o-mini", [AiChatMessage.User("Hello")])
+{
+    Options = [new OpenRouterOptions { FallbackModels = ["anthropic/claude-haiku-4.5"] }],
+});
+
+Console.WriteLine($"{response.Text}: {response.Usage.TotalTokens} tokens, cost {response.Usage.Cost}");
+```
+
+A failure is thrown as an `AiException` whose `Error.Kind` is the same for every provider. `Gooey.Ai.OpenRouter` points at OpenRouter by default; give it another `BaseAddress` for any service that speaks Chat Completions.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant P as OpenRouterProvider
+    participant C as ICredentialSource
+    participant O as OpenRouter
+    App->>P: CompleteAsync(request)
+    P->>C: GetKeyAsync("openrouter")
+    P->>O: POST /chat/completions (Bearer key)
+    O-->>P: reply, usage, cost
+    P-->>App: AiChatResponse
+```
+
