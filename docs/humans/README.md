@@ -2,7 +2,7 @@
 
 These guides explain how Gooey works, with diagrams and code examples. They are written for people who want to understand the framework before they read its code. The precise decisions and their reasons are in the ADRs in `docs/adr/`, and the vocabulary is in `CONTEXT.md`. When a guide and an ADR disagree, the ADR wins.
 
-> **Status.** Gooey's framework code does not exist yet. These guides describe the design that the ADRs decide. The code examples show the planned API and will change as it is built. Each guide says which parts are already measured or prototyped.
+> **Status.** Gooey's framework is partly built: Elements, Components, Signals, rendering, text, layout (stack, flexbox, positioning, scrolling and a virtualized list), Hot Reload and the performance gates of ADR-0012. These guides describe the design that the ADRs decide. Code examples marked "Planned API" are not built yet and will change; the others run. Each guide says which parts are built, measured or only planned.
 
 Diagrams use [Mermaid](https://mermaid.js.org/), which GitHub, Visual Studio Code and most Markdown viewers render.
 

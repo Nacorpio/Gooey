@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Benchmarks</AssemblyName>
+    <RootNamespace>$(ProductName).Benchmarks</RootNamespace>
+    <Description>The micro-benchmarks of $(ProductName), judged against their baselines (ADR-0012).</Description>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- BenchmarkDotNet finds benchmarks by reflection and emits code, so this project is for the JIT, not for NativeAOT. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Gooey\Gooey.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Testing\Gooey.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

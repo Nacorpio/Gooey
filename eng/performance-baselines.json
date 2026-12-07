@@ -69,5 +69,13 @@
         "notes": "The median of the medians of four attempts of run 47414608514: 3.674, 4.138, 2.766 and 3.638 ms. The fastest and the slowest differ by about 50 % on the same commit and image, so the tolerance is wider than the default."
       }
     }
+  },
+  "layout": {
+    "description": "Mean time of one frame that lays out a dense tree again, in microseconds, and the bytes it allocates (ADR-0012). Measured by the BenchmarkDotNet benchmarks of benchmarks/Gooey.Benchmarks with eng/Measure-Layout.ps1, over fake monospace fonts and a backend that draws nothing, so that layout is measured and not DirectWrite or a GPU. Each baseline is the median of the means of the counted rounds.",
+    "tolerance": 0.25,
+    "pairedTolerance": 0.15,
+    "allocatedBytes": 0,
+    "allocatedBytesReason": "A frame that lays out a tree it laid out before reuses its buffers, so steady layout allocates nothing.",
+    "baselines": {}
   }
 }

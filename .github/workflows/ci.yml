@@ -39,6 +39,10 @@ jobs:
           path: tests/Gooey.Tests/bin/Release/net11.0/golden-failures/
           if-no-files-found: ignore
 
+      # Steady layout allocates nothing (ADR-0012); this takes seconds, and the performance job times the same benchmarks.
+      - name: Check that steady layout allocates nothing
+        run: dotnet benchmarks/Gooey.Benchmarks/bin/Release/net11.0/Gooey.Benchmarks.dll --allocations
+
       - name: Check that the build enforces the code style
         shell: pwsh
         run: ./eng/Test-StyleEnforcement.ps1
@@ -121,3 +125,24 @@ jobs:
           }
 
           ./eng/Measure-TokenStream.ps1 @arguments
+
+      # The benchmarks run in the JIT, as BenchmarkDotNet needs, so they are published for it and not for NativeAOT.
+      - name: Publish the layout benchmarks
+        if: success() || failure()
+        run: dotnet publish benchmarks/Gooey.Benchmarks/Gooey.Benchmarks.csproj --configuration Release --output artifacts/benchmarks
+
+      # A base commit from before the benchmarks existed has nothing to compare with.
+      - name: Measure the layout benchmarks against the base commit
+        if: success() || failure()
+        timeout-minutes: 40
+        shell: pwsh
+        run: |
+          $arguments = @{ Executable = 'artifacts/benchmarks/Gooey.Benchmarks.dll'; Runner = 'github-windows-2025' }
+          $project = "$env:RUNNER_TEMP/base/benchmarks/Gooey.Benchmarks/Gooey.Benchmarks.csproj"
+          if (Test-Path $project) {
+            dotnet publish $project --configuration Release --output artifacts/base-benchmarks
+            if ($LASTEXITCODE -ne 0) { throw "Publishing the benchmarks of the base commit failed." }
+            $arguments.BaseExecutable = 'artifacts/base-benchmarks/Gooey.Benchmarks.dll'
+          }
+
+          ./eng/Measure-Layout.ps1 @arguments

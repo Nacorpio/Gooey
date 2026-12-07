@@ -44,7 +44,7 @@ await foreach (var token in model.StreamAsync(prompt))
     reply.Value = text.Append(token).ToString();
 ```
 
-One streamed token updates one text Element: only that Text is shaped again and only its region is redrawn. The token stream Scenario checks this on every change (see `07-frame-loop.md`). A reply is one line today; line breaking, and a Chat List around it, arrive later in M3.
+One streamed token updates one text Element: only that Text is shaped again and only its region is redrawn. The token stream Scenario checks this on every change (see `07-frame-loop.md`). A reply wraps into lines at the width its layout gives it, and the Chat List around it can be a virtualized list (see the guide to Elements); the Chat List Component itself is planned.
 
 ## Binding a Signal to an Element
 

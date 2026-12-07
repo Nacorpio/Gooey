@@ -216,3 +216,28 @@ dotnet publish scenarios/Gooey.Scenarios/Gooey.Scenarios.csproj -c Release -r wi
 ```
 
 A growing reply is the one thing that allocates: its glyph array doubles when it runs out of room, twice in the measured 10 seconds.
+
+## Layout benchmarks
+
+Layout has its own gate, measured in isolation on dense trees (ADR-0012). The BenchmarkDotNet app `benchmarks/Gooey.Benchmarks` builds each tree once and then lays it out again in a loop, over one fake monospace font and a backend that draws nothing, so that what is measured is Gooey and not DirectWrite or a GPU. A measurement is one frame, which is the smallest unit the public API can run, so it includes placing the Elements and writing the draw list around the layout.
+
+| Benchmark | Tree |
+| --- | --- |
+| `StackLayoutBenchmarks.Relayout` | a column of 1,000 rows of 10 Boxes, 11,001 Elements |
+| `FlexLayoutBenchmarks.Relayout` | 100 wrapping flex rows of 40 growing and shrinking Boxes, 4,101 Elements |
+| `WrappedTextBenchmarks.Relayout`, `RelayoutAtANewWidth` | 300 paragraphs of 300 characters; the second changes the width, so every Text breaks into lines again |
+| `PositioningBenchmarks.Relayout` | 3,000 Boxes, a third relative and a tenth absolute with a z-index |
+| `VirtualListBenchmarks.Relayout`, `Scroll` | a list of 100,000 items; `Scroll` moves the view so that rows come and go |
+
+| Gate | Limit | Judged by |
+| --- | --- | --- |
+| Allocations of a frame that lays out a tree again | 0 bytes | `eng/Measure-Layout.ps1` on every benchmark, and `Gooey.Benchmarks.dll --allocations` in the build job, which takes seconds |
+| Mean time of each benchmark | the baseline of the runner type plus its tolerance (25 %) | `eng/Measure-Layout.ps1` |
+| Mean time of each benchmark against the base commit, on the same machine | at most 15 % slower | `eng/Measure-Layout.ps1 -BaseExecutable` |
+
+```powershell
+dotnet publish benchmarks/Gooey.Benchmarks/Gooey.Benchmarks.csproj -c Release -o artifacts/benchmarks
+./eng/Measure-Layout.ps1 -Executable artifacts/benchmarks/Gooey.Benchmarks.dll -Runner reference
+```
+
+The script runs the app in rounds, takes the median of each benchmark's mean, and prints the lines to store in `eng/performance-baselines.json` for a runner type that has none yet. The benchmarks run in the JIT, as BenchmarkDotNet needs, so the app is published without NativeAOT.
