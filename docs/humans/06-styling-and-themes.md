@@ -85,7 +85,7 @@ var lighter = (accent.ToOkLch() with { L = 0.8f }).ToColor();
 var vivid = new DisplayP3(1f, 0f, 0f).ToColor();
 ```
 
-Each space is a small struct with a `ToColor()` method; `Color` has the matching `To…()` methods. `Contrast` and OKLab gradients come in later tickets of the color spec.
+Each space is a small struct with a `ToColor()` method; `Color` has the matching `To…()` methods. OKLab gradients come in a later ticket of the color spec.
 
 ### Keeping the space an author wrote
 
@@ -104,3 +104,20 @@ if (!CssColor.TryParse("rgb(1 2)", out _, out var error))
 ```
 
 It reads hex of 3, 4, 6 and 8 digits, `rgb()`, `hsl()`, `oklab()`, `oklch()` and `color()` with `display-p3` or `srgb`, in the legacy syntax with commas and the modern syntax with spaces and a slash, with `deg`, `grad`, `rad`, `turn` and `none`. Color names are not read. Text that is not a color is refused with a message that names the problem, never read as a wrong color. Like CSS, `rgb()` and the alpha are clamped to 0 to 1; `color()` and the other functions are not, so wide-gamut values survive. Writing gives the fewest digits that read back as the same `float`s: hex when every channel is an 8-bit value, `rgb()` with decimals for another sRGB color, `color(srgb …)` outside the gamut, and the function of the space for the others. CSS has no hue, saturation and value, so an `Hsv` is written as sRGB.
+
+### Contrast
+
+`Contrast` is the one calculation that the Contrast Checker, the Contrast Overlay and Theme validation share. Colors are taken as they display: channels outside 0 to 1 are clipped, and a text color with an alpha is first composited over the background in gamma sRGB. The background is treated as opaque.
+
+```csharp
+var text = CssColor.ParseColor("#767676");
+
+var wcag = Contrast.Wcag(text, Color.White);
+Console.WriteLine($"{wcag.Ratio:F2}:1");                  // 4.54:1, the same with the colors swapped.
+Console.WriteLine(wcag.PassesAaForNormalText);            // True, needs 4.5.
+Console.WriteLine(wcag.PassesAaaForLargeText);            // True, needs 4.5. AAA for normal text needs 7.
+
+var lc = Contrast.Apca(text, Color.White);                // 71.57: positive for dark text on a light background.
+```
+
+`Wcag` is the standard (WCAG 2.2), and its ratio is not rounded before it is compared with a threshold. `Apca` is **informational**: APCA is a candidate for WCAG 3 and not yet a standard, so nothing should fail on it alone. It gives a signed Lc (negative for light text on a dark background) that depends on which color is the text, and it is 0 when two colors are too close to tell apart.
