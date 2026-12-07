@@ -1098,6 +1098,10 @@ _Avoid_: RGBA, color value, brush
 A way of numbering colors, such as sRGB, Display P3, OKLab or OKLCH, that `Color` converts to and from.
 _Avoid_: Color model, color mode
 
+**Authored Color**:
+A color together with the Color Space it was written in, such as `oklch(70% 0.1 200)`. It converts to the canonical `Color` and keeps its space for the parser, the formatter and the Color Picker; Elements and Styles store a `Color`.
+_Avoid_: Spatial color, color value
+
 **Swatch Set**:
 A named list of colors, optionally named and grouped, from the Theme, the document or recent colors.
 _Avoid_: Palette, color list
