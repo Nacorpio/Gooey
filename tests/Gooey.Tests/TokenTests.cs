@@ -109,6 +109,113 @@ public sealed class TokenTests
         await Assert.That(allocated).IsEqualTo(0L);
     }
 
+    /// <summary>Checks that a Component reads the value that the Theme of its window sets.</summary>
+    [Test]
+    public async Task A_component_reads_the_value_the_theme_of_its_window_sets()
+    {
+        var gpu = new RecordingGpuBackend();
+        var registry = new TokenRegistry();
+        var accent = registry.Declare("color.accent", Color.Black, "The accent.");
+        var green = new Color(0f, 1f, 0f);
+        using var scene = new Scene(gpu, EnvironmentValues.Empty.With(Theme.Create(registry).With(accent, green)));
+
+        scene.Window.Mount(static (setup, token) => setup.AddBox(new Rect(0f, 0f, 8f, 8f), setup.Read(token)), accent);
+        scene.RenderFrames();
+        var quads = gpu.LastFrame.Quads.ToArray();
+
+        await Assert.That(quads.Length).IsEqualTo(1);
+        await Assert.That(quads[0].Color).IsEqualTo(green);
+    }
+
+    /// <summary>Checks that overriding one Token changes only the Elements that read it.</summary>
+    [Test]
+    public async Task Overriding_one_token_changes_only_the_elements_that_read_it()
+    {
+        var registry = new TokenRegistry();
+        var accent = registry.Declare("color.accent", Color.Black, "The accent.");
+        var surface = registry.Declare("color.surface", Color.White, "The surface.");
+        var baseTheme = Theme.Create(registry);
+        var red = new Color(1f, 0f, 0f);
+
+        var before = Draw(registry, baseTheme, accent, surface);
+        var after = Draw(registry, baseTheme.Derive().With(accent, red), accent, surface);
+
+        await Assert.That(before).IsEqualTo("(0,0,0) (1,1,1)");
+        await Assert.That(after).IsEqualTo("(1,0,0) (1,1,1)");
+    }
+
+    /// <summary>Checks that a Component with no Theme in its Environment gets the default of a Token, without failing.</summary>
+    [Test]
+    public async Task A_component_reads_a_default_where_the_environment_holds_no_theme()
+    {
+        var registry = new TokenRegistry();
+        var accent = registry.Declare("color.accent", new Color(0.5f, 0.5f, 0.5f), "The accent.");
+        var surface = registry.Declare("color.surface", Color.White, "The surface.");
+
+        var drawn = Draw(registry, null, accent, surface);
+
+        await Assert.That(drawn).IsEqualTo("(0.5,0.5,0.5) (1,1,1)");
+    }
+
+    /// <summary>Checks that reading a Token through a Theme in the Environment allocates nothing after the Component is mounted.</summary>
+    [Test]
+    public async Task Reading_through_a_theme_in_the_environment_allocates_nothing()
+    {
+        var registry = new TokenRegistry();
+        var radius = registry.Declare("radius.md", 6f, "The radius.");
+        var gpu = new RecordingGpuBackend();
+        using var scene = new Scene(gpu, EnvironmentValues.Empty.With(Theme.Create(registry).Derive().With(radius, 10f)));
+        ComponentSetup? kept = null;
+        scene.Window.Mount(
+            (setup, _) =>
+            {
+                kept = setup;
+
+                return setup.AddBox(new Rect(0f, 0f, 1f, 1f), Color.Black);
+            },
+            0);
+        Read(kept!, radius, 8);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var sum = Read(kept!, radius, 10_000);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        await Assert.That(sum).IsEqualTo(100_000f);
+        await Assert.That(allocated).IsEqualTo(0L);
+    }
+
+    /// <summary>Helper: draws two Boxes, one in each color Token, in a window with a Theme.</summary>
+    /// <param name="registry">The registry of the Tokens.</param>
+    /// <param name="theme">The Theme the window provides, or <see langword="null"/> for none.</param>
+    /// <param name="first">The Token of the first Box.</param>
+    /// <param name="second">The Token of the second Box.</param>
+    /// <returns>The colors of the Boxes in drawing order, as <c>(r,g,b)</c> separated by a space.</returns>
+    private static string Draw(TokenRegistry registry, Theme? theme, Token<Color> first, Token<Color> second)
+    {
+        var gpu = new RecordingGpuBackend();
+        using var scene = new Scene(gpu, theme is null ? null : EnvironmentValues.Empty.With(theme));
+
+        scene.Window.Mount(static (setup, token) => setup.AddBox(new Rect(0f, 0f, 8f, 8f), setup.Read(token)), first);
+        scene.Window.Mount(static (setup, token) => setup.AddBox(new Rect(8f, 0f, 8f, 8f), setup.Read(token)), second);
+        scene.RenderFrames();
+
+        return string.Join(' ', gpu.LastFrame.Quads.ToArray().Select(static quad => $"({quad.Color.R},{quad.Color.G},{quad.Color.B})"));
+    }
+
+    /// <summary>Helper: reads a number Token over and over.</summary>
+    /// <param name="setup">The setup to read through.</param>
+    /// <param name="token">The Token.</param>
+    /// <param name="times">The number of reads.</param>
+    /// <returns>The sum of the values read.</returns>
+    private static float Read(ComponentSetup setup, Token<float> token, int times)
+    {
+        var sum = 0f;
+        for (var i = 0; i < times; i++)
+            sum += setup.Read(token);
+
+        return sum;
+    }
+
     /// <summary>Helper: reads a Token over and over.</summary>
     /// <param name="setup">The setup to read through.</param>
     /// <param name="token">The Token.</param>
@@ -138,10 +245,11 @@ public sealed class TokenTests
 
         /// <summary>Opens a window of 64 by 48 pixels.</summary>
         /// <param name="gpu">The backend the window renders with.</param>
-        public Scene(RecordingGpuBackend gpu)
+        /// <param name="environment">The values the app provides to the window, or <see langword="null"/> for none.</param>
+        public Scene(RecordingGpuBackend gpu, EnvironmentValues? environment = null)
         {
             _platform = new HeadlessPlatform { Fonts = new FakeFontSystem(), PictureDecoder = new NoPictures() };
-            Window = new Window(_platform, gpu, new WindowOptions("Tokens", new PixelSize(64, 48)));
+            Window = new Window(_platform, gpu, new WindowOptions("Tokens", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty });
         }
 
         /// <summary>Gets the window.</summary>

@@ -57,18 +57,34 @@ static Element Swatch(ComponentSetup setup, Token<Color> token) =>
 
 `Read` allocates nothing and returns the Token's default until a Theme sets it. Declaring a name twice, or a name that is not lowercase and dotted, fails with a message that names the Token. `registry.Tokens` lists every Token, which is what the schema of a Theme is generated from.
 
+## Themes inherit and override Tokens
+
+A `Theme` is a set of Token values. It names a base Theme and overrides only some Tokens; every other Token takes the base value, so a Token that a later Gooey version adds reaches every existing Theme without breaking it (ADR-0014). A Theme never changes: `With` and `Derive` make a new one.
+
+```csharp
+var baseTheme = Theme.Create(registry);                 // Sets no Token: every Token has its default.
+var rounded = baseTheme.Derive().With(radius, 10f);     // Inherits from baseTheme, overrides one Token.
+
+using var window = new Window(platform, gpu, new WindowOptions("App", size)
+{
+    Environment = EnvironmentValues.Empty.With(rounded),
+});
+```
+
+```mermaid
+flowchart LR
+    Base["baseTheme<br/>accent, radius.md = defaults"] --> Rounded["rounded<br/>radius.md = 10"]
+    Rounded --> Table["Flat table<br/>one slot per Token"]
+    Table --> Read["setup.Read(radius)<br/>an array read, no allocation"]
+```
+
+A Theme resolves once, when it is made: it keeps a flat table with one slot for each Token, with the values of its base already copied in. `setup.Read(token)` takes the nearest `Theme` from the Environment and reads one slot, with no search by name and no allocation (ADR-0005). Without a Theme in the Environment every Token reads its default, so an app that provides none still draws. Overriding one Token changes only the Elements that read it. A value of the wrong type is refused with a message that names the Token and both types, and a Token that another `TokenRegistry` declared is refused by name.
+
 ## Example
 
 ```csharp
-// Planned API.
-var theme = Theme.FromBase(Themes.Default) with
-{
-    Tokens =
-    {
-        ["color.accent"] = Color.Parse("#2E7D32"),
-        ["radius.md"] = 10,
-    },
-};
+// Planned API for Style Variants; Tokens and Themes above are real.
+var theme = Theme.Create(registry).Derive().With(accent, Color.Parse("#2E7D32")).With(radius, 10f);
 
 Button.Create(new() { Label = "Delete", Variant = "danger", OnInvoke = Commands.Message.Delete });
 ```

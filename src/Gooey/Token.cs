@@ -22,11 +22,15 @@ public sealed class Token<T> : IToken
     where T : notnull
 {
     /// <summary>Creates a Token.</summary>
+    /// <param name="registry">The registry that declares the Token.</param>
+    /// <param name="index">The position of the Token in the registry, from <c>0</c>.</param>
     /// <param name="name">The name, already checked.</param>
     /// <param name="defaultValue">The value when no Theme sets the Token.</param>
     /// <param name="description">What the Token is for.</param>
-    internal Token(string name, T defaultValue, string description)
+    internal Token(TokenRegistry registry, int index, string name, T defaultValue, string description)
     {
+        Registry = registry;
+        Index = index;
         Name = name;
         Default = defaultValue;
         Description = description;
@@ -34,6 +38,12 @@ public sealed class Token<T> : IToken
 
     /// <inheritdoc/>
     public string Name { get; }
+
+    /// <summary>Gets the registry that declares the Token.</summary>
+    internal TokenRegistry Registry { get; }
+
+    /// <summary>Gets the position of the Token in its registry, which is where a Theme keeps its value.</summary>
+    internal int Index { get; }
 
     /// <summary>Gets the value the Token has when no Theme sets it.</summary>
     public T Default { get; }

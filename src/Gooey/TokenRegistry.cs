@@ -47,7 +47,6 @@ public sealed class TokenRegistry
         if (!IsValidName(name))
             throw new ArgumentException($"The Token name '{name}' is not in lowercase dotted form, such as 'color.accent'.", nameof(name));
 
-        var token = new Token<T>(name, defaultValue, description);
         lock (_gate)
         {
             foreach (var existing in _tokens)
@@ -56,10 +55,26 @@ public sealed class TokenRegistry
                     throw new ArgumentException($"A Token named '{name}' is already declared, as a {existing.ValueType.Name}.", nameof(name));
             }
 
+            var token = new Token<T>(this, _tokens.Length, name, defaultValue, description);
             _tokens = [.. _tokens, token];
+
+            return token;
+        }
+    }
+
+    /// <summary>Finds the position of a Token in this registry.</summary>
+    /// <param name="token">The Token.</param>
+    /// <returns>The position from <c>0</c>, or <c>-1</c> when this registry did not declare <paramref name="token"/>.</returns>
+    internal int IndexOf(IToken token)
+    {
+        var tokens = _tokens;
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            if (ReferenceEquals(tokens[i], token))
+                return i;
         }
 
-        return token;
+        return -1;
     }
 
     /// <summary>Checks that a name is in lowercase dotted form.</summary>
