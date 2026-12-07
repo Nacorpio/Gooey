@@ -143,6 +143,20 @@ public sealed class MarkdownIncrementalTests
         await Assert.That(parser.Blocks.Single().Text).IsEqualTo("again");
     }
 
+    /// <summary>Checks that a parser that is reset in the middle of a fenced code block and an unfinished line parses the next document as a new parser does.</summary>
+    [Test]
+    public async Task A_parser_reset_in_the_middle_of_a_block_parses_like_a_new_one()
+    {
+        var parser = new MarkdownParser();
+        parser.Append("> ```\n> code\n  - half a li");
+        parser.Reset();
+
+        parser.Append(Sample);
+        parser.Complete();
+
+        await Assert.That(MarkdownTestSupport.Dump(parser)).IsEqualTo(Dump(Sample, Sample.Length));
+    }
+
     /// <summary>Checks that completing a parser closes every block, including nested ones.</summary>
     [Test]
     public async Task Completing_a_parser_closes_every_block()

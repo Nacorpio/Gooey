@@ -9,7 +9,7 @@ Blocked by: core-framework 01 (solution and CI)
 - [x] Appending text re-parses only the open block; closed blocks are immutable and keep their identity.
 - [x] All CommonMark block structures parse: paragraphs, ATX and setext headings, thematic breaks, block quotes, lists, indented and fenced code blocks, HTML blocks (kept as raw text) and link reference definitions.
 - [ ] The CommonMark spec tests for block structure pass, with Markdig as the reference where the spec is unclear.
-- [x] Appending allocates 0 bytes in steady state, and the parser works under NativeAOT.
+- [ ] Appending allocates 0 bytes in steady state, and the parser works under NativeAOT. (Partly done: extending an open block whose buffer has room allocates nothing and a one-off NativeAOT publish worked. Opening and closing a block, growing a buffer and `MarkdownBlock.Text` on an open block still allocate, appends of tokens that do not end a line are not covered, and CI does not publish the parser under NativeAOT.)
 - [x] Parsing a document in one piece and in many small appends gives the same result, checked by a test that splits the CommonMark examples at every position.
 
 ## Notes (2026-12-07)
