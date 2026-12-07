@@ -8,6 +8,6 @@ Blocked by: 04
 
 - [ ] A public `IReviewStore` Strategy reads and writes records, summaries and images; the file store is the default.
 - [ ] The file store writes to `Reviews/<Component>/<version-hash>/` next to the Component's source.
-- [ ] `.gitattributes` stores `Reviews/**/*.png` through Git LFS.
+- [ ] `.gitattributes` stores `Reviews/**/*.png` through Git LFS, except `pull-request.png`, which stays a regular file so pull request pages show it.
 - [ ] The store finds the latest approved record for a Component and the record a new review follows.
 - [ ] Tests use an in-memory store, plus one test of the file store against a temporary folder.
