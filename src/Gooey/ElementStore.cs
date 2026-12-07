@@ -521,6 +521,8 @@ internal sealed partial class ElementStore
             for (var i = _firstChild[None]; i != None; i = Following(i))
                 WriteElement(i, quads, ref quad, runs, ref run, glyphs, ref glyph, images);
 
+            (DrawnBoxCount, DrawnGlyphRunCount, DrawnGlyphCount) = (quad, run, glyph);
+
             return;
         }
 
@@ -530,6 +532,8 @@ internal sealed partial class ElementStore
 
         for (var p = 0; p < _paintCount; p++)
             WriteElement(_paintOrder[p], quads, ref quad, runs, ref run, glyphs, ref glyph, images);
+
+        (DrawnBoxCount, DrawnGlyphRunCount, DrawnGlyphCount) = (quad, run, glyph);
     }
 
     /// <summary>Writes the draw list entries of one Element, whose origin and size are those of this draw list.</summary>
@@ -662,9 +666,20 @@ internal sealed partial class ElementStore
     /// <returns>Its first child, or the next sibling of it or of its closest ancestor that has one, or <see cref="None"/> after the last Element.</returns>
     private int Following(int index)
     {
-        if (_firstChild[index] != None)
-            return _firstChild[index];
+        var next = _firstChild[index] != None ? _firstChild[index] : AfterSubtree(index);
 
+        // A hidden Element is never reached, so neither is anything below it.
+        while (_hiddenCount > 0 && next != None && _hidden[next])
+            next = AfterSubtree(next);
+
+        return next;
+    }
+
+    /// <summary>Gets the Element that follows a subtree in tree order.</summary>
+    /// <param name="index">The index of the top of the subtree.</param>
+    /// <returns>The next sibling of the Element or of its closest ancestor that has one, or <see cref="None"/> after the last Element.</returns>
+    private int AfterSubtree(int index)
+    {
         while (index != None && _nextSibling[index] == None)
             index = _parent[index];
 

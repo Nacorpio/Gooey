@@ -27,14 +27,16 @@ Two rules follow, and layouts must respect them. `Arrange` cannot rely on `Measu
 
 ## Virtualization
 
-Virtualization (ADR-0019) is not built yet. It fits because a layout never holds children, only a count and an index:
+Virtualization (ADR-0019) is built (ticket 30), on the shape this ADR first sketched. A layout never holds children, only a count and an index, so a virtualized Element reports its items as `LayoutChildren.Count` and the framework builds the child of an item when a layout first reads that index. What it learned from building it:
 
-- A virtualizing container reports the number of items as `LayoutChildren.Count`, and the framework mounts the child of an item when the layout first reads that index. Children that a pass does not read are unmounted and their storage reused. A layout that reads every index gets every item, so only a virtualizing layout is cheap on such a container.
-- Mounting inside a pass is the framework's own change, so it must lift the rule above for that one subtree, and shape its Texts before the layout measures them.
-- What a virtualizing layout needs beyond sizes (the visible range of the scrolling ancestor, the anchor that keeps the view still) arrives as new members of `LayoutChildren`. Adding members breaks no existing layout (ADR-0023).
-- Estimated and measured item sizes are state of the layout instance.
+- **`IsVirtual`, `Viewport` and `ScrollBy` are the whole addition to `LayoutChildren`.** `Viewport` is the part of the Element that can be seen, measured from its top: the view of the nearest scrolling ancestor, or the client area when none scrolls. `ScrollBy` moves that ancestor, which is how a layout keeps the item at the top of the view at the same pixel when what is above it turns out larger or smaller than estimated. No existing layout changed (ADR-0023).
+- **Reading the children is what builds them, so a layout decides what exists.** `VirtualListLayout` reads only the items between the view, less and plus a margin. It is written on the protocol alone and keeps the estimated and measured heights as state of its instance, as the section planned, in a Fenwick tree so the top of any of 100,000 items costs a few additions. A layout that keeps such state implements `IVirtualizingLayout`, whose one method hears each insert, removal and move before the layout runs again.
+- **A Component is reused, not run again.** Building a Component allocates, so scrolling 100,000 items could not stay at 0 bytes if every item scrolled in were mounted. The virtualized Component receives a `VirtualItem<T>` of two Signals (the item and its index) and binds to them, and a child that scrolls out is kept, hidden, until another item needs it, when the framework writes the Signals. The number of Components that ever run is the number of children in view at once. A reused child is the one farthest from the item that needs it among those the layout has not read in the pass, so scrolling takes the child that left the view.
+- **Mounting inside a pass lifts the rule for one subtree.** The window refuses changes while a layout runs. Building or rebinding a child is the framework's own change, so for that call (and no other) the window accepts it, a change below a virtualized Element does not invalidate that Element's layout (it is running, and measures the child next), and the Texts of the child are shaped before the layout measures them.
+- **The pass goes over virtualized Elements again.** After the queue is empty, each virtualized Element whose view changed since it arranged is arranged again, and one whose items made it another size is measured again, so that the layouts above place what follows it. This repeats at most eight times, and settles in two, because an item is measured once. A scroll offset that changes marks the pass as pending, so a scrolled frame builds the items it brings into view and nothing else.
+- **A hidden child is not part of the tree walk.** A child kept for later is skipped by the draw list, the damage walk and the content size of the scroller, and the frame packet is as long as what was drawn, not as long as the number of Elements that exist.
 
-Ticket 30 confirms or revises this section.
+What is not built: a variable number of columns, a grid, sticky headers inside a virtualized list, and keeping the scroll position when the first items are removed above a view. They need nothing from the protocol that is not there, but each needs a layout of its own.
 
 ## What later layout work adds
 

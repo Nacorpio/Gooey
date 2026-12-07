@@ -28,4 +28,17 @@ public sealed partial class ComponentSetup
 
         return group;
     }
+
+    /// <inheritdoc cref="Element.MountVirtual"/>
+    /// <summary>Shows one child Component for each item of a Signal Collection, where this Component is mounted, but builds only the children in view.</summary>
+    public Element MountVirtual<TItem>(SignalCollection<TItem> items, Component<VirtualItem<TItem>> component, IVirtualizingLayout? layout = null)
+    {
+        VerifyRunning();
+
+        using var claim = HotReload.IsSupported ? HandOverEmptied() : default;
+        var group = _window.MountVirtualIn(_parent, items, component, layout, Environment);
+        Track(group);
+
+        return group;
+    }
 }

@@ -8,6 +8,23 @@ public sealed partial class Window
     /// <summary>Whether a layout pass is running, during which the window must not change.</summary>
     private bool _isLayingOut;
 
+    /// <summary>Whether a virtualized Element is building the child of an item during a layout pass, which is the framework's own change to its subtree.</summary>
+    private bool _isRealizing;
+
+    /// <summary>Lets the framework change the subtree of a virtualized Element while its layout runs.</summary>
+    /// <returns>What <see cref="_isRealizing"/> was, to give back to <see cref="EndRealizing"/>.</returns>
+    internal bool BeginRealizing()
+    {
+        var was = _isRealizing;
+        _isRealizing = true;
+
+        return was;
+    }
+
+    /// <summary>Ends what <see cref="BeginRealizing"/> began.</summary>
+    /// <param name="was">What <see cref="BeginRealizing"/> returned.</param>
+    internal void EndRealizing(bool was) => _isRealizing = was;
+
     /// <summary>Gets or sets the layout of the window, which places the children of the window in its client area. The default is <see langword="null"/>: they stay where they are put.</summary>
     /// <remarks>
     /// <para>The layout arranges its children in the size of the window, and again after each resize. See <see cref="Element.Layout"/>.</para>

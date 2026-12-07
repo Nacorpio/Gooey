@@ -65,6 +65,44 @@ public readonly partial struct Element
     /// <exception cref="InvalidOperationException">The Element was removed, a child Component did not add exactly one Element and return it, or the method is called from a thread other than the UI thread.</exception>
     public Element MountEach<TItem>(SignalCollection<TItem> items, Component<TItem> component) => _window.MountEachIn(_id, items, component);
 
+    /// <summary>Shows one child Component inside the Element for each item of a Signal Collection, but builds only the children in view.</summary>
+    /// <typeparam name="TItem">The type of the items.</typeparam>
+    /// <param name="items">The collection. The Elements react to each insert, removal and move on their own.</param>
+    /// <param name="component">The Component of one item, which binds what it adds to the Signals of its <see cref="VirtualItem{TItem}"/>.</param>
+    /// <param name="layout">The layout of the returned Group, or <see langword="null"/> for a <see cref="VirtualListLayout"/>. It decides which items are built, by the indices it reads.</param>
+    /// <returns>The Group that holds the children, with the layout.</returns>
+    /// <remarks>
+    /// <para>
+    /// Only the items a layout reads become children, so a list of 100,000 items costs what the items in view cost. A child
+    /// that scrolls out of view is kept, hidden, and shows another item when one scrolls in, so a Component runs only for
+    /// as many children as are in view at once, and scrolling allocates nothing once they are built.
+    /// </para>
+    /// <para>
+    /// Put the Group inside an Element that scrolls (<see cref="Overflow.Scroll"/>): the layout builds the items that are
+    /// within its view. Without one, it builds those within the client area of the window.
+    /// </para>
+    /// <para>The returned Group holds only these children: add other Elements beside it, not inside it.</para>
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// static Element Row(ComponentSetup setup, VirtualItem&lt;Message&gt; item)
+    /// {
+    ///     var row = setup.AddBox(new Rect(0f, 0f, 0f, 24f), Color.White);
+    ///     var text = row.AddText(new Point(8f, 4f), "", new Font("Segoe UI", 12f), Color.Black);
+    ///     ((Element)text).Bind(item.Item, text, static (text, message) =&gt; text.Content = message.Body);
+    ///
+    ///     return row;
+    /// }
+    ///
+    /// var scroller = window.AddBox(new Rect(0f, 0f, 400f, 600f), Color.White);
+    /// scroller.Overflow = Overflow.Scroll;
+    /// var list = scroller.MountVirtual(messages, Row);
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="component"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, a child Component did not add exactly one Element and return it, or the method is called from a thread other than the UI thread.</exception>
+    public Element MountVirtual<TItem>(SignalCollection<TItem> items, Component<VirtualItem<TItem>> component, IVirtualizingLayout? layout = null) => _window.MountVirtualIn(_id, items, component, layout);
+
     /// <summary>Moves the Element, with its subtree, to just before one of its siblings, without running any Component again.</summary>
     /// <param name="sibling">The sibling the Element is drawn just before afterwards. Moving an Element before itself does nothing.</param>
     /// <exception cref="ArgumentException"><paramref name="sibling"/> has another parent or belongs to another window.</exception>

@@ -98,7 +98,7 @@ Rect local = button.Bounds;               // Still at (32, 0) of the toolbar.
 
 ## Layout
 
-A **Layout** places the children of a window or an Element. Without one, children stay where they are put. Two Layouts are built in: `StackLayout` places children one after another along one axis, and `FlexLayout` (below) does what CSS flexbox does. A Text breaks into lines through the same protocol (below). Positioning, scrolling and the virtualized list build on it in later tickets (ADR-0028).
+A **Layout** places the children of a window or an Element. Without one, children stay where they are put. Two Layouts are built in: `StackLayout` places children one after another along one axis, and `FlexLayout` (below) does what CSS flexbox does. A Text breaks into lines through the same protocol (below). Positioning, scrolling and the virtualized list build on it (ADR-0028).
 
 ```csharp
 window.Layout = new StackLayout();                          // The window's size reaches it, also after a resize.
@@ -334,6 +334,50 @@ flowchart LR
 - A fixed Element escapes the clips of its ancestors, and an absolute one is clipped by the Elements down from its reference.
 - A sticky Element keeps its `Offsets` from the edge of the nearest scrolling ancestor while its parent is in view, and leaves with the end of the parent. Its place from before the last frame is what `WindowPosition` reads.
 - Not built: scroll chaining, snapping, scrollbars, overscroll, and wheel, drag and keyboard scrolling, which arrive with input.
+
+## Virtualized lists
+
+A list of 100,000 items builds only the items in view. `MountVirtual` is `MountEach` for a long list: the Component of an item runs for as many children as fit in the view, and a child that scrolls out is reused for an item that scrolls in.
+
+```csharp
+static Element Row(ComponentSetup setup, VirtualItem<Message> item)
+{
+    var row = setup.AddBox(new Rect(0f, 0f, 0f, 24f), Color.White);
+    var text = row.AddText(new Point(8f, 4f), "", new Font("Segoe UI", 12f), Color.Black);
+
+    // The Component runs once for this child, and the Signal changes each time it shows another item.
+    ((Element)text).Bind(item.Item, text, static (text, message) => text.Content = message.Body);
+
+    return row;
+}
+
+var scroller = window.AddBox(new Rect(0f, 0f, 400f, 600f), Color.White);
+scroller.Overflow = Overflow.Scroll;
+
+var layout = new VirtualListLayout { EstimatedItemHeight = 24f };
+var list = scroller.MountVirtual(messages, Row, layout);   // 'messages' is a SignalCollection<Message>.
+
+layout.ScrollToItem(list, 5000);                           // Item 5000 is at the top of the view.
+```
+
+```mermaid
+flowchart TD
+    Scroll["ScrollOffset changes<br/>or the view is resized"] --> View["Viewport of the list:<br/>the view of the scrolling ancestor"]
+    View --> Layout["VirtualListLayout.Arrange reads<br/>only the items in view and a margin"]
+    Layout -->|"children[i]"| Realize{"Child for item i?"}
+    Realize -->|"shown"| Keep["Use it"]
+    Realize -->|"no"| Reuse["Reuse a hidden child, or the one<br/>that left the view farthest away,<br/>and write its Item and Index Signals"]
+    Layout --> Measure["Measure each: record the height"]
+    Measure --> Anchor["Items above the view differ from the estimate?<br/>ScrollBy the difference"]
+    Anchor --> Release["Children no layout read are hidden<br/>and wait for another item"]
+```
+
+- The list is as large as its items: the estimate for each item that was never built, and its height for those that were. The scroller shows the whole list, and the item at the top of the view stays at the same pixel when items above it are measured.
+- Insert, removal and move on the collection are followed on their own. The layout keeps the heights it measured with the right items, and the children show their items again at the next frame.
+- A virtualized Component binds to the Signals of its `VirtualItem` instead of reading its item once, because it runs once for a child and the child shows many items. What it reads from the item at the start is that of the first item it showed.
+- Scrolling allocates 0 bytes once the children are built. Elements, their storage and their Components are reused; the Signals are written, which allocates nothing.
+- The layout is the seam: `VirtualListLayout` reads `LayoutChildren.Viewport` and calls `ScrollBy`, and an Extension writes a grid or a tree the same way. A layout that keeps what it learned about items implements `IVirtualizingLayout` to hear each edit.
+- Not built: a grid of tiles, sticky headers inside the list, wheel and keyboard scrolling (they arrive with input), and keeping the position when items above the view are removed.
 
 ## Images
 
