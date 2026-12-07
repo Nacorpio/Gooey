@@ -203,6 +203,33 @@ public sealed class Theme
         return Read(Table(variant), token);
     }
 
+    /// <summary>Reads the value of a Token in a Variant, only when the Theme or a base Theme sets it.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="token">The Token.</param>
+    /// <param name="variant">The Variant.</param>
+    /// <param name="value">The value, or the Token's default when none is set.</param>
+    /// <returns><see langword="true"/> when the Theme or a base Theme sets the Token, for the Variant or for every Variant. This tells a Theme that styles something from one that leaves it at the default.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    public bool TryGet<T>(Token<T> token, ThemeVariant variant, out T value)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(token);
+
+        VerifyOwns(token);
+        var values = Table(variant);
+        if (token.Index < values.Length && values[token.Index] is { } set)
+        {
+            value = (T)set;
+
+            return true;
+        }
+
+        value = token.Default;
+
+        return false;
+    }
+
     /// <summary>Gets the resolved values of a Variant.</summary>
     /// <param name="variant">The Variant.</param>
     /// <returns>The values of the Variant, or those of no Variant when neither this Theme nor a base Theme defines it.</returns>

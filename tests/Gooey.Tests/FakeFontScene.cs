@@ -14,7 +14,7 @@ public sealed class FakeFontScene : IDisposable
     /// <param name="environment">The values the app provides to the window, or <see langword="null"/> for none.</param>
     public FakeFontScene(RecordingGpuBackend gpu, EnvironmentValues? environment = null)
     {
-        _platform = new HeadlessPlatform { Fonts = new FakeFontSystem().Install("Fake", static _ => true, 600, 800, 200), PictureDecoder = new NoPictures() };
+        _platform = new HeadlessPlatform { Fonts = new FakeFontSystem().Install("Fake", static _ => true, 600, 800, 200).Install("Fake Bold", static _ => true, 700, 800, 200), PictureDecoder = new NoPictures() };
         Window = new Window(_platform, gpu, new WindowOptions("Scene", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty });
     }
 

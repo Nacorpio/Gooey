@@ -597,6 +597,7 @@ internal sealed partial class ElementStore
         GrowMinimums(capacity);
         GrowFlowDirections(capacity);
         GrowPositioning(capacity);
+        GrowTextInheritance(capacity);
     }
 
     /// <summary>Records why layout must run again.</summary>

@@ -166,6 +166,57 @@ flowchart LR
 
 Building a table is the only work, and it happens when a Theme or Variant is first asked for, not per Element and never per frame: a thousand Buttons share one table, and a Theme change builds one. A state change reads one row and writes the properties of one Element, so it allocates nothing and damages only that Element. There are no selectors that reach other Elements (ADR-0019): a Part Style describes only its own Part.
 
+## Style Variants
+
+A Style Variant is a named look of a Component, such as primary or danger. The Component's author declares which exist, and each Theme decides how they look, so a Theme can restyle a Variant without any code.
+
+```csharp
+public static class ButtonVariants
+{
+    public static StyleVariant Danger { get; } = new("danger");   // The IDE lists them; a typo does not compile.
+}
+
+static readonly PartStyle ButtonRoot = PartStyle.Create("Button.Root")
+    .WithFill(Tokens.Surface)
+    .WithFill(InteractionState.Hover, Tokens.SurfaceHover)
+    .WithVariant(ButtonVariants.Danger, static variant => variant
+        .WithFill(Tokens.DangerSurface)                       // button.danger.surface
+        .WithFill(InteractionState.Hover, Tokens.DangerHover));
+
+var styler = setup.Style(box, ButtonRoot, ButtonVariants.Danger);
+styler.Variant = StyleVariant.Default;                           // Chosen when created, or changed later.
+```
+
+A Variant only names Tokens; the Theme sets them (`theme.With(Tokens.DangerSurface, red)`), and Themes and Extensions can define more Variants than a Component exposes. A Variant replaces the properties and states it sets. Everything it leaves out, and every Variant a Theme does not style (or no Theme at all), keeps the Component's default look. A Variant the Part does not declare is reported once through `StyleDiagnostics.Reported`, with the Part and Variant names, and the default look is used.
+
+A Variant is part of the table lookup: Parts in one Variant share one `PartStyleTable`, so choosing a Variant reads a cached table and writes the properties that changed, and nothing is resolved per frame.
+
+## Inherited text properties
+
+As in CSS, the font and the text color inherit down the tree, and nothing else does. An Element sets them for the Texts below it, and a Text takes the value of the nearest Element above it that sets one, for each value alone.
+
+```csharp
+var card = window.AddBox(bounds, Color.White);
+card.TextFont = new Font("Segoe UI", 14f);
+card.TextColor = new Color(0.1f, 0.1f, 0.1f);
+
+var title = card.AddText(origin, "Inbox");                          // Takes both from the card.
+var warning = card.AddText(origin, "Full", new Font("Segoe UI", 14f), Color.Red);   // Own values: the card never changes them.
+title.Color = Color.Blue;                                           // Gives the Text a color of its own...
+title.ResetColor();                                                 // ...until it takes the card's again.
+```
+
+```mermaid
+flowchart TB
+    Window["Window"] --> Card["Card<br/>TextFont, TextColor"]
+    Card --> Title["Text (inherits both)"]
+    Card --> Inner["Box<br/>TextColor = red"]
+    Inner --> Note["Text (own font from Card,<br/>color from Inner)"]
+    Card --> Warning["Text with own values<br/>(never changes)"]
+```
+
+Values are resolved when a Text is created and when a value above it changes: setting `TextColor` walks the Texts below that read it once, passes over subtrees that set a value of their own, and allocates nothing. Only those Texts are redrawn. Clearing a value (`null`) hands the Texts the one from further up; a Text with no color above it is black, and a Text with no font above it is refused with a message that names `TextFont`. Fill, corner radius and size do not inherit.
+
 ## Example
 
 ```csharp

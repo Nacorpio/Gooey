@@ -494,6 +494,7 @@ public sealed partial class Window : IDisposable
     internal void SetTextFont(ElementId id, Font font)
     {
         VerifyUiThread();
+        Elements.KeepFont(id);
         if (font == Elements.Font(id))
             return;
 

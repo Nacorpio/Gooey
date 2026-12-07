@@ -176,6 +176,8 @@ internal sealed partial class ElementStore
         _content[index] = content;
         _font[index] = font;
         _face[index] = face;
+        _ownFont[index] = true;
+        _ownColor[index] = true;
         _wrapping[index] = TextWrapping.Wrap;
         _shaped[index] ??= new ShapedText();
         MarkForShaping(index);
@@ -738,6 +740,7 @@ internal sealed partial class ElementStore
         // A Group sets no position of its own, so what reuses this index must not find the old one.
         _bounds[index] = default;
         ClearLayout(index);
+        ClearTextInheritance(index);
 
         if (_kind[index] == ElementKind.Box)
         {

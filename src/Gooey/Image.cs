@@ -98,8 +98,12 @@ public readonly partial struct Image : IEquatable<Image>
     public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f) => _window.AddBoxTo(_id, bounds, fill, cornerRadius);
 
     /// <summary>Adds a Text as the last child of the Image.</summary>
-    /// <inheritdoc cref="Element.AddText"/>
+    /// <inheritdoc cref="Element.AddText(Point, string, Font, Color)"/>
     public Text AddText(Point origin, string content, Font font, Color color) => _window.AddTextTo(_id, origin, content, font, color);
+
+    /// <summary>Adds a Text that takes its font and color from the Elements above it, as the last child of the Image.</summary>
+    /// <inheritdoc cref="Element.AddText(Point, string)"/>
+    public Text AddText(Point origin, string content) => _window.AddInheritingTextTo(_id, origin, content);
 
     /// <summary>Adds an Image as the last child of the Image.</summary>
     /// <inheritdoc cref="Element.AddImage"/>

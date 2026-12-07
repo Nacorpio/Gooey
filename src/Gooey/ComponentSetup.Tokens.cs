@@ -110,7 +110,13 @@ public sealed partial class ComponentSetup
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="part"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The Part Style uses a Token of another registry than the Theme's.</exception>
-    public PartStyler Style(Box box, PartStyle part) => MakeStyler(part, box, null);
+    public PartStyler Style(Box box, PartStyle part) => MakeStyler(part, box, null, StyleVariant.Default);
+
+    /// <inheritdoc cref="Style(Box, PartStyle)"/>
+    /// <param name="box">The Box.</param>
+    /// <param name="part">The Part Style. Its idle Style in the Variant is applied now.</param>
+    /// <param name="variant">The Style Variant of the Part. One the Part does not declare is reported, and gives the default look.</param>
+    public PartStyler Style(Box box, PartStyle part, StyleVariant variant) => MakeStyler(part, box, null, variant);
 
     /// <summary>Styles a Text with the Part Style of a Part, and keeps it styled as its state, the Theme and the Variant change.</summary>
     /// <param name="text">The Text. Only the text color and the font of the Part Style apply.</param>
@@ -123,18 +129,25 @@ public sealed partial class ComponentSetup
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="part"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The Part Style uses a Token of another registry than the Theme's.</exception>
-    public PartStyler Style(Text text, PartStyle part) => MakeStyler(part, null, text);
+    public PartStyler Style(Text text, PartStyle part) => MakeStyler(part, null, text, StyleVariant.Default);
+
+    /// <inheritdoc cref="Style(Text, PartStyle)"/>
+    /// <param name="text">The Text. Only the text color and the font of the Part Style apply.</param>
+    /// <param name="part">The Part Style. Its idle Style in the Variant is applied now.</param>
+    /// <param name="variant">The Style Variant of the Part. One the Part does not declare is reported, and gives the default look.</param>
+    public PartStyler Style(Text text, PartStyle part, StyleVariant variant) => MakeStyler(part, null, text, variant);
 
     /// <summary>Makes a Styler and subscribes it.</summary>
     /// <param name="part">The Part Style.</param>
     /// <param name="box">The Box, or <see langword="null"/>.</param>
     /// <param name="text">The Text, or <see langword="null"/>.</param>
+    /// <param name="variant">The Style Variant.</param>
     /// <returns>The Styler.</returns>
-    private PartStyler MakeStyler(PartStyle part, Box? box, Text? text)
+    private PartStyler MakeStyler(PartStyle part, Box? box, Text? text, StyleVariant variant)
     {
         ArgumentNullException.ThrowIfNull(part);
 
-        var styler = new PartStyler(part, box, text, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>());
+        var styler = new PartStyler(part, box, text, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>(), variant);
         styler.Follow();
 
         return styler;

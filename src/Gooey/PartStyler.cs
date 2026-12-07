@@ -27,8 +27,8 @@ public sealed class PartStyler
     /// <summary>The Signal that holds the Theme, or <see langword="null"/> when the Environment holds none.</summary>
     private readonly Signal<Theme>? _theme;
 
-    /// <summary>The Signal that holds the Variant, or <see langword="null"/> when the Environment holds none.</summary>
-    private readonly Signal<ThemeVariant>? _variant;
+    /// <summary>The Signal that holds the Theme Variant, or <see langword="null"/> when the Environment holds none.</summary>
+    private readonly Signal<ThemeVariant>? _themeVariant;
 
     /// <summary>The table of the Theme and Variant.</summary>
     private PartStyleTable _table;
@@ -36,18 +36,23 @@ public sealed class PartStyler
     /// <summary>The states that are set.</summary>
     private InteractionState _state;
 
+    /// <summary>The Style Variant of the Part.</summary>
+    private StyleVariant _variant;
+
     /// <summary>Creates a Styler and applies the idle Style.</summary>
     /// <param name="part">The Part Style.</param>
     /// <param name="box">The Box to style, or <see langword="null"/>.</param>
     /// <param name="text">The Text to style, or <see langword="null"/>.</param>
     /// <param name="theme">The Signal that holds the Theme, or <see langword="null"/>.</param>
-    /// <param name="variant">The Signal that holds the Variant, or <see langword="null"/>.</param>
-    internal PartStyler(PartStyle part, Box? box, Text? text, Signal<Theme>? theme, Signal<ThemeVariant>? variant)
+    /// <param name="themeVariant">The Signal that holds the Theme Variant, or <see langword="null"/>.</param>
+    /// <param name="variant">The Style Variant of the Part.</param>
+    internal PartStyler(PartStyle part, Box? box, Text? text, Signal<Theme>? theme, Signal<ThemeVariant>? themeVariant, StyleVariant variant)
     {
         _part = part;
         _box = box;
         _text = text;
         _theme = theme;
+        _themeVariant = themeVariant;
         _variant = variant;
         _table = Resolve();
         Apply();
@@ -71,6 +76,27 @@ public sealed class PartStyler
         }
     }
 
+    /// <summary>Gets or sets the Style Variant of the Part. The default is <see cref="StyleVariant.Default"/>, the Part's own look.</summary>
+    /// <remarks>
+    /// <para>
+    /// Choosing a Variant takes the shared table of the Variant and writes the properties that changed. A Variant the
+    /// Part does not declare is reported once with <see cref="StyleDiagnostics"/>, and gives the default look.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    public StyleVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (value == _variant)
+                return;
+
+            _variant = value;
+            Restyle();
+        }
+    }
+
     /// <summary>Sets or clears one state and leaves the others as they are.</summary>
     /// <param name="state">The state or states to set or clear.</param>
     /// <param name="isSet"><see langword="true"/> to set them, <see langword="false"/> to clear them.</param>
@@ -81,12 +107,12 @@ public sealed class PartStyler
     internal void Follow()
     {
         _theme?.Subscribe(this, static (styler, _) => styler.Restyle());
-        _variant?.Subscribe(this, static (styler, _) => styler.Restyle());
+        _themeVariant?.Subscribe(this, static (styler, _) => styler.Restyle());
     }
 
     /// <summary>Gets the table of the current Theme and Variant.</summary>
     /// <returns>The table.</returns>
-    private PartStyleTable Resolve() => _part.Resolve(_theme?.Value, _variant?.Value ?? ThemeVariant.Light);
+    private PartStyleTable Resolve() => _part.Resolve(_theme?.Value, _themeVariant?.Value ?? ThemeVariant.Light, _variant);
 
     /// <summary>Takes the table of a new Theme or Variant and applies the Style of the current state.</summary>
     private void Restyle()
