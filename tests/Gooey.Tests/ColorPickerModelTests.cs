@@ -284,14 +284,20 @@ public sealed class ColorPickerModelTests
         for (var i = 0; i < 1000; i++)
             picker.SetArea((i % 100) / 100f, 0.5f);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100_000; i++)
+        // The smallest of several rounds, because the runtime can allocate a few kilobytes of its own in one round, while a real allocation shows in every round.
+        var allocated = long.MaxValue;
+        for (var round = 0; round < 5; round++)
         {
-            picker.SetArea((i % 100) / 100f, 0.5f);
-            picker.SetChannel(0, i % 360);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 20_000; i++)
+            {
+                picker.SetArea((i % 100) / 100f, 0.5f);
+                picker.SetChannel(0, i % 360);
+            }
+
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         picker.EndDrag();
 
         await Assert.That(allocated).IsEqualTo(0L);
