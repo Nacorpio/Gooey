@@ -186,6 +186,10 @@ _Avoid_: Quick open, command bar, launcher
 A Component that renders Markdown as native Elements and keeps rendering correctly while the text is still streaming in.
 _Avoid_: Markdown control, Markdown viewer, rich text box
 
+**Markdown Parser**:
+The parser of `Gooey.Markdown` that reads Markdown block by block as it streams in, and re-parses only the last, still-open block; a closed block never changes again.
+_Avoid_: Markdown reader, Markdown renderer
+
 **Vector Image**:
 A Component that shows an SVG image or a Lottie animation as vector paths, so it stays sharp at any size and DPI.
 _Avoid_: SVG control, Lottie player, vector view

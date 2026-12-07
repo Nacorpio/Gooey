@@ -4,6 +4,7 @@
     <Project Path="src/Gooey.Ai/Gooey.Ai.csproj" />
     <Project Path="src/Gooey.Components/Gooey.Components.csproj" />
     <Project Path="src/Gooey.Generators/Gooey.Generators.csproj" />
+    <Project Path="src/Gooey.Markdown/Gooey.Markdown.csproj" />
     <Project Path="src/Gooey.Platform.Windows/Gooey.Platform.Windows.csproj" />
     <Project Path="src/Gooey.Rendering.D3D12/Gooey.Rendering.D3D12.csproj" />
     <Project Path="src/Gooey.Testing/Gooey.Testing.csproj" />

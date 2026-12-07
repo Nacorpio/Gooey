@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(ProductName).Markdown</AssemblyName>
+    <RootNamespace>$(ProductName).Markdown</RootNamespace>
+    <Description>The incremental Markdown parser of $(ProductName): CommonMark blocks that are parsed as text streams in, with no window and no dependencies.</Description>
+  </PropertyGroup>
+
+</Project>
