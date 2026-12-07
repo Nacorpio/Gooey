@@ -59,9 +59,6 @@ internal sealed class WireRouting
     /// <summary>Gets or sets the <c>require_parameters</c> field.</summary>
     public bool? RequireParameters { get; set; }
 
-    /// <summary>Gets or sets the <c>data_collection</c> field.</summary>
-    public string? DataCollection { get; set; }
-
     /// <summary>Gets or sets the <c>zdr</c> field.</summary>
     public bool? Zdr { get; set; }
 

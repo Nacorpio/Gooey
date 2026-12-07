@@ -124,6 +124,18 @@ public sealed class OpenRouterProviderTests
         await Assert.That(provider.TryGetProperty("only", out _)).IsFalse();
     }
 
+    /// <summary>Checks that a reply without usage has no tokens and no cost.</summary>
+    [Test]
+    public async Task A_reply_without_usage_has_no_tokens_and_no_cost()
+    {
+        var body = """{"id":"g","model":"m","choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Hi"}}]}""";
+
+        var response = await Provider(new FakeHandler(HttpStatusCode.OK, body)).CompleteAsync(Request());
+
+        await Assert.That(response.Usage.TotalTokens).IsEqualTo(0);
+        await Assert.That(response.Usage.Cost).IsNull();
+    }
+
     /// <summary>Checks that options of another provider are not sent.</summary>
     [Test]
     public async Task Options_of_another_provider_are_ignored()
@@ -167,7 +179,8 @@ public sealed class OpenRouterProviderTests
     [Test]
     [Arguments(401, """{"error":{"code":401,"message":"No auth"}}""", AiErrorKind.Authentication)]
     [Arguments(402, """{"error":{"code":402,"message":"Out of credits"}}""", AiErrorKind.QuotaExceeded)]
-    [Arguments(403, """{"error":{"code":403,"message":"Flagged"}}""", AiErrorKind.ContentBlocked)]
+    [Arguments(403, """{"error":{"code":403,"message":"Not allowed"}}""", AiErrorKind.Authentication)]
+    [Arguments(403, """{"error":{"code":403,"message":"Flagged","metadata":{"error_type":"content_policy_violation"}}}""", AiErrorKind.ContentBlocked)]
     [Arguments(400, """{"error":{"code":400,"message":"Bad"}}""", AiErrorKind.InvalidRequest)]
     [Arguments(400, """{"error":{"code":400,"message":"Too long","metadata":{"error_type":"context_length_exceeded"}}}""", AiErrorKind.ContextTooLong)]
     [Arguments(408, """{"error":{"code":408,"message":"Slow"}}""", AiErrorKind.Timeout)]

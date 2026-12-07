@@ -8,10 +8,8 @@ public sealed class AiException : Exception
     /// <param name="innerException">The exception that caused the failure, or <see langword="null"/> when there is none.</param>
     /// <exception cref="ArgumentNullException"><paramref name="error"/> is <see langword="null"/>.</exception>
     public AiException(AiError error, Exception? innerException = null)
-        : base(error?.Message, innerException)
+        : base((error ?? throw new ArgumentNullException(nameof(error))).Message, innerException)
     {
-        ArgumentNullException.ThrowIfNull(error);
-
         Error = error;
     }
 

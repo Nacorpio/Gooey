@@ -88,6 +88,7 @@ public sealed class OpenRouterProvider : IAiChatProvider
             throw new AiException(new AiError(AiErrorKind.Unknown, "OpenRouter answered without a choice."));
 
         var choice = choices[0];
+
         var usage = wire.Usage;
         return new AiChatResponse(
             choice.Message?.Content ?? "",
@@ -125,7 +126,7 @@ public sealed class OpenRouterProvider : IAiChatProvider
         wire.Models = options.FallbackModels is null ? null : [.. options.FallbackModels];
         wire.SessionId = options.SessionId;
         wire.Reasoning = options.ReasoningEffort is { } effort
-            ? new WireReasoning { Effort = effort.ToString().ToLowerInvariant() }
+            ? new WireReasoning { Effort = EffortName(effort) }
             : null;
 
         if (options.Routing is { } routing)
@@ -138,7 +139,7 @@ public sealed class OpenRouterProvider : IAiChatProvider
                 AllowFallbacks = routing.AllowFallbacks,
                 RequireParameters = routing.RequireParameters,
                 Zdr = routing.ZeroDataRetention,
-                Sort = routing.Sort?.ToString().ToLowerInvariant(),
+                Sort = routing.Sort is { } sort ? SortName(sort) : null,
             };
         }
 
@@ -153,6 +154,29 @@ public sealed class OpenRouterProvider : IAiChatProvider
         AiChatRole.System => "system",
         AiChatRole.Assistant => "assistant",
         _ => "user",
+    };
+
+    /// <summary>Gets the name OpenRouter uses for a reasoning effort.</summary>
+    /// <param name="effort">The effort.</param>
+    /// <returns>The name.</returns>
+    private static string EffortName(OpenRouterReasoningEffort effort) => effort switch
+    {
+        OpenRouterReasoningEffort.None => "none",
+        OpenRouterReasoningEffort.Minimal => "minimal",
+        OpenRouterReasoningEffort.Low => "low",
+        OpenRouterReasoningEffort.Medium => "medium",
+        OpenRouterReasoningEffort.High => "high",
+        _ => "max",
+    };
+
+    /// <summary>Gets the name OpenRouter uses for a host preference.</summary>
+    /// <param name="sort">The preference.</param>
+    /// <returns>The name.</returns>
+    private static string SortName(OpenRouterSort sort) => sort switch
+    {
+        OpenRouterSort.Throughput => "throughput",
+        OpenRouterSort.Latency => "latency",
+        _ => "price",
     };
 
     /// <summary>Maps the finish reason of OpenRouter to <see cref="AiFinishReason"/>.</summary>
@@ -283,7 +307,7 @@ public sealed class OpenRouterProvider : IAiChatProvider
             {
                 401 => AiErrorKind.Authentication,
                 402 => AiErrorKind.QuotaExceeded,
-                403 => AiErrorKind.ContentBlocked,
+                403 => AiErrorKind.Authentication,
                 400 => AiErrorKind.InvalidRequest,
                 408 => AiErrorKind.Timeout,
                 429 => AiErrorKind.RateLimited,
@@ -293,11 +317,13 @@ public sealed class OpenRouterProvider : IAiChatProvider
         };
 
         TimeSpan? wait = retryAfter?.Delta ?? (retryAfter?.Date is { } date ? date - DateTimeOffset.UtcNow : null);
+        if (wait < TimeSpan.Zero)
+            wait = TimeSpan.Zero;
+
         var message = error?.Message is { Length: > 0 } text
             ? text
             : string.Create(CultureInfo.InvariantCulture, $"OpenRouter answered with status {statusCode}.");
 
         return new AiError(kind, message, statusCode == 0 ? null : statusCode.ToString(CultureInfo.InvariantCulture), wait);
     }
-
 }
