@@ -8,7 +8,7 @@ public sealed class ContrastTests
     /// <returns>The color.</returns>
     private static Color C(string hex) => CssColor.ParseColor(hex);
 
-    /// <summary>Checks the WCAG ratio of colors whose ratios are published: black on white is 21:1, and the ratios that W3C's examples and contrast checkers give for grays on white.</summary>
+    /// <summary>Checks the WCAG ratio of colors whose ratios are published: black on white is 21:1, and the ratios that contrast checkers give for grays on white.</summary>
     /// <param name="text">The text color.</param>
     /// <param name="background">The background color.</param>
     /// <param name="expected">The published ratio, rounded to two decimals.</param>
@@ -132,6 +132,19 @@ public sealed class ContrastTests
         await Assert.That(Contrast.Apca(C("#888"), C("#888"))).IsEqualTo(0d);
         await Assert.That(Contrast.Apca(C("#888"), C("#898989"))).IsEqualTo(0d);
         await Assert.That(Contrast.Apca(C("#fff"), C("#fefefe"))).IsEqualTo(0d);
+    }
+
+    /// <summary>Checks that a NaN channel or alpha reads as 0, so that neither contrast is NaN.</summary>
+    [Test]
+    public async Task A_nan_channel_reads_as_zero()
+    {
+        var broken = new Color(float.NaN, float.NaN, float.NaN, float.NaN);
+
+        var wcag = Contrast.Wcag(broken, Color.White).Ratio;
+        var apca = Contrast.Apca(broken, Color.White);
+
+        await Assert.That(double.IsNaN(wcag)).IsFalse();
+        await Assert.That(double.IsNaN(apca)).IsFalse();
     }
 
     /// <summary>Checks that computing either contrast allocates nothing.</summary>
