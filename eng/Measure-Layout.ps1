@@ -125,8 +125,10 @@ foreach ($name in $names) {
     }
 
     if ($BaseExecutable) {
-        $baseTimes = [double[]] @($base | ForEach-Object { $_[$name].Microseconds })
-        if ($baseTimes.Count -eq $times.Count -and $baseTimes -notcontains $null) {
+        # A benchmark that the base commit does not have has nothing to be compared with.
+        $baseRows = @($base | ForEach-Object { $_[$name] })
+        if ($baseRows.Count -eq $times.Count -and $baseRows -notcontains $null) {
+            $baseTimes = [double[]] @($baseRows | ForEach-Object { $_.Microseconds })
             $slowdown = Get-Slowdown $baseTimes $times
             $row += ", base median {0:F1} us, slowdown {1:P1}" -f (Get-Median $baseTimes), $slowdown
             if ($slowdown -gt $layout.pairedTolerance) {
