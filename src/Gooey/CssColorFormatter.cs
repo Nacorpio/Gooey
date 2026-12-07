@@ -97,7 +97,7 @@ internal static class CssColorFormatter
         Alpha(ref writer, color.A);
     }
 
-    /// <summary>Writes three channels separated by spaces, and the closing bracket's place is left to <see cref="Alpha"/>.</summary>
+    /// <summary>Writes three channels separated by spaces, each with the suffix that follows it, for the part of a function before its alpha.</summary>
     /// <param name="writer">The writer.</param>
     /// <param name="first">The first channel.</param>
     /// <param name="second">The second channel.</param>
@@ -176,7 +176,7 @@ internal static class CssColorFormatter
     {
         value = float.IsFinite(channel) ? (int)MathF.Round(channel * 255f) : -1;
 
-        return value is >= 0 and <= 255 && CssColorParser.Byte(value) == channel;
+        return value is >= 0 and <= 255 && ColorMath.ChannelOfByte(value) == channel;
     }
 
     /// <summary>Writes an 8-bit value as two hex digits, or one when every digit of the color repeats.</summary>

@@ -12,6 +12,11 @@ internal static class ColorMath
     /// <summary>The smallest chroma that gives a color a meaningful hue, in OKLab units.</summary>
     private const float AchromaticChroma = 1e-5f;
 
+    /// <summary>Gets the channel that an 8-bit value is read as, by <c>rgb()</c> and by hex colors alike.</summary>
+    /// <param name="value">The value, from <c>0</c> to <c>255</c>.</param>
+    /// <returns>The channel, from <c>0</c> to <c>1</c>.</returns>
+    public static float ChannelOfByte(int value) => (float)(value / 255d);
+
     /// <summary>Converts one gamma-encoded channel to linear light, mirroring values below zero.</summary>
     /// <param name="value">The gamma-encoded channel, which may lie outside <c>0</c> to <c>1</c>.</param>
     /// <returns>The linear channel, with the same sign as <paramref name="value"/>.</returns>

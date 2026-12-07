@@ -6,7 +6,7 @@ public sealed class CssColorTests
     /// <summary>Gets the channel that an 8-bit value is read as.</summary>
     /// <param name="value">The 8-bit value.</param>
     /// <returns>The channel.</returns>
-    private static float B(int value) => (float)(value / 255d);
+    private static float B(int value) => (float)(value / 255d); // The same arithmetic as the parser, written out so that a change of it fails a test.
 
     /// <summary>Checks that hex colors of 3, 4, 6 and 8 digits are read as sRGB, in any case and with spaces around them.</summary>
     /// <param name="text">The text.</param>
@@ -55,7 +55,17 @@ public sealed class CssColorTests
     public async Task Rgb_clamps_its_channels_and_none_is_zero()
     {
         await Assert.That(CssColor.ParseColor("rgb(300 -5 255)")).IsEqualTo(new Color(1f, 0f, 1f));
+        await Assert.That(CssColor.ParseColor("rgb(1e39 0 0)")).IsEqualTo(new Color(1f, 0f, 0f));
         await Assert.That(CssColor.ParseColor("rgb(none 255 none)")).IsEqualTo(new Color(0f, 1f, 0f));
+    }
+
+    /// <summary>Checks that a negative lightness is read as 0, as CSS Color 4 asks, and that a negative chroma and saturation are too.</summary>
+    [Test]
+    public async Task A_negative_lightness_chroma_or_saturation_is_read_as_zero()
+    {
+        await Assert.That(CssColor.Parse("oklab(-0.5 0.1 0.1)")).IsEqualTo(new OkLab(0f, 0.1f, 0.1f));
+        await Assert.That(CssColor.Parse("oklch(-10% -0.1 20)")).IsEqualTo(new OkLch(0f, 0f, 20f));
+        await Assert.That(CssColor.Parse("hsl(20 -50% 40%)")).IsEqualTo(new Hsl(20f, 0f, 0.4f));
     }
 
     /// <summary>Checks that hsl() is read as the Hsl case, with angle units, both syntaxes and an alpha.</summary>
@@ -128,6 +138,11 @@ public sealed class CssColorTests
     [Arguments("color(rec2020 1 0 0)", "'rec2020' is not supported")]
     [Arguments("color(1 0 0)", "color space")]
     [Arguments("lab(50 0 0)", "'lab' is not supported")]
+    [Arguments("rgb (1 2 3)", "no space between the function name")]
+    [Arguments("rgba(1, 2, 3, none)", "no none keyword")]
+    [Arguments("hsl(1e39 50% 40%)", "too large")]
+    [Arguments("hsl(1e308turn 50% 40%)", "too large")]
+    [Arguments("oklch(1e39 0 0)", "too large")]
     public async Task What_is_not_a_color_is_refused_with_a_message_that_names_the_problem(string text, string message)
     {
         var parsed = CssColor.TryParse(text, out var color, out var error);
@@ -259,6 +274,13 @@ public sealed class CssColorTests
     [Arguments("oklch(70% 0.1 200)")]
     [Arguments("oklab(0.5 -0.1 0.2)")]
     [Arguments("color(display-p3 1 0.5 0 / 0.5)")]
+    [Arguments("color(srgb 1.2 -0.1 0.5)")]
+    [Arguments("rgba(51, 102, 153, 0.5)")]
+    [Arguments("hsla(210, 50%, 40%, 0.5)")]
+    [Arguments("hsl(0.5833turn none 40% / none)")]
+    [Arguments("hsl(233.3grad 50% 40%)")]
+    [Arguments("hsl(3.665rad 50% 40%)")]
+    [Arguments("oklch(7e-1 1.5E-1 2e2)")]
     public async Task Reading_a_color_allocates_nothing(string text)
     {
         var sink = 0f;

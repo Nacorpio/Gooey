@@ -132,7 +132,7 @@ Tickets are written for Stage 1 only.
 
 ### Automation and Agents
 
-- Colors cross Automation as CSS strings: hex for sRGB, otherwise `color(display-p3 …)` or `oklch()`. Gradients cross as CSS gradient strings.
+- Colors cross Automation as CSS strings: hex for sRGB where that is exact, otherwise `rgb()` or `color(srgb …)`, and `color(display-p3 …)`, `oklab()` or `oklch()` for colors written in those spaces. Gradients cross as CSS gradient strings.
 - The Color Picker exposes the Value pattern and a slider for each channel.
 - `color.pick` has the Command Risk "needs confirmation" for Agents when it samples the whole screen, because it reads other apps' pixels.
 

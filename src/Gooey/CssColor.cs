@@ -32,20 +32,20 @@ public static class CssColor
 
     /// <summary>Tries to read a color.</summary>
     /// <param name="text">The text, which may have spaces around it.</param>
-    /// <param name="color">The color, in the space it was written in, or <c>default</c> when the text is not a color.</param>
+    /// <param name="color">The color, in the space it was written in, or <see langword="default"/> when the text is not a color.</param>
     /// <returns><see langword="true"/> when the text is a supported color.</returns>
     public static bool TryParse(ReadOnlySpan<char> text, out AuthoredColor color) => CssColorParser.TryParse(text, out color, out _);
 
     /// <summary>Tries to read a color.</summary>
     /// <param name="text">The text, which may have spaces around it.</param>
-    /// <param name="color">The color, in the space it was written in, or <c>default</c> when the text is not a color.</param>
+    /// <param name="color">The color, in the space it was written in, or <see langword="default"/> when the text is not a color.</param>
     /// <param name="error">A message that names the problem, or <see langword="null"/> when the text is a color.</param>
     /// <returns><see langword="true"/> when the text is a supported color.</returns>
     public static bool TryParse(ReadOnlySpan<char> text, out AuthoredColor color, [NotNullWhen(false)] out string? error) => CssColorParser.TryParse(text, out color, out error);
 
     /// <summary>Writes a color as the shortest exact CSS string.</summary>
     /// <param name="color">The color.</param>
-    /// <returns>The string.</returns>
+    /// <returns>The CSS string, such as <c>#369</c> or <c>oklch(0.7 0.1 200)</c>.</returns>
     /// <exception cref="InvalidOperationException"><paramref name="color"/> has no value.</exception>
     /// <exception cref="ArgumentException">A channel of <paramref name="color"/> is not finite.</exception>
     public static string Format(AuthoredColor color)

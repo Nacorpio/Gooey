@@ -52,7 +52,14 @@ internal static class CssColorParser
             return false;
         }
 
-        var name = text[..open].Trim();
+        var name = text[..open];
+        if (name.Length > 0 && char.IsWhiteSpace(name[^1]))
+        {
+            error = $"There is no space between the function name '{name.Trim()}' and its bracket.";
+
+            return false;
+        }
+
         var body = text[(open + 1)..^1];
         if (name.Equals("rgb", StringComparison.OrdinalIgnoreCase) || name.Equals("rgba", StringComparison.OrdinalIgnoreCase))
             return TryParseRgb(body, out color, out error);
@@ -107,7 +114,7 @@ internal static class CssColorParser
             bytes[i] = (high * 16) + low;
         }
 
-        color = new Color(Byte(bytes[0]), Byte(bytes[1]), Byte(bytes[2]), Byte(bytes[3]));
+        color = new Color(ColorMath.ChannelOfByte(bytes[0]), ColorMath.ChannelOfByte(bytes[1]), ColorMath.ChannelOfByte(bytes[2]), ColorMath.ChannelOfByte(bytes[3]));
         error = null;
 
         return true;
@@ -190,7 +197,7 @@ internal static class CssColorParser
             if (!TryChannel(parts[1], 1d, FullChroma, "chroma", out var chroma, out error) || !TryHue(parts[2], out var hue, out error))
                 return false;
 
-            color = new OkLch(lightness, MathF.Max(chroma, 0f), hue, alpha);
+            color = new OkLch(MathF.Max(lightness, 0f), MathF.Max(chroma, 0f), hue, alpha);
 
             return true;
         }
@@ -198,7 +205,7 @@ internal static class CssColorParser
         if (!TryChannel(parts[1], 1d, FullChroma, "a axis", out var a, out error) || !TryChannel(parts[2], 1d, FullChroma, "b axis", out var b, out error))
             return false;
 
-        color = new OkLab(lightness, a, b, alpha);
+        color = new OkLab(MathF.Max(lightness, 0f), a, b, alpha);
 
         return true;
     }
@@ -313,6 +320,13 @@ internal static class CssColorParser
             return false;
 
         hasAlpha = true;
+        if (isLegacy && alpha.Kind == Kind.None)
+        {
+            error = "The legacy syntax has no none keyword.";
+
+            return false;
+        }
+
         SkipSpace(body, ref pos);
         if (pos < body.Length)
         {
@@ -424,27 +438,38 @@ internal static class CssColorParser
         {
             var unit = ReadWord(body, ref pos);
             kind = Kind.Angle;
-            if (unit.Equals("deg", StringComparison.OrdinalIgnoreCase))
-            {
-            }
-            else if (unit.Equals("grad", StringComparison.OrdinalIgnoreCase))
-                value *= 0.9;
-            else if (unit.Equals("rad", StringComparison.OrdinalIgnoreCase))
-                value *= 180d / Math.PI;
-            else if (unit.Equals("turn", StringComparison.OrdinalIgnoreCase))
-                value *= 360d;
-            else
+            if (!TryDegreesPerUnit(unit, out var degrees))
             {
                 error = $"'{unit}' is not a unit that is supported: deg, grad, rad and turn are, and so is %.";
 
                 return false;
             }
+
+            value *= degrees;
         }
 
         component = new Component(value, kind);
         error = null;
 
         return true;
+    }
+
+    /// <summary>Gets how many degrees an angle unit is.</summary>
+    /// <param name="unit">The unit, in any case.</param>
+    /// <param name="degrees">The number of degrees in one of the unit.</param>
+    /// <returns><see langword="true"/> when the unit is <c>deg</c>, <c>grad</c>, <c>rad</c> or <c>turn</c>.</returns>
+    private static bool TryDegreesPerUnit(ReadOnlySpan<char> unit, out double degrees)
+    {
+        degrees = unit switch
+        {
+            _ when unit.Equals("deg", StringComparison.OrdinalIgnoreCase) => 1d,
+            _ when unit.Equals("grad", StringComparison.OrdinalIgnoreCase) => 0.9,
+            _ when unit.Equals("rad", StringComparison.OrdinalIgnoreCase) => 180d / Math.PI,
+            _ when unit.Equals("turn", StringComparison.OrdinalIgnoreCase) => 360d,
+            _ => 0d,
+        };
+
+        return degrees != 0d;
     }
 
     /// <summary>Reads a channel that is a number, a percentage or none.</summary>
@@ -466,11 +491,11 @@ internal static class CssColorParser
             case Kind.Number:
                 value = (float)(component.Value / numberScale);
 
-                return true;
+                return IsFinite(value, channel, out error);
             case Kind.Percent:
                 value = (float)(component.Value * percentScale / 100d);
 
-                return true;
+                return IsFinite(value, channel, out error);
             default:
                 error = $"The {channel} is a number or a percentage, not an angle.";
 
@@ -486,7 +511,24 @@ internal static class CssColorParser
     private static bool TryHue(Component component, out float value, [NotNullWhen(false)] out string? error)
     {
         value = component.Kind is Kind.Number or Kind.Angle ? (float)component.Value : 0f;
-        error = component.Kind == Kind.Percent ? "The hue is a number of degrees or an angle, not a percentage." : null;
+        if (component.Kind == Kind.Percent)
+        {
+            error = "The hue is a number of degrees or an angle, not a percentage.";
+
+            return false;
+        }
+
+        return IsFinite(value, "hue", out error);
+    }
+
+    /// <summary>Checks that a channel did not overflow when it was read.</summary>
+    /// <param name="value">The channel.</param>
+    /// <param name="channel">The name of the channel, for the message.</param>
+    /// <param name="error">The message.</param>
+    /// <returns><see langword="true"/> when the channel is finite.</returns>
+    private static bool IsFinite(float value, string channel, [NotNullWhen(false)] out string? error)
+    {
+        error = float.IsFinite(value) ? null : $"The {channel} is too large to hold.";
 
         return error is null;
     }
@@ -548,11 +590,6 @@ internal static class CssColorParser
     /// <param name="digit">The character.</param>
     /// <returns>The value from 0 to 15, or <c>-1</c> when it is not a hex digit.</returns>
     private static int HexValue(char digit) => char.IsAsciiDigit(digit) ? digit - '0' : char.IsAsciiHexDigit(digit) ? char.ToLowerInvariant(digit) - 'a' + 10 : -1;
-
-    /// <summary>Gets a channel from an 8-bit value, as <c>rgb()</c> and hex both read it.</summary>
-    /// <param name="value">The value from 0 to 255.</param>
-    /// <returns>The channel from 0 to 1.</returns>
-    public static float Byte(int value) => (float)(value / 255d);
 
     /// <summary>One component of a function.</summary>
     /// <param name="Value">The number. An angle is in degrees.</param>
