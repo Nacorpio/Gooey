@@ -28,6 +28,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Gooey\Gooey.csproj" />
     <ProjectReference Include="..\..\src\Gooey.Components\Gooey.Components.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Markdown\Gooey.Markdown.csproj" />
     <ProjectReference Include="..\..\src\Gooey.Testing\Gooey.Testing.csproj" />
     <ProjectReference Include="..\..\scenarios\Gooey.Scenarios\Gooey.Scenarios.csproj" />
     <!-- Referenced as an assembly for the generator tests and run as a generator on the Commands the tests declare. -->
