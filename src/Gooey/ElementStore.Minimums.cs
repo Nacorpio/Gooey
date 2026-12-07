@@ -70,7 +70,7 @@ internal sealed partial class ElementStore
         float extent;
         try
         {
-            extent = layout.MeasureMinimum(new LayoutChildren(this, first, count), axis, ownAcross > 0f ? ownAcross : across);
+            extent = layout.MeasureMinimum(OpenChildren(index, first, count), axis, ownAcross > 0f ? ownAcross : across);
         }
         finally
         {

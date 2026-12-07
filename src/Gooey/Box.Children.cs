@@ -10,4 +10,8 @@ public readonly partial struct Box
     /// <summary>Shows one child Component inside the Box for each item of a Signal Collection.</summary>
     /// <inheritdoc cref="Element.MountEach"/>
     public Element MountEach<TItem>(SignalCollection<TItem> items, Component<TItem> component) => _window.MountEachIn(_id, items, component);
+
+    /// <summary>Shows one child Component inside the Box for each item of a Signal Collection, but builds only the children in view.</summary>
+    /// <inheritdoc cref="Element.MountVirtual"/>
+    public Element MountVirtual<TItem>(SignalCollection<TItem> items, Component<VirtualItem<TItem>> component, IVirtualizingLayout? layout = null) => _window.MountVirtualIn(_id, items, component, layout);
 }

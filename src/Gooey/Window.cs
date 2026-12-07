@@ -747,10 +747,10 @@ public sealed partial class Window : IDisposable
             frameNumber,
             _size,
             Background,
-            new ReadOnlyMemory<Quad>(drawList.Quads, 0, Elements.BoxCount),
-            new ReadOnlyMemory<GlyphRun>(drawList.GlyphRuns, 0, Elements.GlyphRunCount),
-            new ReadOnlyMemory<Glyph>(drawList.Glyphs, 0, Elements.GlyphCount),
-            Images: new ReadOnlyMemory<ImageQuad>(drawList.Images, 0, Elements.ImageCount),
+            new ReadOnlyMemory<Quad>(drawList.Quads, 0, Elements.DrawnBoxCount),
+            new ReadOnlyMemory<GlyphRun>(drawList.GlyphRuns, 0, Elements.DrawnGlyphRunCount),
+            new ReadOnlyMemory<Glyph>(drawList.Glyphs, 0, Elements.DrawnGlyphCount),
+            Images: new ReadOnlyMemory<ImageQuad>(drawList.Images, 0, drawList.ImageCount),
             Clips: new ReadOnlyMemory<ClipRegion>(drawList.Clips, 0, Elements.ClipCount));
     }
 
@@ -896,7 +896,7 @@ public sealed partial class Window : IDisposable
         if (System.Environment.CurrentManagedThreadId != _uiThreadId)
             throw new InvalidOperationException("A window may only be changed on the thread that created it.");
 
-        if (_isLayingOut)
+        if (_isLayingOut && !_isRealizing)
             throw new InvalidOperationException("A window may not be changed while a layout runs; a layout only measures and arranges its children.");
     }
 

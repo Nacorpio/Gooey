@@ -60,7 +60,7 @@ internal sealed partial class ElementStore
     public long WindowId { get; init; }
 
     /// <summary>Gets whether a layout may place an Element somewhere else than where the store has it now.</summary>
-    public bool IsLayoutPending => (_layoutCount > 0 && (_queuedCount > 0 || ChangedTextCount > 0)) || _placementPending;
+    public bool IsLayoutPending => (_layoutCount > 0 && (_queuedCount > 0 || ChangedTextCount > 0)) || _placementPending || (_virtualCount > 0 && _virtualPending);
 
     /// <summary>Gets the layout of an Element.</summary>
     /// <param name="id">The Element, or <see cref="ElementId.Root"/> for the window.</param>
@@ -192,29 +192,38 @@ internal sealed partial class ElementStore
         if (_queuedCount > 0)
             MarkPlacement();
 
-        while (_queuedCount > 0)
+        // A virtualized Element builds what its view shows, which may make it another size or move its view, so they go over again.
+        for (var round = 0; ; round++)
         {
-            var index = _layoutQueue[_queuedCount - 1];
-            if (!IsPending(index))
+            while (_queuedCount > 0)
             {
-                Dequeue();
-                continue;
+                var index = _layoutQueue[_queuedCount - 1];
+                if (!IsPending(index))
+                {
+                    Dequeue();
+                    continue;
+                }
+
+                // An ancestor goes first, as it may give the Element another size.
+                var highest = index;
+                for (var i = index; i != None;)
+                {
+                    i = _parent[i];
+                    if (IsPending(i))
+                        highest = i;
+                }
+
+                if (highest == index)
+                    Dequeue();
+
+                LayOutFrom(highest);
             }
 
-            // An ancestor goes first, as it may give the Element another size.
-            var highest = index;
-            for (var i = index; i != None;)
-            {
-                i = _parent[i];
-                if (IsPending(i))
-                    highest = i;
-            }
-
-            if (highest == index)
-                Dequeue();
-
-            LayOutFrom(highest);
+            if (_virtualCount == 0 || round >= MaxVirtualRounds || !RefreshVirtualHosts())
+                break;
         }
+
+        _virtualPending = false;
 
         if (_placementPending)
             PlaceOutOfFlow();
@@ -323,6 +332,10 @@ internal sealed partial class ElementStore
     {
         while (true)
         {
+            // The virtualized Element that is building a child arranges its children itself, and its size does not depend on them.
+            if (index == _realizingHost)
+                return;
+
             // A layout above that asked for the smallest size of the content depends on it even where the size is given.
             var isFixed = HasSizeWhateverItHolds(index) && !HasMinimum(index);
             ForgetMeasurements(index);
@@ -414,7 +427,8 @@ internal sealed partial class ElementStore
         var first = PushChildren(index, out var count);
         try
         {
-            layout.Arrange(new LayoutChildren(this, first, count), size);
+            layout.Arrange(OpenChildren(index, first, count), size);
+            FinishVirtualArrange(index);
         }
         finally
         {
@@ -468,7 +482,7 @@ internal sealed partial class ElementStore
         LayoutSize size;
         try
         {
-            size = constraints.Constrain(layout.Measure(new LayoutChildren(this, first, count), constraints));
+            size = constraints.Constrain(layout.Measure(OpenChildren(index, first, count), constraints));
         }
         finally
         {
@@ -497,7 +511,7 @@ internal sealed partial class ElementStore
     {
         // The Elements whose children are on the stack lie on one path down the tree, so the children never outnumber the Elements.
         var first = _childStackCount;
-        for (var child = _firstChild[index]; child != None; child = _nextSibling[child])
+        for (var child = _source[index] is null ? _firstChild[index] : None; child != None; child = _nextSibling[child])
         {
             // An Element that takes no room is not the layout's to place.
             if (!IsOutOfFlow(child))
@@ -559,6 +573,7 @@ internal sealed partial class ElementStore
         ClearFlowDirection(index);
         ClearPositioning(index);
         ClearScrolling(index);
+        ClearVirtual(index);
     }
 
     /// <summary>Grows the columns of layout, which also makes room for the queue and the child stack of any pass.</summary>
@@ -566,6 +581,7 @@ internal sealed partial class ElementStore
     private void GrowLayout(int capacity)
     {
         GrowScrolling(capacity);
+        GrowVirtualization(capacity);
         Array.Resize(ref _layout, capacity);
         Array.Resize(ref _given, capacity);
         Array.Resize(ref _line, capacity);

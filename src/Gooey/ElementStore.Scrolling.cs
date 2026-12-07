@@ -124,6 +124,9 @@ internal sealed partial class ElementStore
         Record(index, InvalidationReason.ScrollOffsetChanged);
         ResolveScroll(index);
 
+        // A virtualized Element below builds what the new view shows.
+        _virtualPending |= _virtualCount > 0;
+
         return true;
     }
 
@@ -152,6 +155,10 @@ internal sealed partial class ElementStore
         var contentHeight = height;
         for (var child = _firstChild[index]; child != None; child = _nextSibling[child])
         {
+            // A child kept for later is not part of the content.
+            if (_hidden[child])
+                continue;
+
             var bounds = _bounds[child];
             contentWidth = Math.Max(contentWidth, isMirrored ? width - bounds.X : bounds.X + bounds.Width);
             contentHeight = Math.Max(contentHeight, bounds.Y + bounds.Height);

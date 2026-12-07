@@ -45,7 +45,7 @@ Gooey uses a few well-known design patterns where they make code faster or clear
 
 | Pattern | Where | Why it fits |
 | --- | --- | --- |
-| Strategy | Behaviors, layouts (`ILayout`), GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), line breaking (`ILineBreaker`), Glyph Atlas eviction (`IGlyphEvictionStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
+| Strategy | Behaviors, layouts (`ILayout`, and `IVirtualizingLayout` for one that keeps what it learned about items), GPU backends, platform layer, picture decoding (`IPictureDecoder`), damage merging (`IDamageStrategy`), font fallback (`IFontFallbackStrategy`), line breaking (`ILineBreaker`), Glyph Atlas eviction (`IGlyphEvictionStrategy`), the Components a Hot Reload update affects (`IHotReloadStrategy`) | Swap one algorithm without touching the rest; chosen once per Element or app, not per frame |
 | Chain of responsibility | Interceptors, then Behaviors | Each link can handle an Input Event or pass it on, in a fixed and inspectable order |
 | Command | Commands and the Command registry | One intent, many triggers: keys, buttons, palette, Agents |
 | Observer | Signals | Only readers of a changed value update |
@@ -194,6 +194,25 @@ board.AddBox(new Rect(0f, 0f, 0f, 120f), Color.Black);
 Element banner = board.AddBox(new Rect(0f, 0f, 0f, 40f), Color.Black);
 banner.SetLayoutValue(MasonryLayout.Span, 3);
 ```
+
+A virtualizing layout reads only the children it needs. On a virtualized Element (`MountVirtual`), `children.Count` is the number of items and `children[i]` builds the child of item `i` the first time it is read, so a layout that reads the items inside `children.Viewport` builds only those. `VirtualListLayout` is written on exactly this, and uses nothing else:
+
+```csharp
+public void Arrange(LayoutChildren children, LayoutSize size)
+{
+    var view = children.Viewport;                       // What can be seen, from the top of this Element.
+    for (var i = FirstItemAt(view.Start); i < children.Count && TopOf(i) <= view.End; i++)
+    {
+        var child = children[i];                        // Builds the child, or reuses one that scrolled out.
+        child.Arrange(new LayoutRect(0f, TopOf(i), size.Width, child.Measure(Loose(size.Width)).Height));
+    }
+
+    // If items above the view were measured and differ from the estimate, keep the view still:
+    children.ScrollBy(whatTheTopItemMoved);
+}
+```
+
+A layout that keeps something per item, such as measured heights, implements `IVirtualizingLayout.ItemsChanged` to move it with the items when one is inserted, removed or moved.
 
 ```mermaid
 classDiagram

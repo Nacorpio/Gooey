@@ -14,6 +14,10 @@ _Avoid_: Widget, control, view, node
 What a window or an Element uses to measure and place its children, through the public measure-and-arrange protocol, which apps and Extensions implement too. Not to be confused with a Dock Layout or a Named Layout, which are arrangements the user makes.
 _Avoid_: Layout manager, layout engine, panel type
 
+**Virtualized Element**:
+An Element whose children are built for the items a Layout reads and reused for the others, so a list of 100,000 items costs what the items in view cost. It is made with `MountVirtual`, and its Layout (such as the Virtual List Layout) decides which items are read, from the Viewport of the scrolling ancestor.
+_Avoid_: Recycler, item pool, virtual list control
+
 **Flow Direction**:
 Which side of the screen the start of a line is on in a subtree: standard, as in Latin script, or mirrored, as Arabic and Hebrew read. Layouts speak of start and end only, so one layout serves both.
 _Avoid_: Reading order, text direction, right-to-left mode

@@ -5,6 +5,9 @@ namespace Gooey;
 /// <content>The Image quads, and the pixels of pictures they read.</content>
 internal sealed partial class DrawListBuffer
 {
+    /// <summary>Gets the number of Image quads written since the pictures were last released.</summary>
+    public int ImageCount => _heldCount;
+
     /// <summary>The pixels each Image quad reads, held until the buffer is written again, at least <see cref="_heldCount"/> long.</summary>
     private (Picture Picture, PictureBuffer Pixels)[] _held = [];
 
