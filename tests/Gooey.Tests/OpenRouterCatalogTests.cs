@@ -97,7 +97,7 @@ public sealed class OpenRouterCatalogTests
 
     /// <summary>Checks that the response_format parameter alone does not mean structured output, and that a model that writes no text does not stream.</summary>
     [Test]
-    public async Task Json_mode_alone_is_not_structured_output_and_an_image_only_model_does_not_stream()
+    public async Task Json_mode_alone_is_not_structured_output_and_an_image_input_is_vision()
     {
         var models = await Provider(new CountingHandler()).ListModelsAsync();
 
@@ -108,7 +108,7 @@ public sealed class OpenRouterCatalogTests
 
     /// <summary>Checks the prices of a free model, of a model with dynamic prices and of a model with none.</summary>
     [Test]
-    public async Task Free_dynamic_and_missing_prices_are_read_correctly()
+    public async Task A_free_model_costs_nothing_and_dynamic_or_missing_prices_are_unknown()
     {
         var models = await Provider(new CountingHandler()).ListModelsAsync();
 
@@ -128,8 +128,10 @@ public sealed class OpenRouterCatalogTests
         var provider = Provider(handler, time, TimeSpan.FromMinutes(10));
 
         var first = await provider.ListModelsAsync();
+
         time.Advance(TimeSpan.FromMinutes(9));
         var second = await provider.ListModelsAsync();
+
         time.Advance(TimeSpan.FromMinutes(2));
         await provider.ListModelsAsync();
 
@@ -170,13 +172,38 @@ public sealed class OpenRouterCatalogTests
     {
         var handler = new CountingHandler { Fail = true };
         var provider = Provider(handler, new ManualTimeProvider());
-        await Assert.ThrowsAsync<AiException>(async () => await provider.ListModelsAsync());
 
+        await Assert.ThrowsAsync<AiException>(async () => await provider.ListModelsAsync());
         handler.Fail = false;
         var models = await provider.ListModelsAsync();
 
         await Assert.That(models.Count).IsEqualTo(6);
         await Assert.That(handler.Calls).IsEqualTo(2);
+    }
+
+    /// <summary>Checks that a read that was already running does not bring back the list that was cleared.</summary>
+    [Test]
+    public async Task A_read_that_began_before_a_clear_is_not_kept()
+    {
+        var handler = new CountingHandler { Delay = TimeSpan.FromMilliseconds(100) };
+        var provider = Provider(handler, new ManualTimeProvider());
+
+        var running = provider.ListModelsAsync().AsTask();
+        await Task.Delay(20);
+        provider.ClearModelCache();
+        await running;
+        await provider.ListModelsAsync();
+
+        await Assert.That(handler.Calls).IsEqualTo(2);
+    }
+
+    /// <summary>Checks that the list a caller gets cannot be changed into the cached list.</summary>
+    [Test]
+    public async Task The_list_cannot_be_changed_through_a_cast()
+    {
+        var models = await Provider(new CountingHandler()).ListModelsAsync();
+
+        await Assert.That(models is AiModel[]).IsFalse();
     }
 
     /// <summary>Checks that calls that overlap share one read.</summary>
@@ -189,7 +216,7 @@ public sealed class OpenRouterCatalogTests
         var all = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => provider.ListModelsAsync().AsTask()));
 
         await Assert.That(handler.Calls).IsEqualTo(1);
-        await Assert.That(all.All(models => models.Count == 6)).IsTrue();
+        await Assert.That(all.All(static models => models.Count == 6)).IsTrue();
     }
 
     /// <summary>A Credential Source with one fixed key.</summary>

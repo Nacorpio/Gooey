@@ -364,7 +364,7 @@ jsonSchemaToggle.IsEnabled = model.Supports(AiCapabilities.StructuredOutput);
 
 For OpenRouter, the flags come from the catalog: `tools`, `structured_outputs` and `reasoning` in the supported parameters, an image in the input modalities for `Vision`, and text in the output modalities for `Streaming`. A model whose price depends on the host that serves it, such as `openrouter/auto`, has `Pricing` of `null`.
 
-The provider keeps the list for `OpenRouterProviderOptions.ModelCacheDuration` (one hour by default; `TimeSpan.Zero` never caches), so a UI can call `ListModelsAsync` every time it needs the list. Calls that overlap share one request, a failed request is not kept, and `ClearModelCache()` makes the next call read the catalog again.
+The provider keeps the list for `OpenRouterProviderOptions.ModelCacheDuration` (one hour by default; `TimeSpan.Zero` never caches), so a UI can call `ListModelsAsync` every time it needs the list. Calls that overlap are answered by one request, a failed request is not kept, and `ClearModelCache()` makes the next call read the catalog again, even when a request is already running.
 
 A failure is thrown as an `AiException` whose `Error.Kind` is the same for every provider. `Gooey.Ai.OpenRouter` points at OpenRouter by default; give it another `BaseAddress` for any service that speaks Chat Completions.
 

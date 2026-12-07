@@ -40,11 +40,11 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
     /// <summary>Lets one call at a time read the list of models.</summary>
     private readonly SemaphoreSlim _modelsGate = new(1, 1);
 
-    /// <summary>The list of models that was read last, or <see langword="null"/> when there is none.</summary>
-    private AiModel[]? _models;
+    /// <summary>The list of models that was read last with the time it was read, or <see langword="null"/> when there is none.</summary>
+    private ModelSnapshot? _models;
 
-    /// <summary>The time when <see cref="_models"/> was read.</summary>
-    private long _modelsStamp;
+    /// <summary>The number of times the list was cleared, so a read that began before a clear does not bring the old list back.</summary>
+    private int _modelsGeneration;
 
     /// <summary>Creates a provider that sends its requests with <paramref name="http"/> and reads its key from <paramref name="credentials"/>.</summary>
     /// <param name="http">The client to send requests with. The provider does not dispose it.</param>
@@ -83,6 +83,7 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
             if (TryGetCachedModels() is { } fresh)
                 return fresh;
 
+            var generation = Volatile.Read(ref _modelsGeneration);
             using var request = await CreateRequestAsync(HttpMethod.Get, "models", cancellationToken).ConfigureAwait(false);
             using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
 
@@ -91,9 +92,11 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
             foreach (var wire in list?.Data ?? [])
                 models.Add(OpenRouterCatalog.ToModel(wire));
 
-            _models = models.ToArray();
-            _modelsStamp = _time.GetTimestamp();
-            return _models;
+            var snapshot = new ModelSnapshot(Array.AsReadOnly(models.ToArray()), _time.GetTimestamp());
+            if (generation == Volatile.Read(ref _modelsGeneration))
+                Volatile.Write(ref _models, snapshot);
+
+            return snapshot.Models;
         }
         finally
         {
@@ -102,14 +105,18 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
     }
 
     /// <summary>Forgets the list of models, so the next call to <see cref="ListModelsAsync"/> reads it again.</summary>
-    public void ClearModelCache() => Volatile.Write(ref _models, null);
+    public void ClearModelCache()
+    {
+        Interlocked.Increment(ref _modelsGeneration);
+        Volatile.Write(ref _models, null);
+    }
 
     /// <summary>Gets the list of models when it is still fresh.</summary>
     /// <returns>The list, or <see langword="null"/> when there is none or it is older than <see cref="OpenRouterProviderOptions.ModelCacheDuration"/>.</returns>
     private IReadOnlyList<AiModel>? TryGetCachedModels()
     {
-        var models = Volatile.Read(ref _models);
-        return models is not null && _time.GetElapsedTime(_modelsStamp) < _options.ModelCacheDuration ? models : null;
+        var snapshot = Volatile.Read(ref _models);
+        return snapshot is not null && _time.GetElapsedTime(snapshot.Stamp) < _options.ModelCacheDuration ? snapshot.Models : null;
     }
 
     /// <inheritdoc/>
@@ -403,4 +410,9 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
 
         return new AiError(kind, message, statusCode == 0 ? null : statusCode.ToString(CultureInfo.InvariantCulture), wait);
     }
+
+    /// <summary>A list of models and the time it was read.</summary>
+    /// <param name="Models">The models, which callers cannot change.</param>
+    /// <param name="Stamp">The timestamp of the clock at the time of the read.</param>
+    private sealed record ModelSnapshot(IReadOnlyList<AiModel> Models, long Stamp);
 }
