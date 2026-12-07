@@ -736,6 +736,16 @@ _Avoid_: Agent tree, job tree
 A zoomable trace of Spans with one lane per Agent.
 _Avoid_: Waterfall, trace view, Gantt
 
+### AI providers
+
+**AI Provider**:
+A service that runs AI models, such as OpenRouter or System One, which an app registers by a stable ID and asks for by the capability it needs.
+_Avoid_: Backend, model service, LLM client
+
+**Credential Source**:
+The Strategy (`ICredentialSource`) that supplies the key for an AI Provider, from an environment variable, a credential store or an app backend. A key never appears in logs, exceptions or text output.
+_Avoid_: Key store, secret provider, auth handler
+
 ### Generated UI
 
 **UI Document**:

@@ -277,3 +277,20 @@ public float MeasureMinimum(LayoutChildren children, LayoutAxis axis, float acro
 ## Extensions
 
 An **Extension** is a NuGet package that adds Components, Behaviors, Commands, Styles or Themes. Under NativeAOT, code Extensions are compiled into the app and registered by source generators. Themes and UI Documents are data and can be added after the app ships (ADR-0006).
+
+## AI providers
+
+`Gooey.Ai` is the provider-neutral base for talking to models. An **AI Provider** (`IAiProvider`) has a stable ID, a display name and a list of models; what it can do beyond that is added by implementing capability interfaces on the same object. An app registers providers once and asks the `AiProviderRegistry` for the capability it needs, instead of casting:
+
+```csharp
+var registry = new AiProviderRegistry();
+registry.Register(new MyProvider());
+
+// Throws KeyNotFoundException (no such ID) or InvalidOperationException (no such capability).
+var chat = registry.Get<IMyCapability>("my-provider");
+
+// Or without throwing.
+if (registry.TryGet<IMyCapability>("my-provider", out var found)) { /* ... */ }
+```
+
+Keys come from an `ICredentialSource`, a Strategy you can replace. `EnvironmentCredentialSource` reads environment variables for development. A key is an `AiApiKey`, which hides its value in `ToString` and in every message, so it never reaches a log or an exception. Failures are reported as an `AiError` with one of the same kinds (`RateLimited`, `Authentication`, ...) for every provider. The package contains no network code; each service is its own package.

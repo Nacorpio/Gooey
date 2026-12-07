@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Gooey/Gooey.csproj" />
+    <Project Path="src/Gooey.Ai/Gooey.Ai.csproj" />
     <Project Path="src/Gooey.Components/Gooey.Components.csproj" />
     <Project Path="src/Gooey.Generators/Gooey.Generators.csproj" />
     <Project Path="src/Gooey.Platform.Windows/Gooey.Platform.Windows.csproj" />
