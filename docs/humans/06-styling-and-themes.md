@@ -60,3 +60,29 @@ Button.Create(new() { Label = "Delete", Variant = "danger", OnInvoke = Commands.
 ```
 
 A Theme is data that can be loaded at runtime, even under NativeAOT. It is checked on load: unknown Tokens, wrong value types and text that fails WCAG contrast are reported by name, and an invalid Theme falls back to its base (ADR-0014).
+
+## Colors
+
+Every color in Gooey is a `Color`: four `float`s in extended sRGB, gamma-encoded as in CSS, with straight alpha (ADR-0027). Values outside 0 to 1 hold wide-gamut colors, and no conversion clips them. A `Color` converts to and from six Color Spaces, so you can edit a color in the space that suits the job:
+
+```mermaid
+flowchart LR
+    Color["Color<br/>extended sRGB"] <--> Linear["LinearSrgb"]
+    Color <--> P3["DisplayP3"]
+    Color <--> Hsl["Hsl"]
+    Color <--> Hsv["Hsv"]
+    Color <--> OkLab["OkLab"]
+    OkLab <--> OkLch["OkLch"]
+```
+
+```csharp
+var accent = new Color(0.18f, 0.49f, 0.2f);
+
+// Make it lighter without changing its hue: edit lightness in OKLCH.
+var lighter = (accent.ToOkLch() with { L = 0.8f }).ToColor();
+
+// A Display P3 red is outside sRGB; its red channel is above 1.
+var vivid = new DisplayP3(1f, 0f, 0f).ToColor();
+```
+
+Each space is a small struct with a `ToColor()` method; `Color` has the matching `To…()` methods. The CSS parser and formatter, `Contrast` and OKLab gradients come in later tickets of the color spec.
