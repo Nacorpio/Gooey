@@ -43,18 +43,134 @@ flowchart LR
     Layout --> More["More rows fit on screen"]
 ```
 
+## Declaring and reading a Token
+
+A Token is declared once, with a name, a default and a one-sentence description, in a `TokenRegistry`. Names are lowercase and dotted (`color.accent`, `space.2`), and a name and its type are a public contract, because a Theme sets a Token by name (ADR-0014). A Token can hold any non-null type: a `Color`, a `float` length, a `TimeSpan` duration, a `Font` or a number.
+
+```csharp
+var registry = new TokenRegistry();
+var accent = registry.Declare("color.accent", new Color(0.18f, 0.49f, 0.2f), "The color of the one accent.");
+
+static Element Swatch(ComponentSetup setup, Token<Color> token) =>
+    setup.AddBox(new Rect(0f, 0f, 8f, 8f), setup.Read(token));
+```
+
+`Read` allocates nothing and returns the Token's default until a Theme sets it. Declaring a name twice, or a name that is not lowercase and dotted, fails with a message that names the Token. `registry.Tokens` lists every Token, which is what the schema of a Theme is generated from.
+
+## Themes inherit and override Tokens
+
+A `Theme` is a set of Token values. It names a base Theme and overrides only some Tokens; every other Token takes the base value, so a Token that a later Gooey version adds reaches every existing Theme without breaking it (ADR-0014). A Theme never changes: `With` and `Derive` make a new one.
+
+```csharp
+var baseTheme = Theme.Create(registry);                 // Sets no Token: every Token has its default.
+var rounded = baseTheme.Derive().With(radius, 10f);     // Inherits from baseTheme, overrides one Token.
+
+using var window = new Window(platform, gpu, new WindowOptions("App", size)
+{
+    Environment = EnvironmentValues.Empty.WithTheme(rounded),
+});
+```
+
+```mermaid
+flowchart LR
+    Base["baseTheme<br/>accent, radius.md = defaults"] --> Rounded["rounded<br/>radius.md = 10"]
+    Rounded --> Table["Flat table<br/>one slot per Token"]
+    Table --> Read["setup.Read(radius)<br/>an array read, no allocation"]
+```
+
+A Theme resolves once, when it is made: it keeps a flat table with one slot for each Token, with the values of its base already copied in. `setup.Read(token)` takes the nearest Theme from the Environment (`WithTheme`) and reads one slot, with no search by name and no allocation (ADR-0005). Without a Theme in the Environment every Token reads its default, so an app that provides none still draws. Overriding one Token changes only the Elements that read it. A value of the wrong type is refused with a message that names the Token and both types, and a Token that another `TokenRegistry` declared is refused by name.
+
+## Theme Variants: light, dark and high contrast
+
+One Theme can set a Token for every Variant, and for one Variant only. A Token reads, in order: the value the Theme sets for the Variant, the value it sets for every Variant, what the base Theme gives in that Variant, and then the Token's default. A Variant the Theme does not define reads what its base Theme gives for it.
+
+```csharp
+var theme = Theme.Create(registry)
+    .With(border, Color.Gray)                           // Every Variant.
+    .With(ThemeVariant.Light, surface, Color.White)
+    .With(ThemeVariant.Dark, surface, new Color(0.1f, 0.1f, 0.1f));
+
+var variant = new Signal<ThemeVariant>(ThemeVariant.Light);   // The platform's setting goes in here.
+var environment = EnvironmentValues.Empty.WithTheme(theme).WithThemeVariant(variant);
+```
+
+A Theme resolves every Variant it defines when it is made, so switching the Variant rebuilds nothing: it writes the `Signal<ThemeVariant>`. A Component follows a Token with `Watch`, and binds the Signal it returns to an Element property:
+
+```csharp
+static Element Panel(ComponentSetup setup, Rect bounds)
+{
+    var box = setup.AddBox(bounds, Color.Black);
+    box.BindFill(setup.Watch(Surface));      // Follows the Theme and the Variant; the Component runs once.
+
+    return box;
+}
+```
+
+```mermaid
+flowchart LR
+    Write["variant.Value = Dark"] --> Watch["Watch(surface)<br/>reads one slot"]
+    Watch -- "value changed" --> Redraw["Only this Box is redrawn"]
+    Watch -- "same value" --> Nothing["Nothing happens<br/>(border is the same in light and dark)"]
+```
+
+Without a Variant in the Environment, a Component reads the light Variant.
+
+## Scoped Themes for a subtree
+
+A Component can give its subtree another Theme or Variant, such as a game HUD inside an app. The nearest one wins, and sibling subtrees are not affected.
+
+```csharp
+static Element Hud(ComponentSetup setup, Rect bounds)
+{
+    setup.ProvideTheme(static theme => theme.Derive().With(HudTokens.Accent, Color.White));  // Made from the enclosing Theme.
+    setup.ProvideThemeVariant(ThemeVariant.Dark);                                            // Dark, whatever the app uses.
+
+    return setup.AddBox(bounds, setup.Read(HudTokens.Accent));
+}
+```
+
+The function runs when the Theme is provided and again each time the enclosing Theme is replaced (write the `Signal<Theme>` that `WithTheme` took), never per frame. The scoped Theme follows the enclosing one where it inherits, and keeps its own value where it overrides. `ProvideTheme(theme)` with a ready-made Theme instead hides the enclosing one.
+
+## Styles per Part and state
+
+A Part is a named region of a Component, such as a Button's Root or Label. A `PartStyle` says what the Part looks like as Tokens: a fill, a corner radius, a text color and a font, for idle and for each `InteractionState` (hover, pressed, focused, disabled, inactive window). It is declared once, in a static field, and shared by every Element of the Part.
+
+```csharp
+static readonly PartStyle ButtonRoot = PartStyle.Create("Button.Root")
+    .WithFill(Tokens.Surface)
+    .WithFill(InteractionState.Hover, Tokens.SurfaceHover)
+    .WithFill(InteractionState.Pressed, Tokens.SurfacePressed)
+    .WithFill(InteractionState.Disabled, Tokens.SurfaceDisabled)
+    .WithCornerRadius(Tokens.RadiusMd);
+
+static Element Button(ComponentSetup setup, Rect bounds)
+{
+    var box = setup.AddBox(bounds, Color.Black);
+    var styler = setup.Style(box, ButtonRoot);   // Applies the idle Style now.
+
+    return box;                                   // A Behavior sets styler.State from input.
+}
+```
+
+States combine, and for each property alone the state with the highest priority that sets it wins, from highest down: disabled, pressed, hover, focused, inactive window. A state sets only the properties it names, so a pressed Button keeps the corner radius of idle. A disabled Part looks disabled whatever else is set.
+
+```mermaid
+flowchart LR
+    Part["PartStyle<br/>Tokens per state"] --> Resolve["Resolve(Theme, Variant)<br/>once per Theme and Variant"]
+    Resolve --> Table["PartStyleTable<br/>32 flat rows, shared by<br/>every Element of the Part"]
+    State["styler.State = Hover"] --> Row["Read row 1"]
+    Table --> Row
+    Row --> Element["Write Fill, CornerRadius<br/>only what changed redraws"]
+    Theme["Theme or Variant changes"] --> Resolve
+```
+
+Building a table is the only work, and it happens when a Theme or Variant is first asked for, not per Element and never per frame: a thousand Buttons share one table, and a Theme change builds one. A state change reads one row and writes the properties of one Element, so it allocates nothing and damages only that Element. There are no selectors that reach other Elements (ADR-0019): a Part Style describes only its own Part.
+
 ## Example
 
 ```csharp
-// Planned API.
-var theme = Theme.FromBase(Themes.Default) with
-{
-    Tokens =
-    {
-        ["color.accent"] = Color.Parse("#2E7D32"),
-        ["radius.md"] = 10,
-    },
-};
+// Planned API for Style Variants; Tokens and Themes above are real.
+var theme = Theme.Create(registry).Derive().With(accent, Color.Parse("#2E7D32")).With(radius, 10f);
 
 Button.Create(new() { Label = "Delete", Variant = "danger", OnInvoke = Commands.Message.Delete });
 ```

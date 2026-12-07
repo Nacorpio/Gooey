@@ -1,0 +1,347 @@
+namespace Gooey;
+
+/// <summary>A set of Token values that can inherit from a base Theme and override only some Tokens (ADR-0014).</summary>
+/// <remarks>
+/// <para>
+/// A Theme never changes. <c>With</c> and <see cref="Derive"/> make a new Theme and leave the first as it was,
+/// so a Theme can be kept and shared freely.
+/// </para>
+/// <para>
+/// A Theme can set a Token for every Theme Variant, and for one Variant only. A Token that a Theme sets for one Variant
+/// reads that value in the Variant. Otherwise it reads the value the Theme sets for every Variant, then what the base
+/// Theme gives in that Variant, then the Token's default. A Variant that a Theme does not define reads what its base
+/// Theme gives for it.
+/// </para>
+/// <para>
+/// A Theme is resolved once, when it is made: it keeps a flat table with one slot for each Token, for every Variant that
+/// it or a base Theme defines, with the values of the base Theme already copied in. Reading a Token is an array read,
+/// with no search by name, and allocates nothing (ADR-0005). A Token declared after a Theme was made reads its default
+/// from that Theme, and a Theme made later reads what the new Gooey version defines.
+/// </para>
+/// <para>
+/// An app gives a window its Theme and Variant with <see cref="ThemeEnvironment.WithTheme(EnvironmentValues, Theme)"/>. A Component reads Tokens
+/// with <see cref="ComponentSetup.Read{T}"/>, or follows them with <see cref="ComponentSetup.Watch{T}"/>.
+/// </para>
+/// </remarks>
+/// <example>
+/// <code language="csharp">
+/// var registry = new TokenRegistry();
+/// var accent = registry.Declare("color.accent", new Color(0.18f, 0.49f, 0.2f), "The color of the one accent.");
+/// var radius = registry.Declare("radius.md", 6f, "The corner radius of most Components.");
+///
+/// var baseTheme = Theme.Create(registry);
+/// var rounded = baseTheme.Derive().With(radius, 10f);
+///
+/// var environment = EnvironmentValues.Empty.With(rounded);
+/// </code>
+/// </example>
+public sealed class Theme
+{
+    /// <summary>The registry whose Tokens the Theme holds values for.</summary>
+    private readonly TokenRegistry _registry;
+
+    /// <summary>The values this Theme sets for every Variant, by the position of the Token, and <see langword="null"/> where it sets none.</summary>
+    private readonly object?[] _own;
+
+    /// <summary>The values this Theme sets for one Variant, for each Variant it sets any in.</summary>
+    private readonly VariantValues[] _ownVariants;
+
+    /// <summary>The value of every Token when no Variant is asked for, resolved over the base Themes.</summary>
+    private readonly object?[] _resolved;
+
+    /// <summary>The value of every Token in each Variant that this Theme or a base Theme defines, resolved over the base Themes.</summary>
+    private readonly VariantValues[] _resolvedVariants;
+
+    /// <summary>Creates a Theme and resolves it.</summary>
+    /// <param name="registry">The registry whose Tokens the Theme holds values for.</param>
+    /// <param name="baseTheme">The Theme this one inherits from, or <see langword="null"/>.</param>
+    /// <param name="own">The values the Theme sets for every Variant, which the Theme owns.</param>
+    /// <param name="ownVariants">The values the Theme sets for one Variant, which the Theme owns.</param>
+    private Theme(TokenRegistry registry, Theme? baseTheme, object?[] own, VariantValues[] ownVariants)
+    {
+        _registry = registry;
+        Base = baseTheme;
+        _own = own;
+        _ownVariants = ownVariants;
+
+        var length = registry.Tokens.Count;
+        _resolved = Resolve(length, own, null, baseTheme?._resolved);
+
+        var variants = new List<ThemeVariant>();
+        foreach (var variant in ownVariants)
+            variants.Add(variant.Variant);
+
+        if (baseTheme is not null)
+        {
+            foreach (var variant in baseTheme._resolvedVariants)
+            {
+                if (!variants.Contains(variant.Variant))
+                    variants.Add(variant.Variant);
+            }
+        }
+
+        _resolvedVariants = new VariantValues[variants.Count];
+        for (var i = 0; i < variants.Count; i++)
+        {
+            var variant = variants[i];
+            _resolvedVariants[i] = new(variant, Resolve(length, own, Find(ownVariants, variant), baseTheme?.Table(variant)));
+        }
+    }
+
+    /// <summary>Gets the Theme this one inherits from, or <see langword="null"/> for a Theme that every Token takes its default in.</summary>
+    public Theme? Base { get; }
+
+    /// <summary>Creates a Theme that sets no Token, so every Token has its default.</summary>
+    /// <param name="registry">The registry whose Tokens the Theme can set.</param>
+    /// <returns>The Theme.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="registry"/> is <see langword="null"/>.</exception>
+    public static Theme Create(TokenRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+
+        return new(registry, null, [], []);
+    }
+
+    /// <summary>Makes a Theme that inherits from this one and sets no Token itself.</summary>
+    /// <returns>The new Theme, whose <see cref="Base"/> is this Theme.</returns>
+    public Theme Derive() => new(_registry, this, [], []);
+
+    /// <summary>Makes a Theme that sets one more Token for every Variant.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="token">The Token.</param>
+    /// <param name="value">The value. It replaces the value this Theme had for the Token.</param>
+    /// <returns>The new Theme, with the same <see cref="Base"/>. This Theme does not change.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    public Theme With<T>(Token<T> token, T value)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(value);
+
+        VerifyOwns(token);
+
+        return new(_registry, Base, Set(_own, token.Index, value), _ownVariants);
+    }
+
+    /// <summary>Makes a Theme that sets one more Token for one Variant.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="variant">The Variant the value is for.</param>
+    /// <param name="token">The Token.</param>
+    /// <param name="value">The value. It replaces the value this Theme had for the Token in the Variant.</param>
+    /// <returns>The new Theme, with the same <see cref="Base"/>. This Theme does not change.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    public Theme With<T>(ThemeVariant variant, Token<T> token, T value)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(value);
+
+        VerifyOwns(token);
+
+        return new(_registry, Base, _own, SetVariant(variant, token.Index, value));
+    }
+
+    /// <summary>Makes a Theme that sets one more Token for every Variant, from a Token and a value whose types are only known when the program runs, as when a Theme is loaded from a file.</summary>
+    /// <param name="token">The Token.</param>
+    /// <param name="value">The value, which must be of the Token's <see cref="IToken.ValueType"/>.</param>
+    /// <returns>The new Theme, with the same <see cref="Base"/>. This Theme does not change.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry, or <paramref name="value"/> is not of the type of the Token's value.</exception>
+    public Theme With(IToken token, object value) => new(_registry, Base, Set(_own, Check(token, value), value), _ownVariants);
+
+    /// <summary>Makes a Theme that sets one more Token for one Variant, from a Token and a value whose types are only known when the program runs.</summary>
+    /// <param name="variant">The Variant the value is for.</param>
+    /// <param name="token">The Token.</param>
+    /// <param name="value">The value, which must be of the Token's <see cref="IToken.ValueType"/>.</param>
+    /// <returns>The new Theme, with the same <see cref="Base"/>. This Theme does not change.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry, or <paramref name="value"/> is not of the type of the Token's value.</exception>
+    public Theme With(ThemeVariant variant, IToken token, object value) => new(_registry, Base, _own, SetVariant(variant, Check(token, value), value));
+
+    /// <summary>Reads the value of a Token in this Theme, when no Variant is asked for.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="token">The Token.</param>
+    /// <returns>The value this Theme or a base Theme sets for every Variant, or the Token's default when none does.</returns>
+    /// <remarks>
+    /// <para>
+    /// Reading allocates nothing.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    public T Get<T>(Token<T> token)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(token);
+
+        VerifyOwns(token);
+
+        return Read(_resolved, token);
+    }
+
+    /// <summary>Reads the value of a Token in this Theme, in a Variant.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="token">The Token.</param>
+    /// <param name="variant">The Variant.</param>
+    /// <returns>The value of the Token in the Variant, which is what the Theme or a base Theme sets for the Variant, else for every Variant, else the Token's default.</returns>
+    /// <remarks>
+    /// <para>
+    /// Reading allocates nothing.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    public T Get<T>(Token<T> token, ThemeVariant variant)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(token);
+
+        VerifyOwns(token);
+
+        return Read(Table(variant), token);
+    }
+
+    /// <summary>Gets the resolved values of a Variant.</summary>
+    /// <param name="variant">The Variant.</param>
+    /// <returns>The values of the Variant, or those of no Variant when neither this Theme nor a base Theme defines it.</returns>
+    private object?[] Table(ThemeVariant variant)
+    {
+        foreach (var candidate in _resolvedVariants)
+        {
+            if (candidate.Variant == variant)
+                return candidate.Values;
+        }
+
+        return _resolved;
+    }
+
+    /// <summary>Reads a Token from a table.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="values">The table.</param>
+    /// <param name="token">The Token.</param>
+    /// <returns>The value in the table, or the Token's default where the table holds none.</returns>
+    private static T Read<T>(object?[] values, Token<T> token)
+        where T : notnull
+    {
+        var index = token.Index;
+
+        return index < values.Length && values[index] is { } value ? (T)value : token.Default;
+    }
+
+    /// <summary>Resolves a table from what a Theme sets and what its base gives.</summary>
+    /// <param name="length">The length of the table.</param>
+    /// <param name="own">What the Theme sets for every Variant.</param>
+    /// <param name="ownVariant">What the Theme sets for the Variant, or <see langword="null"/> when resolving no Variant.</param>
+    /// <param name="inherited">What the base Theme gives, or <see langword="null"/> without a base Theme.</param>
+    /// <returns>The table.</returns>
+    private static object?[] Resolve(int length, object?[] own, object?[]? ownVariant, object?[]? inherited)
+    {
+        var values = new object?[length];
+        for (var i = 0; i < length; i++)
+            values[i] = At(ownVariant, i) ?? At(own, i) ?? At(inherited, i);
+
+        return values;
+    }
+
+    /// <summary>Reads a slot of a table that may be shorter than the Tokens declared since.</summary>
+    /// <param name="values">The table, or <see langword="null"/>.</param>
+    /// <param name="index">The position of the Token.</param>
+    /// <returns>The value, or <see langword="null"/> when the table holds none.</returns>
+    private static object? At(object?[]? values, int index) => values is not null && index < values.Length ? values[index] : null;
+
+    /// <summary>Finds what a set of tables holds for a Variant.</summary>
+    /// <param name="tables">The tables.</param>
+    /// <param name="variant">The Variant.</param>
+    /// <returns>The values, or <see langword="null"/> when the tables hold none for the Variant.</returns>
+    private static object?[]? Find(VariantValues[] tables, ThemeVariant variant)
+    {
+        foreach (var table in tables)
+        {
+            if (table.Variant == variant)
+                return table.Values;
+        }
+
+        return null;
+    }
+
+    /// <summary>Copies a table of values with one more.</summary>
+    /// <param name="values">The table.</param>
+    /// <param name="index">The position of the Token.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>The new table, long enough for every Token declared so far.</returns>
+    private object?[] Set(object?[] values, int index, object value)
+    {
+        var copy = new object?[Math.Max(values.Length, _registry.Tokens.Count)];
+        values.CopyTo(copy, 0);
+        copy[index] = value;
+
+        return copy;
+    }
+
+    /// <summary>Copies the values of the Variants with one more.</summary>
+    /// <param name="variant">The Variant.</param>
+    /// <param name="index">The position of the Token.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>The new set of tables.</returns>
+    private VariantValues[] SetVariant(ThemeVariant variant, int index, object value)
+    {
+        var current = Find(_ownVariants, variant) ?? [];
+        var changed = new VariantValues(variant, Set(current, index, value));
+        var copy = new List<VariantValues>(_ownVariants.Length + 1);
+        var replaced = false;
+        foreach (var table in _ownVariants)
+        {
+            if (table.Variant == variant)
+            {
+                copy.Add(changed);
+                replaced = true;
+            }
+            else
+                copy.Add(table);
+        }
+
+        if (!replaced)
+            copy.Add(changed);
+
+        return [.. copy];
+    }
+
+    /// <summary>Checks a Token and a value that are only known when the program runs.</summary>
+    /// <param name="token">The Token.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>The position of the Token.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry, or <paramref name="value"/> is not of the type of the Token's value.</exception>
+    private int Check(IToken token, object value)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(value);
+
+        var index = _registry.IndexOf(token);
+        if (index < 0)
+            throw new ArgumentException($"The Token '{token.Name}' was not declared in the registry of this Theme.", nameof(token));
+
+        if (!token.ValueType.IsInstanceOfType(value))
+            throw new ArgumentException($"The Token '{token.Name}' holds a {token.ValueType.Name}, and the value is a {value.GetType().Name}.", nameof(value));
+
+        return index;
+    }
+
+    /// <summary>Checks that a Token was declared in the registry of this Theme.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="token">The Token.</param>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    private void VerifyOwns<T>(Token<T> token)
+        where T : notnull
+    {
+        if (!ReferenceEquals(token.Registry, _registry))
+            throw new ArgumentException($"The Token '{token.Name}' was not declared in the registry of this Theme.", nameof(token));
+    }
+
+    /// <summary>The values of the Tokens in one Variant.</summary>
+    /// <param name="Variant">The Variant.</param>
+    /// <param name="Values">The values, by the position of the Token.</param>
+    private readonly record struct VariantValues(ThemeVariant Variant, object?[] Values);
+}
