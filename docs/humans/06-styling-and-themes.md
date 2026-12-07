@@ -67,7 +67,7 @@ var rounded = baseTheme.Derive().With(radius, 10f);     // Inherits from baseThe
 
 using var window = new Window(platform, gpu, new WindowOptions("App", size)
 {
-    Environment = EnvironmentValues.Empty.With(rounded),
+    Environment = EnvironmentValues.Empty.WithTheme(rounded),
 });
 ```
 
@@ -78,7 +78,58 @@ flowchart LR
     Table --> Read["setup.Read(radius)<br/>an array read, no allocation"]
 ```
 
-A Theme resolves once, when it is made: it keeps a flat table with one slot for each Token, with the values of its base already copied in. `setup.Read(token)` takes the nearest `Theme` from the Environment and reads one slot, with no search by name and no allocation (ADR-0005). Without a Theme in the Environment every Token reads its default, so an app that provides none still draws. Overriding one Token changes only the Elements that read it. A value of the wrong type is refused with a message that names the Token and both types, and a Token that another `TokenRegistry` declared is refused by name.
+A Theme resolves once, when it is made: it keeps a flat table with one slot for each Token, with the values of its base already copied in. `setup.Read(token)` takes the nearest Theme from the Environment (`WithTheme`) and reads one slot, with no search by name and no allocation (ADR-0005). Without a Theme in the Environment every Token reads its default, so an app that provides none still draws. Overriding one Token changes only the Elements that read it. A value of the wrong type is refused with a message that names the Token and both types, and a Token that another `TokenRegistry` declared is refused by name.
+
+## Theme Variants: light, dark and high contrast
+
+One Theme can set a Token for every Variant, and for one Variant only. A Token reads, in order: the value the Theme sets for the Variant, the value it sets for every Variant, what the base Theme gives in that Variant, and then the Token's default. A Variant the Theme does not define reads what its base Theme gives for it.
+
+```csharp
+var theme = Theme.Create(registry)
+    .With(border, Color.Gray)                           // Every Variant.
+    .With(ThemeVariant.Light, surface, Color.White)
+    .With(ThemeVariant.Dark, surface, new Color(0.1f, 0.1f, 0.1f));
+
+var variant = new Signal<ThemeVariant>(ThemeVariant.Light);   // The platform's setting goes in here.
+var environment = EnvironmentValues.Empty.WithTheme(theme).WithThemeVariant(variant);
+```
+
+A Theme resolves every Variant it defines when it is made, so switching the Variant rebuilds nothing: it writes the `Signal<ThemeVariant>`. A Component follows a Token with `Watch`, and binds the Signal it returns to an Element property:
+
+```csharp
+static Element Panel(ComponentSetup setup, Rect bounds)
+{
+    var box = setup.AddBox(bounds, Color.Black);
+    box.BindFill(setup.Watch(Surface));      // Follows the Theme and the Variant; the Component runs once.
+
+    return box;
+}
+```
+
+```mermaid
+flowchart LR
+    Write["variant.Value = Dark"] --> Watch["Watch(surface)<br/>reads one slot"]
+    Watch -- "value changed" --> Redraw["Only this Box is redrawn"]
+    Watch -- "same value" --> Nothing["Nothing happens<br/>(border is the same in light and dark)"]
+```
+
+Without a Variant in the Environment, a Component reads the light Variant.
+
+## Scoped Themes for a subtree
+
+A Component can give its subtree another Theme or Variant, such as a game HUD inside an app. The nearest one wins, and sibling subtrees are not affected.
+
+```csharp
+static Element Hud(ComponentSetup setup, Rect bounds)
+{
+    setup.ProvideTheme(static theme => theme.Derive().With(HudTokens.Accent, Color.White));  // Made from the enclosing Theme.
+    setup.ProvideThemeVariant(ThemeVariant.Dark);                                            // Dark, whatever the app uses.
+
+    return setup.AddBox(bounds, setup.Read(HudTokens.Accent));
+}
+```
+
+The function runs when the Theme is provided and again each time the enclosing Theme is replaced (write the `Signal<Theme>` that `WithTheme` took), never per frame. The scoped Theme follows the enclosing one where it inherits, and keeps its own value where it overrides. `ProvideTheme(theme)` with a ready-made Theme instead hides the enclosing one.
 
 ## Example
 

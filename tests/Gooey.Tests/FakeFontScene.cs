@@ -1,0 +1,40 @@
+using Gooey;
+using Gooey.Platform;
+using Gooey.Rendering;
+using Gooey.Testing;
+
+/// <summary>A window over a recording backend and fake fonts, which also runs where Windows fonts do not exist.</summary>
+public sealed class FakeFontScene : IDisposable
+{
+    /// <summary>The platform of the window.</summary>
+    private readonly HeadlessPlatform _platform;
+
+    /// <summary>Opens a window of 64 by 48 pixels.</summary>
+    /// <param name="gpu">The backend the window renders with.</param>
+    /// <param name="environment">The values the app provides to the window, or <see langword="null"/> for none.</param>
+    public FakeFontScene(RecordingGpuBackend gpu, EnvironmentValues? environment = null)
+    {
+        _platform = new HeadlessPlatform { Fonts = new FakeFontSystem(), PictureDecoder = new NoPictures() };
+        Window = new Window(_platform, gpu, new WindowOptions("Scene", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty });
+    }
+
+    /// <summary>Gets the window.</summary>
+    public Window Window { get; }
+
+    /// <summary>Runs the requested frame and waits until it is presented.</summary>
+    public void RenderFrames()
+    {
+        _platform.RunPendingFrames();
+        Window.Flush();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => Window.Dispose();
+
+    /// <summary>A decoder for platforms without one, which these tests do not need.</summary>
+    private sealed class NoPictures : IPictureDecoder
+    {
+        /// <inheritdoc/>
+        public Picture Decode(ReadOnlySpan<byte> encoded) => throw new NotSupportedException("These tests decode no pictures.");
+    }
+}

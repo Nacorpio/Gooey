@@ -1,4 +1,3 @@
-using Gooey.Platform;
 using Gooey;
 using Gooey.Rendering;
 using Gooey.Testing;
@@ -73,7 +72,7 @@ public sealed class TokenTests
         var gpu = new RecordingGpuBackend();
         var accent = new Color(0.25f, 0.5f, 0.75f);
         var token = new TokenRegistry().Declare("color.accent", accent, "The accent.");
-        using var scene = new Scene(gpu);
+        using var scene = new FakeFontScene(gpu);
 
         scene.Window.Mount(static (setup, token) => setup.AddBox(new Rect(0f, 0f, 8f, 8f), setup.Read(token)), token);
         scene.RenderFrames();
@@ -89,7 +88,7 @@ public sealed class TokenTests
     {
         var token = new TokenRegistry().Declare("opacity.disabled", 0.4, "A number.");
         var gpu = new RecordingGpuBackend();
-        using var scene = new Scene(gpu);
+        using var scene = new FakeFontScene(gpu);
         ComponentSetup? kept = null;
         scene.Window.Mount(
             (setup, _) =>
@@ -117,7 +116,7 @@ public sealed class TokenTests
         var registry = new TokenRegistry();
         var accent = registry.Declare("color.accent", Color.Black, "The accent.");
         var green = new Color(0f, 1f, 0f);
-        using var scene = new Scene(gpu, EnvironmentValues.Empty.With(Theme.Create(registry).With(accent, green)));
+        using var scene = new FakeFontScene(gpu, EnvironmentValues.Empty.WithTheme(Theme.Create(registry).With(accent, green)));
 
         scene.Window.Mount(static (setup, token) => setup.AddBox(new Rect(0f, 0f, 8f, 8f), setup.Read(token)), accent);
         scene.RenderFrames();
@@ -164,7 +163,7 @@ public sealed class TokenTests
         var registry = new TokenRegistry();
         var radius = registry.Declare("radius.md", 6f, "The radius.");
         var gpu = new RecordingGpuBackend();
-        using var scene = new Scene(gpu, EnvironmentValues.Empty.With(Theme.Create(registry).Derive().With(radius, 10f)));
+        using var scene = new FakeFontScene(gpu, EnvironmentValues.Empty.WithTheme(Theme.Create(registry).Derive().With(radius, 10f)));
         ComponentSetup? kept = null;
         scene.Window.Mount(
             (setup, _) =>
@@ -193,7 +192,7 @@ public sealed class TokenTests
     private static string Draw(TokenRegistry registry, Theme? theme, Token<Color> first, Token<Color> second)
     {
         var gpu = new RecordingGpuBackend();
-        using var scene = new Scene(gpu, theme is null ? null : EnvironmentValues.Empty.With(theme));
+        using var scene = new FakeFontScene(gpu, theme is null ? null : EnvironmentValues.Empty.WithTheme(theme));
 
         scene.Window.Mount(static (setup, token) => setup.AddBox(new Rect(0f, 0f, 8f, 8f), setup.Read(token)), first);
         scene.Window.Mount(static (setup, token) => setup.AddBox(new Rect(8f, 0f, 8f, 8f), setup.Read(token)), second);
@@ -228,41 +227,5 @@ public sealed class TokenTests
             sum += setup.Read(token);
 
         return sum;
-    }
-
-    /// <summary>A decoder for platforms without one, which these tests do not need.</summary>
-    private sealed class NoPictures : IPictureDecoder
-    {
-        /// <inheritdoc/>
-        public Picture Decode(ReadOnlySpan<byte> encoded) => throw new NotSupportedException("These tests decode no pictures.");
-    }
-
-    /// <summary>A window over a recording backend and fake fonts, which also runs where Windows fonts do not exist.</summary>
-    private sealed class Scene : IDisposable
-    {
-        /// <summary>The platform of the window.</summary>
-        private readonly HeadlessPlatform _platform;
-
-        /// <summary>Opens a window of 64 by 48 pixels.</summary>
-        /// <param name="gpu">The backend the window renders with.</param>
-        /// <param name="environment">The values the app provides to the window, or <see langword="null"/> for none.</param>
-        public Scene(RecordingGpuBackend gpu, EnvironmentValues? environment = null)
-        {
-            _platform = new HeadlessPlatform { Fonts = new FakeFontSystem(), PictureDecoder = new NoPictures() };
-            Window = new Window(_platform, gpu, new WindowOptions("Tokens", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty });
-        }
-
-        /// <summary>Gets the window.</summary>
-        public Window Window { get; }
-
-        /// <summary>Runs the requested frame and waits until it is presented.</summary>
-        public void RenderFrames()
-        {
-            _platform.RunPendingFrames();
-            Window.Flush();
-        }
-
-        /// <inheritdoc/>
-        public void Dispose() => Window.Dispose();
     }
 }
