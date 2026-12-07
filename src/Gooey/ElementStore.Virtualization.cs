@@ -28,8 +28,8 @@ internal sealed partial class ElementStore
     /// <summary>Whether the view of some virtualized Element may have changed since the last pass.</summary>
     private bool _virtualPending;
 
-    /// <summary>The virtualized Element that is building a child, whose own layout the change of its child must not invalidate, or <see cref="None"/> when none is.</summary>
-    private int _realizingHost = None;
+    /// <summary>The virtualized Element that is building a child, whose own layout the change of its child must not invalidate, or <c>-1</c> when none is. The root is index <c>0</c>, so <see cref="None"/> cannot mean none.</summary>
+    private int _realizingHost = -1;
 
     /// <summary>Whether each Element is hidden: a virtualized child waiting to be reused, which is not laid out and draws nothing.</summary>
     private bool[] _hidden = new bool[InitialCapacity];

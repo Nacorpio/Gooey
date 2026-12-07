@@ -133,6 +133,19 @@ public sealed class VirtualizationTests
         await Assert.That(scene.Heights().Count).IsEqualTo(10);
     }
 
+    /// <summary>Checks that the layout of the window still places its children, which an Element at index zero must not stop.</summary>
+    [Test]
+    public async Task The_layout_of_the_window_places_its_children()
+    {
+        using var scene = new Scene();
+        scene.Window.Layout = new StackLayout();
+        var box = scene.Window.AddBox(new Rect(0f, 0f, 0f, 30f), Color.Black);
+
+        scene.RenderFrames();
+
+        await Assert.That(box.LayoutBounds).IsEqualTo(new Rect(0f, 0f, 400f, 30f));
+    }
+
     /// <summary>Checks that scrolling frames of a list of different heights allocate nothing once warm.</summary>
     [Test]
     public async Task Scrolled_frames_allocate_nothing_once_warm()
