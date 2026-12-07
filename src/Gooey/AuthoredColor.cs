@@ -48,6 +48,14 @@ public readonly struct AuthoredColor : IUnion, IEquatable<AuthoredColor>
     /// <summary>The opacity, which every case has as its fourth channel.</summary>
     private readonly float _alpha;
 
+    /// <summary>Creates an Authored Color of a case from its channels.</summary>
+    /// <param name="tag">The case.</param>
+    /// <param name="first">The first channel.</param>
+    /// <param name="second">The second channel.</param>
+    /// <param name="third">The third channel.</param>
+    /// <param name="alpha">The opacity.</param>
+    private AuthoredColor(byte tag, float first, float second, float third, float alpha) => (_tag, _first, _second, _third, _alpha) = (tag, first, second, third, alpha);
+
     /// <summary>Creates an Authored Color written in sRGB.</summary>
     /// <param name="value">The color.</param>
     public AuthoredColor(Color value) => (_tag, _first, _second, _third, _alpha) = (Tag(ColorSpace.Srgb), value.R, value.G, value.B, value.A);
@@ -221,6 +229,47 @@ public readonly struct AuthoredColor : IUnion, IEquatable<AuthoredColor>
             ColorSpace.OkLab => color.ToOkLab(),
             ColorSpace.OkLch => color.ToOkLch(),
             _ => throw new ArgumentOutOfRangeException(nameof(space), space, "The value is not a Color Space."),
+        };
+    }
+
+    /// <summary>Gets one channel of the case this holds, in the units of its type.</summary>
+    /// <param name="index">The channel: <c>0</c>, <c>1</c> and <c>2</c> are the case's three color channels in the order of its constructor, and <c>3</c> is the opacity.</param>
+    /// <returns>The channel.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="HasValue"/> is <see langword="false"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not from <c>0</c> to <c>3</c>.</exception>
+    public float GetChannel(int index)
+    {
+        if (_tag == 0)
+            throw new InvalidOperationException("The Authored Color has no value.");
+
+        return index switch
+        {
+            0 => _first,
+            1 => _second,
+            2 => _third,
+            3 => _alpha,
+            _ => throw new ArgumentOutOfRangeException(nameof(index), index, "The channel is not from 0 to 3."),
+        };
+    }
+
+    /// <summary>Makes a value that differs in one channel, and stays written in the same case, so no other channel passes through <see cref="Color"/>.</summary>
+    /// <param name="index">The channel, numbered as in <see cref="GetChannel"/>.</param>
+    /// <param name="value">The new value of the channel, in the units of the case. Nothing is clamped.</param>
+    /// <returns>The new value.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="HasValue"/> is <see langword="false"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not from <c>0</c> to <c>3</c>.</exception>
+    public AuthoredColor WithChannel(int index, float value)
+    {
+        if (_tag == 0)
+            throw new InvalidOperationException("The Authored Color has no value.");
+
+        return index switch
+        {
+            0 => new(_tag, value, _second, _third, _alpha),
+            1 => new(_tag, _first, value, _third, _alpha),
+            2 => new(_tag, _first, _second, value, _alpha),
+            3 => new(_tag, _first, _second, _third, value),
+            _ => throw new ArgumentOutOfRangeException(nameof(index), index, "The channel is not from 0 to 3."),
         };
     }
 

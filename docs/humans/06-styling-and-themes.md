@@ -121,3 +121,35 @@ var lc = Contrast.Apca(text, Color.White);                // 71.57: positive for
 ```
 
 `Wcag` is the standard (WCAG 2.2), and its ratio is not rounded before it is compared with a threshold. `Apca` is **informational**: APCA is a candidate for WCAG 3 and not yet a standard, so nothing should fail on it alone. It gives a signed Lc (negative for light text on a dark background) that depends on which color is the text, and it is 0 when two colors are too close to tell apart.
+
+### The Color Picker model
+
+`ColorPickerModel` in `Gooey.Components` is everything a Color Picker does that does not need drawing or input: the color it holds, its channels, its area and its Undo Stack steps. The drawn Component binds to it.
+
+```csharp
+var undo = new UndoStack();
+var picker = new ColorPickerModel(new Hsv(210f, 0.6f, 0.9f), undo);
+
+picker.SetChannel(1, 0f);               // A slider: one channel of the case it holds.
+picker.SetChannel(1, 0.6f);             // The hue is still 210, because nothing went through Color.
+
+picker.SwitchSpace(ColorSpace.OkLch);   // Converts. The color stays the same, and it is not an undo step.
+
+picker.BeginDrag();
+picker.SetArea(0.8f, 0.5f);             // On every pointer move: no step and no allocation.
+picker.EndDrag();                       // One step, back to where the drag started.
+
+picker.StepArea(1, 0, large: true);     // Shift+Right: ten percent of the range.
+picker.TrySetText("rgb(255 0 0 / 50%)"); // A pasted value, written in the picker's space.
+```
+
+```mermaid
+flowchart LR
+    View["Area, sliders, inputs"] --> Model["ColorPickerModel"]
+    Model --> Held["Current: Signal&lt;AuthoredColor&gt;"]
+    Model -- "one step per change,<br/>one per drag" --> Undo["UndoStack"]
+    Held --> Preview["Preview: Original and Current"]
+    Held --> Value["Text: CSS string for the Value pattern"]
+```
+
+The area is the plane of the two channels that the hue slider does not edit: saturation across and value up in HSV, chroma across and lightness up in OKLCH. `AreaX` and `AreaY` are fractions of those channels' ranges, so a view maps them to pixels. The model does not draw, read pointer or keyboard events, or expose Automation yet: those wait for the input and Automation milestones.

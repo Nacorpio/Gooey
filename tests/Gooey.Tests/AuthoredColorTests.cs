@@ -172,6 +172,38 @@ public sealed class AuthoredColorTests
         _ => throw new ArgumentOutOfRangeException(nameof(space)),
     };
 
+    /// <summary>Checks that a channel is read in the units of the case, with the opacity as the fourth.</summary>
+    [Test]
+    public async Task A_channel_is_read_in_the_units_of_the_case()
+    {
+        AuthoredColor value = new OkLch(0.7f, 0.1f, 200f, 0.5f);
+
+        await Assert.That((value.GetChannel(0), value.GetChannel(1), value.GetChannel(2), value.GetChannel(3))).IsEqualTo((0.7f, 0.1f, 200f, 0.5f));
+    }
+
+    /// <summary>Checks that changing one channel keeps the case and every other channel exactly, with no round trip through the canonical color.</summary>
+    [Test]
+    public async Task Changing_one_channel_keeps_the_case_and_the_other_channels()
+    {
+        AuthoredColor gray = new Hsv(210f, 0f, 0.5f, 0.8f);
+
+        var changed = gray.WithChannel(2, 0.25f);
+
+        await Assert.That(changed).IsEqualTo(new AuthoredColor(new Hsv(210f, 0f, 0.25f, 0.8f)));
+    }
+
+    /// <summary>Checks that a channel outside 0 to 3 and a value with no case are refused.</summary>
+    [Test]
+    public async Task A_missing_channel_or_a_missing_case_is_refused()
+    {
+        AuthoredColor value = new Hsv(210f, 0.5f, 0.5f);
+
+        await Assert.That(() => value.GetChannel(4)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => value.WithChannel(-1, 0f)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => default(AuthoredColor).GetChannel(0)).Throws<InvalidOperationException>();
+        await Assert.That(() => default(AuthoredColor).WithChannel(0, 0f)).Throws<InvalidOperationException>();
+    }
+
     /// <summary>Helper: names the case of a value with a <see langword="switch"/> that the compiler checks for exhaustiveness.</summary>
     /// <param name="value">The value.</param>
     /// <returns>The name of the space.</returns>
