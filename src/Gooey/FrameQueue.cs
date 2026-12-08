@@ -70,6 +70,16 @@ public sealed class FrameQueue : IDisposable
     /// <summary>Raised on the writing thread, while it holds <see cref="Gate"/>, when a write enters the empty queue. Handlers must not block.</summary>
     internal event Action? WriteWaiting;
 
+    /// <summary>Gets whether a write is queued and not yet drained.</summary>
+    internal bool HasQueuedWrites
+    {
+        get
+        {
+            lock (Gate)
+                return _queuedCount > 0;
+        }
+    }
+
     /// <summary>Gets the lock that guards the queue and the queued values of its Signals.</summary>
     internal Lock Gate { get; } = new();
 

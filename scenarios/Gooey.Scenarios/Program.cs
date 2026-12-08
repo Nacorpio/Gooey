@@ -12,6 +12,9 @@ if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045))
 if (args.Contains("--styles"))
     return StyleRun.Run(!args.Contains("--hardware"));
 
+if (args.Contains("--input-latency"))
+    return InputLatencyRun.Run(!args.Contains("--hardware"));
+
 if (args.Contains("--glyph-churn"))
     return GlyphChurnRun.Run(!args.Contains("--hardware"));
 
