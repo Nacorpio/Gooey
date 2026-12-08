@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 05, core-framework 06 (Command registry), and core-framework M4 (input), not yet ticketed
+Blocked by: 05, core-framework 06 (Command registry), and core-framework 48 and 55 (hover and click)
 
 **What to build:** clicking a link in Markdown runs the `link.open` Command, so the app decides what opening means, and raw HTML in Markdown is shown as text instead of being rendered.
 

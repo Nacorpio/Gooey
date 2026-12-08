@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 02, and core-framework M4 (input), not yet ticketed
+Blocked by: 02, and core-framework 50 and 51 (keyboard and focus)
 
 **What to build:** users select and move through the grid as fast as in a spreadsheet, and copy data into other apps with its columns intact.
 

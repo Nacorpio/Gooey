@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 05, core-framework M4 (input), and the core text editing milestone (selection model, clipboard), neither yet ticketed
+Blocked by: 05, core-framework 55 (drag gestures) and 50 (keyboard events), and the core text editing milestone (selection model, clipboard), not yet ticketed
 
 **What to build:** a user selects text across paragraphs, lists and code blocks, copies it as plain text or Markdown, and finds text in a long answer.
 

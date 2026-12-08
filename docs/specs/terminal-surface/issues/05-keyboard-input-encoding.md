@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 01, and core-framework M4 (input), not yet ticketed
+Blocked by: 01, and core-framework 50 (keyboard events) and 51 (focus navigation)
 
 **What to build:** a focused Terminal Surface turns key presses into the byte sequences a terminal program expects, so the same encoding serves the Console now and a real shell through the Shell Host later.
 

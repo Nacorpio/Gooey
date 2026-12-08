@@ -157,4 +157,5 @@ Order rule: dependencies first; between milestones that are equally ready, the o
 
 - ADR-0024 records the render thread from M1. ADR-0002 gets a note on the TerraFX binding, and ADR-0016 a consequence on WARP and the recording backend as the headless path.
 - Tickets are written for tracks A, B and M1 first, together with the EventSource research ticket; later milestones are ticketed when they become next.
+- M4 (Input) is ticketed as core-framework 46 to 57; the feature tickets that waited on it now name the tickets that gate them.
 - Guides in `docs/humans/` are updated in the same change as the code that alters the system they describe, as `AGENTS.md` requires.

@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 02, and core-framework M4 (input), not yet ticketed
+Blocked by: 02, and core-framework 48 (hover and pressed) and 55 (click gestures)
 
 **What to build:** URLs and file paths in the Terminal Surface are underlined on hover and open when clicked, and links sent through escape sequences work too.
 

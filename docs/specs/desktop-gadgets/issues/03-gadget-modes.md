@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 01, core-framework 08 (Key Bindings as data), and core-framework M4 (input), not yet ticketed
+Blocked by: 01, core-framework 08 (Key Bindings as data), and core-framework 52 (Key Bindings invoke Commands)
 
 **What to build:** each gadget sits on the desktop below other windows, stays on top of them, or lets clicks pass through, and the user can bring all gadgets to the front with one key.
 
