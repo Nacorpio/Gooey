@@ -145,6 +145,7 @@ public sealed partial class Window
         if (!Elements.SetOverflow(id, overflow))
             return;
 
+        UpdateWheelScroller(id, overflow);
         ReserveDrawLists();
         RequestFrame();
     }

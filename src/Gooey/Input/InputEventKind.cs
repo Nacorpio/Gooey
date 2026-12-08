@@ -8,4 +8,7 @@ public enum InputEventKind : byte
 
     /// <summary>The Input Event is a <see cref="PointerInput"/>.</summary>
     Pointer,
+
+    /// <summary>The Input Event is a <see cref="WheelInput"/>.</summary>
+    Wheel,
 }

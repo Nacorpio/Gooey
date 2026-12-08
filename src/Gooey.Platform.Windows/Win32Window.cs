@@ -179,6 +179,13 @@ internal sealed unsafe class Win32Window : IPlatformWindow
 
                 return true;
 
+            case WM.WM_MOUSEWHEEL:
+            case WM.WM_MOUSEHWHEEL:
+                if (_created && !_destroyed)
+                    ForwardWheel(hwnd, message, wParam, lParam);
+
+                return true;
+
             // The frames the render thread presents cover the client area, so erasing it first would only flicker.
             case WM.WM_ERASEBKGND:
                 result = 1;
@@ -278,6 +285,43 @@ internal sealed unsafe class Win32Window : IPlatformWindow
             modifiers |= KeyModifiers.Meta;
 
         _events.OnInput(new InputEvent(new PointerInput(kind, new Point(position.x, position.y), device, (int)id, changed, buttons, modifiers, Stopwatch.GetTimestamp())));
+    }
+
+    /// <summary>Converts a wheel message to an Input Event and passes it on.</summary>
+    /// <param name="hwnd">The window handle.</param>
+    /// <param name="message">The wheel message, vertical or horizontal.</param>
+    /// <param name="wParam">The first message parameter: the modifier flags in the low word, and the distance in the high word, in multiples of <c>WHEEL_DELTA</c>.</param>
+    /// <param name="lParam">The second message parameter, which holds the pointer position on the screen.</param>
+    private void ForwardWheel(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam)
+    {
+        var notches = (short)((wParam >> 16) & 0xFFFF) / 120f;
+        var position = new POINT { x = (short)(lParam & 0xFFFF), y = (short)((lParam >> 16) & 0xFFFF) };
+        ScreenToClient(hwnd, &position);
+
+        // The system setting counts lines per notch; a line is about 16 device-independent pixels of a standard text size.
+        uint lines = 3;
+        SystemParametersInfoW(SPI.SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+        var pixelsPerNotch = lines * 16f * GetDpiForWindow(hwnd) / 96f;
+
+        // Windows reports a turn away from the user, which scrolls up, as positive.
+        var deltaX = 0f;
+        var deltaY = 0f;
+        if (message == WM.WM_MOUSEHWHEEL)
+            deltaX = notches * pixelsPerNotch;
+        else
+            deltaY = -notches * pixelsPerNotch;
+
+        var modifiers = KeyModifiers.None;
+        if (GetKeyState(VK.VK_CONTROL) < 0)
+            modifiers |= KeyModifiers.Ctrl;
+        if (GetKeyState(VK.VK_MENU) < 0)
+            modifiers |= KeyModifiers.Alt;
+        if (GetKeyState(VK.VK_SHIFT) < 0)
+            modifiers |= KeyModifiers.Shift;
+        if (GetKeyState(VK.VK_LWIN) < 0 || GetKeyState(VK.VK_RWIN) < 0)
+            modifiers |= KeyModifiers.Meta;
+
+        _events.OnInput(new InputEvent(new WheelInput(new Point(position.x, position.y), deltaX, deltaY, PointerDevice.Mouse, false, modifiers, Stopwatch.GetTimestamp())));
     }
 
     /// <summary>Ends the wait for the delayed request and asks for its frame.</summary>

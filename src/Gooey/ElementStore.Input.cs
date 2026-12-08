@@ -1,4 +1,5 @@
 using Gooey.Input;
+using Gooey.Rendering;
 
 namespace Gooey;
 
@@ -12,6 +13,12 @@ internal sealed partial class ElementStore
 
     /// <summary>The generation each Element of <see cref="_hitOrder"/> had when it was drawn.</summary>
     private int[] _hitGeneration = new int[InitialCapacity];
+
+    /// <summary>The clip each Element of <see cref="_hitOrder"/> was drawn within, as an index of <see cref="_hitClips"/>, where <c>0</c> is no clip.</summary>
+    private int[] _hitClip = new int[InitialCapacity];
+
+    /// <summary>The clips of the last draw list, copied from its buffer, which the render thread and later frames use.</summary>
+    private ClipRegion[] _hitClips = [];
 
     /// <summary>The number of Elements in <see cref="_hitOrder"/>.</summary>
     private int _hitCount;
@@ -140,7 +147,7 @@ internal sealed partial class ElementStore
             if (_generation[i] != _hitGeneration[k] || _passesInput[i])
                 continue;
 
-            if (Contains(WindowBounds(i), _kind[i] == ElementKind.Box ? _cornerRadius[i] : 0f, point))
+            if (Contains(WindowBounds(i), _kind[i] == ElementKind.Box ? _cornerRadius[i] : 0f, point) && IsInsideClip(_hitClip[k], point))
             {
                 id = new ElementId(i, _generation[i]);
 
@@ -156,11 +163,35 @@ internal sealed partial class ElementStore
     /// <summary>Forgets the draw order, before a draw list is written.</summary>
     private void BeginHitOrder() => _hitCount = 0;
 
+    /// <summary>Keeps the clips of the draw list that was written, so a point is tested against what the user sees.</summary>
+    private void EndHitOrder()
+    {
+        if (ClipCount > _hitClips.Length)
+            _hitClips = new ClipRegion[Math.Max(ClipCount, _hitClips.Length * 2)];
+
+        Array.Copy(_clipTable, _hitClips, ClipCount);
+    }
+
+    /// <summary>Tests a point against a clip of the last draw list.</summary>
+    /// <param name="clip">The index of the clip, where <c>0</c> is none.</param>
+    /// <param name="point">The point.</param>
+    /// <returns><see langword="true"/> when the clip lets the point through: it is inside the clip rectangle and its rounded corners.</returns>
+    private bool IsInsideClip(int clip, Point point)
+    {
+        if (clip == 0)
+            return true;
+
+        var region = _hitClips[clip];
+
+        return Contains(region.Bounds, 0f, point) && Contains(region.CornerBounds, region.CornerRadius, point);
+    }
+
     /// <summary>Notes that an Element was drawn next, so it is above the Elements drawn before it.</summary>
     /// <param name="index">The index of the Element.</param>
     private void RecordHit(int index)
     {
         _hitOrder[_hitCount] = index;
+        _hitClip[_hitCount] = OverflowCount == 0 ? 0 : _clipIndex[index];
         _hitGeneration[_hitCount++] = _generation[index];
     }
 
@@ -185,6 +216,7 @@ internal sealed partial class ElementStore
         Array.Resize(ref _passesInput, capacity);
         Array.Resize(ref _hitOrder, capacity);
         Array.Resize(ref _hitGeneration, capacity);
+        Array.Resize(ref _hitClip, capacity);
         Array.Resize(ref _handlers, capacity);
     }
 
