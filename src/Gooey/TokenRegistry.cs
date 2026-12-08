@@ -28,6 +28,9 @@ public sealed class TokenRegistry
     /// <summary>The text and background pairs a loaded Theme is checked for contrast. The array is replaced, never changed.</summary>
     private volatile ContrastPair[] _contrastPairs = [];
 
+    /// <summary>The Tokens that follow Density, each with the position of the Token that is the least it may scale to, or <c>-1</c>. The array is replaced, never changed.</summary>
+    private volatile (int Token, int Minimum)[] _scaled = [];
+
     /// <summary>Gets the Tokens in the order they were declared.</summary>
     /// <remarks>The list does not change; a Token declared later is in the list that is read after it.</remarks>
     public IReadOnlyList<IToken> Tokens => _tokens;
@@ -87,6 +90,60 @@ public sealed class TokenRegistry
 
         lock (_gate)
             _contrastPairs = [.. _contrastPairs, new ContrastPair(text, background, minimumRatio)];
+    }
+
+    /// <summary>Marks a Token so its value follows the Density: a Theme multiplies it by the multiplier of the Density, or sets it explicitly.</summary>
+    /// <param name="token">The Token, such as a spacing or a control height.</param>
+    /// <param name="minimum">The Token that holds the least the value may be scaled to, such as the hit target minimum, or <see langword="null"/> for no least value. It is not scaled itself.</param>
+    /// <remarks>
+    /// <para>
+    /// Borders, focus rings and hit target minimums are not marked, so a Density never makes them smaller than they
+    /// must be.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A Token was declared in another registry.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="token"/> is already marked.</exception>
+    public void ScaleWithDensity(Token<float> token, Token<float>? minimum = null)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+
+        var index = IndexOf(token);
+        var minimumIndex = minimum is null ? -1 : IndexOf(minimum);
+        if (index < 0 || (minimum is not null && minimumIndex < 0))
+            throw new ArgumentException($"The Token '{token.Name}' and its minimum must be declared in this registry.", nameof(token));
+
+        lock (_gate)
+        {
+            foreach (var entry in _scaled)
+            {
+                if (entry.Token == index)
+                    throw new InvalidOperationException($"The Token '{token.Name}' already follows Density.");
+            }
+
+            _scaled = [.. _scaled, (index, minimumIndex)];
+        }
+    }
+
+    /// <summary>Finds whether a Token follows Density.</summary>
+    /// <param name="index">The position of the Token.</param>
+    /// <param name="minimum">The position of the Token that is the least value, or <c>-1</c>.</param>
+    /// <returns><see langword="true"/> when the Token is marked.</returns>
+    internal bool TryGetScaled(int index, out int minimum)
+    {
+        foreach (var entry in _scaled)
+        {
+            if (entry.Token == index)
+            {
+                minimum = entry.Minimum;
+
+                return true;
+            }
+        }
+
+        minimum = -1;
+
+        return false;
     }
 
     /// <summary>Finds the position of a Token in this registry.</summary>

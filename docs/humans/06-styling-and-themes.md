@@ -43,6 +43,30 @@ flowchart LR
     Layout --> More["More rows fit on screen"]
 ```
 
+### Marking, scaling and choosing a Density
+
+A Token follows Density only when its registry marks it. Spacing and control heights are marked; borders, focus rings and the hit target minimum are not, so no Density shrinks them. A marked Token can name a least value, which the scaled value never goes below.
+
+```csharp
+registry.ScaleWithDensity(space4);                        // 8 becomes 6 at compact and 10 at roomy.
+registry.ScaleWithDensity(controlHeight, hitTargetMinimum); // 28 becomes 24, not 21, at compact.
+```
+
+A Theme sets what a Density does. The built-in multipliers are `0.75` for compact and `1.25` for roomy; a Theme changes one with `WithDensityScale`, or sets one Token outright for one Density, which wins over the multiplier. A Theme that inherits from another uses its multipliers and values. A `Density` made with a new name, such as `new Density("ultra-compact")`, scales by `1` until a Theme gives it a multiplier.
+
+```csharp
+var theme = GooeyTheme.Theme
+    .WithDensityScale(Density.Compact, 0.6f)
+    .With(Density.Roomy, GooeyTokens.Space4, 12f);
+
+var density = new Signal<Density>(Density.Normal);
+var environment = EnvironmentValues.Empty.WithTheme(theme).WithDensity(density);
+
+density.Value = Density.Compact;   // Every Component that watches a marked Token updates in one layout pass.
+```
+
+`setup.ProvideDensity(Density.Compact)` gives a subtree its own Density, such as a message list in a normal window. `setup.Read` and `setup.Watch` use the nearest Density, so a Component needs no code for it. A change writes only the Signals whose value changed, and allocates nothing once the Components are mounted.
+
 ## Declaring and reading a Token
 
 A Token is declared once, with a name, a default and a one-sentence description, in a `TokenRegistry`. Names are lowercase and dotted (`color.accent`, `space.2`), and a name and its type are a public contract, because a Theme sets a Token by name (ADR-0014). A Token can hold any non-null type: a `Color`, a `float` length, a `TimeSpan` duration, a `Font` or a number.

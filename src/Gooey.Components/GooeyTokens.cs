@@ -236,9 +236,19 @@ public static class GooeyTokens
     public static readonly Token<TimeSpan> MotionSlow = Registry.Declare("motion.slow", TimeSpan.FromMilliseconds(250), "The duration of a large change, such as a panel sliding in.");
 
 
-    /// <summary>Requires the contrast of the text and background pairs that every Theme must keep, which loading a Theme checks.</summary>
+    /// <summary>Marks the Tokens that follow Density, and requires the contrast of the text and background pairs that every Theme must keep, which loading a Theme checks.</summary>
     static GooeyTokens()
     {
+        Registry.ScaleWithDensity(Space1);
+        Registry.ScaleWithDensity(Space2);
+        Registry.ScaleWithDensity(Space3);
+        Registry.ScaleWithDensity(Space4);
+        Registry.ScaleWithDensity(Space5);
+        Registry.ScaleWithDensity(Space6);
+        Registry.ScaleWithDensity(Space7);
+        Registry.ScaleWithDensity(Space8);
+        Registry.ScaleWithDensity(SizeControlHeight, SizeHitTargetMinimum);
+
         Registry.RequireContrast(Text, Background);
         Registry.RequireContrast(Text, Surface);
         Registry.RequireContrast(Text, SurfaceRaised);

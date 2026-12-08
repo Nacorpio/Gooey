@@ -58,5 +58,21 @@ public static class ThemeEnvironment
 
             return environment.With(variant);
         }
+
+        /// <summary>Makes a set that also holds a Density that never changes.</summary>
+        /// <param name="density">The Density. It hides the Density of the set it is added to.</param>
+        /// <returns>The new set. The set it is added to does not change.</returns>
+        public EnvironmentValues WithDensity(Density density) => environment.With(new Signal<Density>(density));
+
+        /// <summary>Makes a set that also holds a Density that the app can switch by writing a Signal.</summary>
+        /// <param name="density">The Signal that holds the Density. It hides the Density of the set it is added to.</param>
+        /// <returns>The new set. The set it is added to does not change.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="density"/> is <see langword="null"/>.</exception>
+        public EnvironmentValues WithDensity(Signal<Density> density)
+        {
+            ArgumentNullException.ThrowIfNull(density);
+
+            return environment.With(density);
+        }
     }
 }

@@ -5,7 +5,7 @@ public sealed partial class ComponentSetup
     /// <summary>Reads the value of a Token where the Component is mounted.</summary>
     /// <typeparam name="T">The type of the Token's value.</typeparam>
     /// <param name="token">The Token.</param>
-    /// <returns>The value of the Token in the nearest Theme and its Variant, or its default when the Environment holds no Theme.</returns>
+    /// <returns>The value of the Token in the nearest Theme, its Variant and the nearest Density, or its default when the Environment holds no Theme.</returns>
     /// <remarks>
     /// <para>
     /// The Theme is the nearest one in the <see cref="Environment"/>, and the Variant is the nearest one too, or light
@@ -20,7 +20,7 @@ public sealed partial class ComponentSetup
     {
         ArgumentNullException.ThrowIfNull(token);
 
-        return ThemeWatch<T>.Current(token, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>());
+        return ThemeWatch<T>.Current(token, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>(), Find<Signal<Density>>());
     }
 
     /// <summary>Follows the value of a Token where the Component is mounted.</summary>
@@ -40,7 +40,7 @@ public sealed partial class ComponentSetup
     {
         ArgumentNullException.ThrowIfNull(token);
 
-        var watch = new ThemeWatch<T>(token, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>());
+        var watch = new ThemeWatch<T>(token, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>(), Find<Signal<Density>>());
         watch.Follow();
 
         return watch.Value;
@@ -92,6 +92,10 @@ public sealed partial class ComponentSetup
     /// <summary>Provides a Theme Variant that never changes to the Component's subtree, whatever Variant the app uses.</summary>
     /// <param name="variant">The Variant. It hides the enclosing Variant for this subtree only.</param>
     public void ProvideThemeVariant(ThemeVariant variant) => Provide(new Signal<ThemeVariant>(variant));
+
+    /// <summary>Provides a Density that never changes to the Component's subtree, whatever Density the app uses.</summary>
+    /// <param name="density">The Density. It hides the enclosing Density for this subtree only.</param>
+    public void ProvideDensity(Density density) => Provide(new Signal<Density>(density));
 
     /// <summary>Finds the nearest value of a type in the Environment.</summary>
     /// <typeparam name="T">The type.</typeparam>
