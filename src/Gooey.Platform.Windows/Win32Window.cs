@@ -8,7 +8,7 @@ using static TerraFX.Interop.Windows.Windows;
 namespace Gooey.Platform.Windows;
 
 /// <summary>A Win32 window, created by <see cref="Win32Platform"/>.</summary>
-internal sealed unsafe class Win32Window : IPlatformWindow
+internal sealed unsafe partial class Win32Window : IPlatformWindow
 {
     /// <summary>The window style of a normal resizable top-level window.</summary>
     private const uint Style = WS.WS_OVERLAPPEDWINDOW;
@@ -183,6 +183,27 @@ internal sealed unsafe class Win32Window : IPlatformWindow
             case WM.WM_MOUSEHWHEEL:
                 if (_created && !_destroyed)
                     ForwardWheel(hwnd, message, wParam, lParam);
+
+                return true;
+
+            case WM.WM_KEYDOWN:
+            case WM.WM_KEYUP:
+                if (_created && !_destroyed)
+                    ForwardKey(message, wParam, lParam);
+
+                return true;
+
+            // The system keys, which Alt makes, are passed on to the default handling too, so Alt+F4 and the system menu still work.
+            case WM.WM_SYSKEYDOWN:
+            case WM.WM_SYSKEYUP:
+                if (_created && !_destroyed)
+                    ForwardKey(message, wParam, lParam);
+
+                return false;
+
+            case WM.WM_CHAR:
+                if (_created && !_destroyed)
+                    ForwardCharacter(wParam);
 
                 return true;
 

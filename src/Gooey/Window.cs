@@ -412,6 +412,8 @@ public sealed partial class Window : IDisposable
             Changed(id, InvalidationReason.ElementRemoved);
         }
 
+        SyncFocus();
+
         Rethrow(failures);
     }
 
@@ -674,6 +676,8 @@ public sealed partial class Window : IDisposable
     {
         if (IsClosed)
             return;
+
+        SyncFocus();
 
         // The platform has already cleared its frame request, and Invalidate makes no other while the window is invalid, so this frame must be built now.
         try

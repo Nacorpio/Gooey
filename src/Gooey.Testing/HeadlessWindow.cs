@@ -35,7 +35,7 @@ namespace Gooey.Testing;
 /// Debug.Assert(headless.Timeline.FramesPresented == 1);
 /// </code>
 /// </example>
-public sealed class HeadlessWindow : IDisposable
+public sealed partial class HeadlessWindow : IDisposable
 {
     /// <summary>Creates a headless window that renders with a GPU backend, and requests its first frame.</summary>
     /// <param name="gpu">The GPU backend, such as a <see cref="RecordingGpuBackend"/> or the Direct3D 12 backend on WARP.</param>

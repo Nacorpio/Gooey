@@ -11,4 +11,7 @@ public enum InputEventKind : byte
 
     /// <summary>The Input Event is a <see cref="WheelInput"/>.</summary>
     Wheel,
+
+    /// <summary>The Input Event is a <see cref="KeyInput"/>.</summary>
+    Key,
 }

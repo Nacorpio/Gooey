@@ -26,7 +26,7 @@ namespace Gooey.Testing;
 /// window.Flush();
 /// </code>
 /// </example>
-public sealed class HeadlessPlatform : IPlatform
+public sealed partial class HeadlessPlatform : IPlatform
 {
     /// <summary>Signaled when a window requests a frame, which may happen on any thread.</summary>
     private readonly AutoResetEvent _requested = new(false);

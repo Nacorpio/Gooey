@@ -31,6 +31,9 @@ public readonly struct InputEvent : IUnion
     /// <summary>The wheel report, when the case is <see cref="InputEventKind.Wheel"/>.</summary>
     private readonly WheelInput _wheel;
 
+    /// <summary>The keyboard report, when the case is <see cref="InputEventKind.Key"/>.</summary>
+    private readonly KeyInput _key;
+
     /// <summary>Creates an Input Event that holds a pointer report.</summary>
     /// <param name="value">The report.</param>
     public InputEvent(PointerInput value)
@@ -47,6 +50,14 @@ public readonly struct InputEvent : IUnion
         _wheel = value;
     }
 
+    /// <summary>Creates an Input Event that holds a keyboard report.</summary>
+    /// <param name="value">The report.</param>
+    public InputEvent(KeyInput value)
+    {
+        _kind = InputEventKind.Key;
+        _key = value;
+    }
+
     /// <summary>Gets the case the Input Event holds.</summary>
     public InputEventKind Kind => _kind;
 
@@ -55,6 +66,7 @@ public readonly struct InputEvent : IUnion
     {
         InputEventKind.Pointer => _pointer,
         InputEventKind.Wheel => _wheel,
+        InputEventKind.Key => _key,
         _ => null,
     };
 
@@ -79,5 +91,15 @@ public readonly struct InputEvent : IUnion
         value = _wheel;
 
         return _kind == InputEventKind.Wheel;
+    }
+
+    /// <summary>Gets the keyboard report without boxing it.</summary>
+    /// <param name="value">The report, or the default value when the Input Event holds another case.</param>
+    /// <returns><see langword="true"/> when the Input Event is a keyboard report.</returns>
+    public bool TryGetValue(out KeyInput value)
+    {
+        value = _key;
+
+        return _kind == InputEventKind.Key;
     }
 }

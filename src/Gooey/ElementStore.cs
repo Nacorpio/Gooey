@@ -747,6 +747,7 @@ internal sealed partial class ElementStore
         ClearLayout(index);
         ClearTextInheritance(index);
         ClearInput(index);
+        ClearFocus(index);
 
         if (_kind[index] == ElementKind.Box)
         {
@@ -842,6 +843,7 @@ internal sealed partial class ElementStore
         GrowImages(capacity);
         GrowLayout(capacity);
         GrowInput(capacity);
+        GrowFocus(capacity);
     }
 
     /// <summary>Where an Element is within the window, added up from the positions of it and its ancestors.</summary>

@@ -188,6 +188,13 @@ public sealed partial class Window
         if (IsClosed)
             return;
 
+        if (input.Kind == InputEventKind.Key)
+        {
+            OnKey(input);
+
+            return;
+        }
+
         if (input.TryGetValue(out WheelInput wheel))
         {
             OnWheel(input, wheel);
@@ -200,6 +207,9 @@ public sealed partial class Window
 
         var hit = Elements.TryHitTest(pointer.Position, out var id);
         var isEnd = pointer.Kind is PointerEventKind.Leave or PointerEventKind.Cancel;
+        if (pointer.Kind == PointerEventKind.Press)
+            FocusForPress(hit, id);
+
         _pointerTarget = isEnd || !hit ? null : id;
         CaptureTargetFor(pointer, out var captured);
         TrackHover(pointer, hit && !isEnd ? id : null);

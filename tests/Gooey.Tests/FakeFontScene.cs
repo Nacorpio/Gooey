@@ -31,6 +31,16 @@ public sealed class FakeFontScene : IDisposable
     public void SendWheel(Point position, float deltaX, float deltaY, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None, Gooey.Input.PointerDevice device = Gooey.Input.PointerDevice.Mouse) =>
         _platform.SendWheel(position, deltaX, deltaY, modifiers, device);
 
+    /// <inheritdoc cref="HeadlessPlatform.SendKey"/>
+    public void SendKey(Gooey.Input.Key key, Gooey.Input.KeyEventKind kind = Gooey.Input.KeyEventKind.Down, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None, bool isRepeat = false) =>
+        _platform.SendKey(key, kind, modifiers, isRepeat);
+
+    /// <inheritdoc cref="HeadlessPlatform.PressKey"/>
+    public void PressKey(Gooey.Input.Key key, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None) => _platform.PressKey(key, modifiers);
+
+    /// <inheritdoc cref="HeadlessPlatform.SendText"/>
+    public void SendText(ReadOnlySpan<char> text, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None) => _platform.SendText(text, modifiers);
+
     /// <summary>Gets the window.</summary>
     public Window Window { get; }
 
