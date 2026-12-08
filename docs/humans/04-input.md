@@ -83,6 +83,66 @@ var counts = button.AddBehavior(new Counts());
 
 The route is written into one buffer the window reuses, and an Element without handlers is only looked at, so dispatching allocates nothing, and does nothing at all while no Element in the window has a handler. A handler can remove Elements, including its own; the route is checked as it goes. An exception in a handler ends the dispatch and reaches the platform like any other exception on the UI thread.
 
+## Keyboard events and focus
+
+The platform layer turns key messages into `KeyInput` reports inside the same `InputEvent` union as the pointer, so they take the route above. A report is one of three kinds: `Down` (with `IsRepeat` set while the key is held), `Up`, and `Character`, which carries the typed text as one `Rune`, so a surrogate pair is one character and no string is made per key. A report also holds the layout-independent `Key`, the modifier keys and a `Stopwatch` timestamp. Control characters (what Enter, Tab and Escape type) are never character reports: read those keys from the down report. IME composition is not part of this; it belongs to the text editing milestone.
+
+```csharp
+field.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) =>
+{
+    if (key.Kind == KeyEventKind.Down && key.Key == Key.Escape)
+        context.Handle();
+});
+
+public sealed class Types : KeyBehavior
+{
+    protected override void OnKey(in KeyInput key, ref InputContext context)
+    {
+        if (key.Kind == KeyEventKind.Character)
+            Append(key.Character);   // A System.Text.Rune.
+    }
+}
+```
+
+`Key` names a key by what it is, not by the character the layout makes of it, and `KeyNames.GetName` gives the name a `KeyStroke` of a Key Binding uses: `Key.S` is `S`, `Key.D1` is `1`, `Key.PageDown` is `PageDown`. `key.Stroke` builds the `KeyStroke` of a report without allocating, so a Key Binding can be resolved against it. On Windows the letters and digits come from the virtual-key codes, which follow the layout, and the punctuation keys are named as on a US layout.
+
+```mermaid
+flowchart LR
+    OS["WM_KEYDOWN / WM_KEYUP / WM_CHAR"] --> Platform["Win32Window converts<br/>to a KeyInput"]
+    Platform --> Window["Window.OnInput"]
+    Window --> Focus{"Is an Element focused?"}
+    Focus -- yes --> Target["Target is the focused Element"]
+    Focus -- no --> Root["Target is the root"]
+    Target --> Route["Interceptors root to target,<br/>Behaviors target to root"]
+    Root --> Route
+```
+
+A window has at most one focused Element, and a key goes to it and bubbles up through its ancestors; with no focus it goes to the root, where a window-level Behavior sees it. An Element opts in with `IsFocusable`. A press focuses the nearest focusable Element at or above the one that was hit, and a press anywhere else leaves the window with no focus. Focus is also lost when the Element is removed or disabled (`IsEnabled = false` on it or on an Element above it) or stops being focusable.
+
+```csharp
+button.IsFocusable = true;
+button.Focus();                       // false when it is not focusable or is disabled.
+var focused = window.FocusedElement;  // An Element?, null when none has focus.
+window.FocusChanged += (Window _, in FocusChange change) => Log(change.Previous, change.Current);
+button.Blur();                        // window.ClearFocus() clears whatever has it.
+```
+
+`FocusChanged` is a delegate with a struct argument, so raising it allocates nothing. A Behavior that implements `IFocusObserver` is told when its own Element gains or loses focus. `AddFocusable` does both steps for the usual case: it makes the Element focusable and attaches a `Focusable` Behavior that sets `InteractionState.Focused` on a `PartStyler`.
+
+The focus ring is a Part, not code. A Part Style has no outline, so the ring is a Box that sits behind the control and is larger by the ring width, and whose Part Style fills with `color.focus-ring` in the Focused state. Setting the state writes one property of one Element, as for hover, and nothing runs per frame.
+
+```csharp
+static readonly PartStyle FocusRing = PartStyle.Create("Button.FocusRing")
+    .WithFill(GooeyTokens.Background)                          // Idle: blends into what is behind it.
+    .WithFill(InteractionState.Focused, GooeyTokens.FocusRing);
+
+var ring = setup.AddBox(new Rect(0f, 0f, 120f + 4f, 32f + 4f), Color.Black);
+var control = ring.AddBox(new Rect(2f, 2f, 120f, 32f), Color.White);   // 2 is size.focus-ring-width.
+control.AddFocusable(setup.Style(ring, FocusRing));
+```
+
+In a test, `HeadlessWindow.SendKey`, `PressKey` (down then up) and `SendText` give the window the same reports a platform would.
+
 ## Why Commands sit at the end
 
 A Command is a named intent, such as `message.send`, independent of the input that triggered it. The Enter key, a Send button, the command palette and an Agent all invoke the same Command, so a feature reachable from the keyboard is automatically reachable for Agents (ADR-0010).
