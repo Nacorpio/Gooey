@@ -169,3 +169,48 @@ What the reviewer covers beyond the wizard (the full, numbered list is in `docs/
 - **Numbers and regressions**: the Component's Scenario results against its budget, pixel-snapping and blur detection, and a visual diff against the last approved review.
 - **A wizard that compares**: ratings plus comments, old versus new side by side, comments pinned to a region, pages that adapt to the Component kind, save and resume.
 - **Workflow**: `dotnet gooey review <Component>`, a CI check for built-in Components, reviews as Markdown plus images, negative answers turned into issues, Property Grid settings exported as code or a UI Document, Theme hot reload, an Agent pre-review, several reviewers, and public APIs for Extensions to add pages, checks and editors.
+
+## The route of an Input Event
+
+When a button does not react, or the wrong thing does, the question is which Interceptors and Behaviors the Input Event reached, and which one handled it. The window's `InputRoute` log answers it. It records nothing until a tool asks it to, and while it is off, an event costs one comparison on the dispatch path and allocates nothing.
+
+```mermaid
+flowchart LR
+    Event["Input Event dispatched"] --> On{"InputRoute recording?"}
+    On -- no --> Run["Run the route as usual"]
+    On -- yes --> Begin["Begin a record:<br/>kind, target, time, frames presented"]
+    Begin --> Run
+    Run --> Step["Each Interceptor and Behavior reached<br/>adds a step, before it runs"]
+    Step --> End["End: mark the handler<br/>keep the record in the ring"]
+```
+
+The log keeps the last 256 events, with up to 32 Interceptors and Behaviors each, in buffers that `Start` allocates once. Recording copies references, not names, so it allocates nothing. Names are resolved when a step is read: the label the app set, else the type name of a Behavior, else `Interceptor<PointerInput>` for an Interceptor. Set labels where handlers are attached.
+
+```csharp
+box.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
+{
+    if (pointer.Button == PointerButtons.Secondary)
+        context.Handle();
+}, label: "block-secondary");
+
+box.AddBehavior(new Counts { Label = "press-counter" });
+
+window.InputRoute.Start();
+```
+
+Read the records like the Frame Timeline, oldest first, into spans you own. A record has the kind of the event, its target, whether it was handled, and `FrameNumber`: the number of the first frame presented after the event, so the event can be matched with the `FrameRecord` it led to (the record also has the `Stopwatch` timestamp of the dispatch).
+
+```csharp
+Span<InputRouteRecord> events = stackalloc InputRouteRecord[8];
+Span<InputRouteStep> steps = stackalloc InputRouteStep[InputRouteLog.MaxStepsPerEvent];
+
+var count = window.InputRoute.CopyRecent(events);
+var last = events[count - 1];
+var stepCount = window.InputRoute.CopySteps(last, steps);
+
+Console.WriteLine($"{last.PointerKind} on {last.Target}, led to frame {last.FrameNumber}");
+foreach (var step in steps[..stepCount])
+    Console.WriteLine($"  {step.Phase,-9} {step.Label}{(step.IsHandled ? "  <- handled it" : "")}");
+```
+
+A handled event shows the handler as its last step: an Interceptor handled it when no Behavior is listed, and a Behavior did when the last step is a Behavior. An event that nothing handled lists every handler it reached, and an event over an Element with no handlers has no steps. An event whose handler throws is not recorded. Call `Stop` to leave the log readable but stop recording.

@@ -36,6 +36,9 @@ public abstract class Behavior
     /// <summary>Gets the Element the Behavior is attached to, or <see langword="default"/> when it is attached to none.</summary>
     public ElementId Owner { get; private set; }
 
+    /// <summary>Gets or sets the name that Input Event route records give the Behavior. The default is <see langword="null"/>, which names it by its type.</summary>
+    public string? Label { get; set; }
+
     /// <summary>Gets whether the Behavior is attached to an Element.</summary>
     public bool IsAttached { get; private set; }
 

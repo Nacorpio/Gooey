@@ -1,3 +1,4 @@
+using Gooey.Diagnostics;
 using Gooey.Input;
 
 namespace Gooey;
@@ -9,6 +10,19 @@ public sealed partial class Window
 
     /// <summary>The route of the Input Event that is being dispatched, which is reused by every dispatch.</summary>
     private ElementId[] _route = new ElementId[16];
+
+    /// <summary>The log that is recording routes, or <see langword="null"/> while none is, so the dispatch pays one comparison per event.</summary>
+    private volatile InputRouteLog? _recordingRoute;
+
+    /// <summary>Gets the record of the routes of recent Input Events, which records nothing until <see cref="InputRouteLog.Start"/> is called.</summary>
+    public InputRouteLog InputRoute => _inputRoute ??= new InputRouteLog(this);
+
+    /// <summary>The log of routes, created when first asked for.</summary>
+    private InputRouteLog? _inputRoute;
+
+    /// <summary>Makes the dispatch record into a log, or stop recording.</summary>
+    /// <param name="log">The log, or <see langword="null"/> to stop.</param>
+    internal void SetRecordingRoute(InputRouteLog? log) => _recordingRoute = log;
 
     /// <summary>Gets the Element the last pointer Input Event was over, or <see langword="null"/> when the pointer is over no Element or has left the window.</summary>
     /// <remarks>It is the Element of the last frame that was drawn, so it can differ from the Elements as they are now until the next frame.</remarks>
@@ -52,17 +66,18 @@ public sealed partial class Window
     /// <typeparam name="TInput">The case of Input Event.</typeparam>
     /// <param name="id">The Element.</param>
     /// <param name="interceptor">The Interceptor.</param>
+    /// <param name="label">The name route records give the Interceptor, or <see langword="null"/> for the default.</param>
     /// <returns>The attachment, which ends when disposed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="interceptor"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
-    internal IDisposable AddInterceptor<TInput>(ElementId id, InputInterceptor<TInput> interceptor)
+    internal IDisposable AddInterceptor<TInput>(ElementId id, InputInterceptor<TInput> interceptor, string? label = null)
         where TInput : struct, IInputCase<TInput>
     {
         ArgumentNullException.ThrowIfNull(interceptor);
 
         VerifyUiThread();
 
-        var entry = new InterceptorEntry<TInput>(this, id, interceptor);
+        var entry = new InterceptorEntry<TInput>(this, id, interceptor, label);
         Elements.AddInterceptor(id, entry);
         ComponentSetup.Current?.Own(entry, entry);
 
@@ -114,8 +129,15 @@ public sealed partial class Window
     /// <remarks>An exception that a handler throws ends the dispatch and reaches the caller, as for every callback of the UI thread.</remarks>
     private bool Dispatch(in InputEvent input, ElementId target)
     {
+        var log = _recordingRoute;
+        log?.Begin(input, target);
+
         if (Elements.HandlerElementCount == 0)
+        {
+            log?.End(false);
+
             return false;
+        }
 
         var count = Elements.BuildRoute(target, ref _route);
         var route = _route;
@@ -130,6 +152,7 @@ public sealed partial class Window
             context.Phase = InputPhase.Intercept;
             foreach (var interceptor in handlers.Interceptors)
             {
+                log?.Reached(route[i], InputPhase.Intercept, interceptor);
                 interceptor.Invoke(input, ref context);
                 if (context.IsHandled || !Elements.IsAlive(route[i]))
                     break;
@@ -145,11 +168,14 @@ public sealed partial class Window
             context.Phase = i == count - 1 ? InputPhase.Target : InputPhase.Bubble;
             foreach (var behavior in handlers.Behaviors)
             {
+                log?.Reached(route[i], context.Phase, behavior);
                 behavior.Handle(input, ref context);
                 if (context.IsHandled || !Elements.IsAlive(route[i]))
                     break;
             }
         }
+
+        log?.End(context.IsHandled);
 
         return context.IsHandled;
     }

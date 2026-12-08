@@ -22,6 +22,7 @@ public readonly partial struct Element
     /// <summary>Attaches an Interceptor that sees Input Events of one case before the Behaviors of the Element, and of the Elements below it, and can handle them.</summary>
     /// <typeparam name="TInput">The case of Input Event, such as <see cref="PointerInput"/>.</typeparam>
     /// <param name="interceptor">The Interceptor. Make it <see langword="static"/> when it captures nothing.</param>
+    /// <param name="label">The name that Input Event route records give the Interceptor, or <see langword="null"/> to name it by its case of Input Event.</param>
     /// <returns>The attachment, which ends when disposed, when the Element is removed, and when the Component that is running is unmounted.</returns>
     /// <remarks>
     /// <para>
@@ -32,8 +33,8 @@ public readonly partial struct Element
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="interceptor"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
-    public IDisposable Intercept<TInput>(InputInterceptor<TInput> interceptor)
-        where TInput : struct, IInputCase<TInput> => _window.AddInterceptor(_id, interceptor);
+    public IDisposable Intercept<TInput>(InputInterceptor<TInput> interceptor, string? label = null)
+        where TInput : struct, IInputCase<TInput> => _window.AddInterceptor(_id, interceptor, label);
 
     /// <summary>Attaches a Behavior, which responds to Input Events for the Element and for the Elements below it, after those added before it.</summary>
     /// <typeparam name="T">The type of the Behavior.</typeparam>
