@@ -60,9 +60,6 @@ public static class Program
         if (!InvokeCommand())
             return Fail("Invoking the smoke.greet Command did not run its handler.");
 
-        if (!LoadTheme())
-            return Fail("Loading a Theme from JSON did not give the Token values of the file, or did not reject an invalid Theme.");
-
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045))
             return Fail("Gooey needs Windows 10 22H2 or later.");
 
@@ -88,6 +85,10 @@ public static class Program
 
         var coldStart = MeasureColdStart(window.Timeline);
         Console.WriteLine(ColdStartPrefix + coldStart.TotalMilliseconds.ToString("F3", CultureInfo.InvariantCulture));
+
+        // The check runs after the cold start is measured, so loading a Theme is not part of it.
+        if (!LoadTheme())
+            return Fail("Loading a Theme from JSON did not give the Token values of the file, or did not reject an invalid Theme.");
 
         if (ShowImages(platform, window) is { } imageFailure)
             return Fail(imageFailure);
