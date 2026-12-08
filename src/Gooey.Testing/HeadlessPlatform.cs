@@ -60,6 +60,12 @@ public sealed partial class HeadlessPlatform : IPlatform
     /// <inheritdoc/>
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
+    /// <summary>Gets or sets the thresholds of gestures. The default is <see cref="GestureSettings.Default"/>.</summary>
+    public IGestureSettings Gestures { get; init; } = GestureSettings.Default;
+
+    /// <summary>Gets the shape of the cursor the windows set last, which is <see cref="CursorShape.Arrow"/> until one sets another.</summary>
+    public CursorShape Cursor { get; internal set; }
+
     /// <summary>Gets the time until the earliest delayed request of a window is due, zero when one is due now, or <see langword="null"/> when no window waits for one.</summary>
     public TimeSpan? TimeUntilNextWake
     {

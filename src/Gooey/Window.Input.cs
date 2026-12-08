@@ -190,6 +190,7 @@ public sealed partial class Window
 
         if (input.Kind == InputEventKind.Key)
         {
+            CancelPointerOnEscape(input);
             OnKey(input);
 
             return;

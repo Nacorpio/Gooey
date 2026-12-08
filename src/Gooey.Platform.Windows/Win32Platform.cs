@@ -2,6 +2,7 @@
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Gooey.Input;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -88,6 +89,9 @@ public sealed unsafe class Win32Platform : IPlatform
 
     /// <inheritdoc/>
     public IPictureDecoder PictureDecoder => WindowsPictureDecoder.Shared;
+
+    /// <inheritdoc/>
+    public IGestureSettings Gestures { get; } = new Win32GestureSettings();
 
     /// <inheritdoc/>
     public void Run()

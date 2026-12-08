@@ -64,6 +64,9 @@ internal sealed class HeadlessPlatformWindow(HeadlessPlatform platform, PixelSiz
         _wakeAt = platform.Time.GetTimestamp() + (long)timestamps;
     }
 
+    /// <inheritdoc/>
+    public void SetCursor(CursorShape shape) => platform.Cursor = shape;
+
     /// <summary>Gives the window an Input Event, as the platform does on the UI thread.</summary>
     /// <param name="input">The Input Event.</param>
     public void Send(in InputEvent input) => events.OnInput(input);

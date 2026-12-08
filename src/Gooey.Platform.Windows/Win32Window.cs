@@ -25,6 +25,9 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     /// <summary>Whether a frame was requested and its message has not been handled yet; set from any thread.</summary>
     private int _frameRequested;
 
+    /// <summary>The shape of the cursor over the client area.</summary>
+    private CursorShape _cursor;
+
     /// <summary>Whether the window is created, so its events may be forwarded.</summary>
     private bool _created;
 
@@ -124,6 +127,14 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     }
 
     /// <inheritdoc/>
+    public void SetCursor(CursorShape shape)
+    {
+        _cursor = shape;
+        if (!_destroyed)
+            ApplyCursor();
+    }
+
+    /// <inheritdoc/>
     public void Resize(PixelSize size)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(size.Width, 1, nameof(size));
@@ -177,6 +188,12 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                 if (_created && !_destroyed)
                     ForwardPointer(hwnd, message, wParam);
 
+                return true;
+
+            // Windows asks for the cursor each time the mouse moves, so the client area answers with the shape the window set.
+            case WM.WM_SETCURSOR when (lParam & 0xFFFF) == HTCLIENT:
+                ApplyCursor();
+                result = 1;
                 return true;
 
             case WM.WM_MOUSEWHEEL:
@@ -233,6 +250,25 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
             default:
                 return false;
         }
+    }
+
+    /// <summary>Makes Windows show the cursor of <see cref="_cursor"/>.</summary>
+    private void ApplyCursor()
+    {
+        var name = _cursor switch
+        {
+            CursorShape.Hand => IDC.IDC_HAND,
+            CursorShape.Text => IDC.IDC_IBEAM,
+            CursorShape.ResizeHorizontal => IDC.IDC_SIZEWE,
+            CursorShape.ResizeVertical => IDC.IDC_SIZENS,
+            CursorShape.ResizeNorthWestSouthEast => IDC.IDC_SIZENWSE,
+            CursorShape.ResizeNorthEastSouthWest => IDC.IDC_SIZENESW,
+            CursorShape.Move => IDC.IDC_SIZEALL,
+            CursorShape.NotAllowed => IDC.IDC_NO,
+            _ => IDC.IDC_ARROW,
+        };
+
+        _ = TerraFX.Interop.Windows.Windows.SetCursor(LoadCursorW(HINSTANCE.NULL, name));
     }
 
     /// <summary>Converts a pointer message to an Input Event and passes it on.</summary>
