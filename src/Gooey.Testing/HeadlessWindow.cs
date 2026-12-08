@@ -40,13 +40,14 @@ public sealed class HeadlessWindow : IDisposable
     /// <param name="size">The client size, in physical pixels.</param>
     /// <param name="environment">The values the test provides to every Component in the window, or <see langword="null"/> for none.</param>
     /// <param name="time">The time source of the platform and of the window's Animation Clock, such as a <see cref="ManualTimeProvider"/>, or <see langword="null"/> for that of the system.</param>
-    public HeadlessWindow(IGpuBackend gpu, PixelSize size, EnvironmentValues? environment = null, TimeProvider? time = null)
+    /// <param name="flightRecorder">How the window saves the frames that led up to a missed frame, or <see langword="null"/> for none.</param>
+    public HeadlessWindow(IGpuBackend gpu, PixelSize size, EnvironmentValues? environment = null, TimeProvider? time = null, FlightRecorderOptions? flightRecorder = null)
     {
         ArgumentNullException.ThrowIfNull(gpu);
 
         Gpu = gpu;
         Platform = new() { Time = time ?? TimeProvider.System };
-        Window = new Window(Platform, gpu, new WindowOptions("Gooey headless window", size) { Environment = environment ?? EnvironmentValues.Empty });
+        Window = new Window(Platform, gpu, new WindowOptions("Gooey headless window", size) { Environment = environment ?? EnvironmentValues.Empty, FlightRecorder = flightRecorder });
     }
 
     /// <summary>Opens a headless window that renders through Direct3D 12 on the WARP software adapter, as CI runners without a GPU do.</summary>

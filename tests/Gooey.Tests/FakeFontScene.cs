@@ -12,10 +12,11 @@ public sealed class FakeFontScene : IDisposable
     /// <summary>Opens a window of 64 by 48 pixels.</summary>
     /// <param name="gpu">The backend the window renders with.</param>
     /// <param name="environment">The values the app provides to the window, or <see langword="null"/> for none.</param>
-    public FakeFontScene(RecordingGpuBackend gpu, EnvironmentValues? environment = null)
+    /// <param name="flightRecorder">How the window saves the frames that led up to a missed frame, or <see langword="null"/> for none.</param>
+    public FakeFontScene(RecordingGpuBackend gpu, EnvironmentValues? environment = null, Gooey.Diagnostics.FlightRecorderOptions? flightRecorder = null)
     {
         _platform = new HeadlessPlatform { Fonts = new FakeFontSystem().Install("Fake", static _ => true, 600, 800, 200).Install("Fake Bold", static _ => true, 700, 800, 200), PictureDecoder = new NoPictures() };
-        Window = new Window(_platform, gpu, new WindowOptions("Scene", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty });
+        Window = new Window(_platform, gpu, new WindowOptions("Scene", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty, FlightRecorder = flightRecorder });
     }
 
     /// <summary>Gets the window.</summary>

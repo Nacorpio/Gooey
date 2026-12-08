@@ -27,6 +27,9 @@ public sealed class FrameTimeline
     /// <summary>The number of frames presented since the window opened.</summary>
     private long _framesPresented;
 
+    /// <summary>The recorder that watches the timeline, or <see langword="null"/>.</summary>
+    private volatile FlightRecorder? _recorder;
+
     /// <summary>Creates an empty timeline that keeps the given number of recent frames.</summary>
     /// <param name="capacity">The number of recent frames to keep.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is less than <c>1</c>.</exception>
@@ -96,5 +99,20 @@ public sealed class FrameTimeline
             _records[(int)(_framesPresented % _records.Length)] = record;
             _framesPresented++;
         }
+
+        _recorder?.OnFrame(record);
     }
+
+    /// <summary>Makes a recorder watch the timeline.</summary>
+    /// <param name="recorder">The recorder.</param>
+    /// <exception cref="InvalidOperationException">The timeline already has a recorder.</exception>
+    internal void Attach(FlightRecorder recorder)
+    {
+        if (Interlocked.CompareExchange(ref _recorder, recorder, null) is not null)
+            throw new InvalidOperationException("The timeline already has a Flight Recorder.");
+    }
+
+    /// <summary>Stops a recorder from watching the timeline.</summary>
+    /// <param name="recorder">The recorder.</param>
+    internal void Detach(FlightRecorder recorder) => Interlocked.CompareExchange(ref _recorder, null, recorder);
 }

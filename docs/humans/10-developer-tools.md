@@ -66,6 +66,45 @@ HotReload.Failed += failure => log.Error(failure.Exception, "A Component failed 
 
 Hot Reload follows the `MetadataUpdaterSupport` property of the app's build, which the .NET SDK sets to `false` in every configuration but `Debug`. `HotReload.IsSupported` is then `false`: Gooey keeps no record of mounted Components, and trimming and NativeAOT remove the code. `eng/Test-HotReloadTrimmed.ps1` checks this on the NativeAOT smoke app. Frames cost the same in both builds; a debug build keeps one record for each mounted Component.
 
+## The Flight Recorder
+
+The Frame Timeline always keeps the most recent frames. The Flight Recorder watches it, and when a frame takes longer than its budget on the UI thread or the render thread, it saves the frames that led up to it to a JSON file. A developer then sees what the app did in the seconds before the stutter, with the time and allocations of each frame, and which frames missed.
+
+```mermaid
+flowchart LR
+    Frame["Render thread presents a frame"] --> Timeline["Frame Timeline ring buffer"]
+    Timeline --> Check{"Over budget on either thread?"}
+    Check -- no --> Next["Nothing happens"]
+    Check -- yes --> Mark["Mark the first miss of a burst<br/>wake the writer thread"]
+    Mark --> Settle["Writer waits Settle<br/>so one burst is one file"]
+    Settle --> File["flight-....json in the folder<br/>oldest files beyond MaxFiles are deleted"]
+```
+
+Checking a frame allocates nothing and takes a lock for a few instructions. The file is written on a thread of its own, so a save never delays a frame. A miss that is still waiting when the window is disposed is saved first.
+
+```csharp
+var options = new WindowOptions("Chat", new PixelSize(800, 600))
+{
+    FlightRecorder = new FlightRecorderOptions(Path.Combine(Path.GetTempPath(), "chat-flight"))
+    {
+        Duration = TimeSpan.FromSeconds(5),   // How far back from the first miss a file reaches.
+        FrameBudget = TimeSpan.FromMilliseconds(16.6),
+        MaxFiles = 10,
+    },
+};
+
+using var window = new Window(platform, gpu, options);
+window.FlightRecorder!.Saved += path => log.Warning("Missed a frame, saved {Path}", path);
+```
+
+A file has a `version` and is read back with `FlightRecording.Read`. The version changes only when a member changes meaning or is removed. A file never holds more frames than the Frame Timeline keeps, (512 by default), so a very high frame rate shortens `Duration`.
+
+```csharp
+var recording = FlightRecording.Read(path);
+foreach (var frame in recording.Frames.Where(static frame => frame.Missed))
+    Console.WriteLine($"Frame {frame.Record.FrameNumber}: {frame.Record.UiTime.TotalMilliseconds:F1} ms on the UI thread");
+```
+
 ## The Inspector
 
 The Inspector works like the developer tools in Chromium-based browsers such as Brave. It shows the Element tree of a running app, and a **Property Grid** in which you can change an Element's properties and see the result at once.

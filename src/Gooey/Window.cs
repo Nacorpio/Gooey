@@ -149,6 +149,8 @@ public sealed partial class Window : IDisposable
         Elements.SetEnvironment(ElementId.Root, Environment);
         Elements.PictureChanged = OnPictureChanged;
         _platformWindow = platform.CreateWindow(options, new Events(this));
+        if (options.FlightRecorder is { } flight)
+            FlightRecorder = new Diagnostics.FlightRecorder(Timeline, flight);
         _size = _platformWindow.ClientSize;
         Elements.ResizeRoot(_size);
         _nativeSurface = _platformWindow.Surface;
@@ -225,6 +227,9 @@ public sealed partial class Window : IDisposable
 
     /// <summary>Gets the record of the frames this window presented.</summary>
     public FrameTimeline Timeline { get; } = new();
+
+    /// <summary>Gets the Flight Recorder that saves the frames that led up to a missed frame, or <see langword="null"/> when <see cref="WindowOptions.FlightRecorder"/> was not set.</summary>
+    public Diagnostics.FlightRecorder? FlightRecorder { get; }
 
     /// <summary>Gets the Elements of the window.</summary>
     internal ElementStore Elements { get; }
@@ -653,6 +658,7 @@ public sealed partial class Window : IDisposable
 
         _platformWindow.Dispose();
         _frameDone.Dispose();
+        FlightRecorder?.Dispose();
 
         if (_ownsFrameQueue)
             FrameQueue.Dispose();
