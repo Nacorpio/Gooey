@@ -68,6 +68,10 @@ internal sealed class HeadlessPlatformWindow(HeadlessPlatform platform, PixelSiz
     /// <param name="input">The Input Event.</param>
     public void Send(in InputEvent input) => events.OnInput(input);
 
+    /// <summary>Tells the window that it became the active window, or stopped being it, as the platform does on the UI thread.</summary>
+    /// <param name="isActive"><see langword="true"/> when the window is the active window now.</param>
+    public void SetActive(bool isActive) => events.OnActivationChanged(isActive);
+
     /// <inheritdoc/>
     public void Resize(PixelSize size)
     {

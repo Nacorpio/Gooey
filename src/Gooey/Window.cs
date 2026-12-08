@@ -935,6 +935,9 @@ public sealed partial class Window : IDisposable
         public void OnInput(in InputEvent input) => owner.OnInput(input);
 
         /// <inheritdoc/>
+        public void OnActivationChanged(bool isActive) => owner.OnActivationChanged(isActive);
+
+        /// <inheritdoc/>
         public void OnClosed() => owner.OnClosed();
     }
 }

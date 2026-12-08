@@ -16,6 +16,9 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     /// <summary>The ID of the window's timer for its delayed request.</summary>
     private const nuint WakeTimerId = 1;
 
+    /// <summary>The low word of the <c>WM_ACTIVATE</c> parameter that says the window was deactivated.</summary>
+    private const int WaInactive = 0;
+
     /// <summary>The receiver of the window's events.</summary>
     private readonly IPlatformWindowEvents _events;
 
@@ -206,6 +209,19 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                     ForwardCharacter(wParam);
 
                 return true;
+
+            // Both messages report activation, and the default handling still runs, so the title bar changes with the state.
+            case WM.WM_ACTIVATE:
+                if (_created && !_destroyed)
+                    _events.OnActivationChanged((int)(wParam & 0xFFFF) != WaInactive);
+
+                return false;
+
+            case WM.WM_NCACTIVATE:
+                if (_created && !_destroyed)
+                    _events.OnActivationChanged(wParam != 0);
+
+                return false;
 
             // The frames the render thread presents cover the client area, so erasing it first would only flicker.
             case WM.WM_ERASEBKGND:

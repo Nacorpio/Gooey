@@ -143,6 +143,63 @@ control.AddFocusable(setup.Style(ring, FocusRing));
 
 In a test, `HeadlessWindow.SendKey`, `PressKey` (down then up) and `SendText` give the window the same reports a platform would.
 
+## Moving focus: the Tab order, scopes and the focus ring
+
+A key that no Interceptor or Behavior handled is used to move focus. Tab and Shift+Tab move along the Tab order, and the arrow keys, Home and End move inside a group. An Element that wants a key for itself, such as a text field that types tabs, handles it, and the window leaves focus alone. An app that wants another order handles the key and calls `Window.MoveFocus` or sets focus itself.
+
+```mermaid
+flowchart TD
+    Key["Key down"] --> Dispatch["Dispatch to the focused Element<br/>and up through its ancestors"]
+    Dispatch --> Handled{"Handled?"}
+    Handled -- yes --> Done["Focus stays"]
+    Handled -- no --> Which{"Which key?"}
+    Which -- "Tab, Shift+Tab" --> Tab["Window.MoveFocus<br/>Next or Previous"]
+    Which -- "Arrows, Home, End" --> Group["Window.MoveFocusInGroup"]
+    Tab --> Reveal["Show the ring and scroll<br/>the Element into view"]
+    Group --> Reveal
+```
+
+The stops of the Tab order are the focusable Elements that are enabled and shown, sorted by `FocusOrder` and then by tree order. `FocusOrder` is `0` by default, so a tree keeps its order; a negative value goes first and a positive one last. An Element that is not focusable, is disabled or lies inside a disabled Element is skipped, and so is one that a virtualized list keeps hidden. The order wraps around at both ends. Finding the next stop walks the tree twice and allocates nothing.
+
+A focus scope is an Element with `FocusScope` set. There are two kinds.
+
+| Kind | Tab | Arrow keys | When it ends |
+|---|---|---|---|
+| `Group` | The whole group is one stop. Tab enters it at the Element that had focus last, and the first one at the start. | Left and Up go to the previous Element of the group, Right and Down to the next, Home and End to the ends. They do not wrap. | Nothing happens. |
+| `Trap` | Tab and Shift+Tab cycle among the Elements inside and never leave. | As in a group, when it also is inside one. | Focus returns to the Element that had it when the trap began. |
+
+```csharp
+toolbar.FocusScope = FocusScopeKind.Group;   // One Tab stop; Left and Right move between its buttons.
+cut.IsFocusable = copy.IsFocusable = paste.IsFocusable = true;
+
+dialog.FocusScope = FocusScopeKind.Trap;     // Focus moves to the first Element inside, and Tab stays there.
+dialog.FocusScope = FocusScopeKind.None;     // Or dialog.Remove(): focus goes back to what had it before.
+```
+
+A trap remembers the focused Element when it begins and gives focus back when `FocusScope` is reset, or when the trap is removed with the focused Element inside it. If focus already left the trap, ending it does not pull focus back. A press with the pointer outside a trap still moves focus there, so a modal dialog also needs something that takes that press.
+
+Focus is set from code with `Focus()`, and an Element can ask for it when it is mounted: a Component sets `FocusOnMount` in its setup, and the Element takes focus as soon as it is focusable and enabled. The request is used once.
+
+```csharp
+public static Box Dialog(ComponentSetup setup)
+{
+    var field = setup.AddBox(new Rect(0f, 0f, 200f, 28f), Color.White);
+    field.IsFocusable = true;
+    field.AcceptsText = true;
+    field.FocusOnMount = true;   // Takes focus when the dialog is mounted.
+
+    return field;
+}
+```
+
+The focus ring follows how the user is working. It shows after a key was pressed, and it hides after a pointer press, because a mouse user does not need to be told what they clicked. An Element that takes text, marked with `AcceptsText`, always shows it, because the user types into it. A `Focusable` Behavior sets `InteractionState.Focused` only while the ring shows, and `Window.IsFocusVisible` tells the same. A custom Behavior implements `IFocusObserver.OnFocusVisibleChanged` to follow it.
+
+The window tells when it is the active window. On Windows the platform window forwards `WM_ACTIVATE` and `WM_NCACTIVATE` to `IPlatformWindowEvents.OnActivationChanged`, and a headless test calls `SetActive`. Deactivating the window cancels the pointer capture, so a Behavior that began a press gets a `Cancel` report. The focused Element keeps focus. A `Focusable` sets `InteractionState.InactiveWindow` on its Styler, and clears it when the window is activated; `IFocusObserver.OnWindowActiveChanged` lets a Behavior of your own do the same. `InteractionState.Disabled` follows `IsEnabled` in the same way: `PointerStateBehavior` and `Focusable` implement `IEnabledObserver`, and disabling an Element tells those of every Element inside it.
+
+Moving focus with `Focus()`, Tab or the arrow keys scrolls the Element into view in each scroller above it, by the least distance that shows it; an Element larger than the view is aligned at its start. `Element.ScrollIntoView()` does the same on demand.
+
+In a test, `HeadlessWindow.SendKey`, `PressKey` and `SetActive` drive all of this without a platform.
+
 ## Why Commands sit at the end
 
 A Command is a named intent, such as `message.send`, independent of the input that triggered it. The Enter key, a Send button, the command palette and an Agent all invoke the same Command, so a feature reachable from the keyboard is automatically reachable for Agents (ADR-0010).

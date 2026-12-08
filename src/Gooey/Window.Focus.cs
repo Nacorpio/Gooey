@@ -63,6 +63,8 @@ public sealed partial class Window
         Elements.SetFocusable(id, value);
         if (!value && IsFocused(id))
             SetFocus(false, default);
+        else if (value)
+            FocusIfAsked(id);
     }
 
     /// <summary>Sets whether an Element is enabled, and takes focus from it, or from an Element inside it, when it is disabled.</summary>
@@ -74,9 +76,12 @@ public sealed partial class Window
         VerifyUiThread();
 
         Elements.SetEnabled(id, value);
+        NotifyEnabled(id);
         SyncFocus();
         if (!value && Elements.HasFocus && Elements.IsSelfOrBelow(id, Elements.Focused))
             SetFocus(false, default);
+        else if (value)
+            FocusIfAsked(id);
     }
 
     /// <summary>Gives focus to an Element.</summary>
@@ -91,6 +96,7 @@ public sealed partial class Window
             return false;
 
         SetFocus(true, id);
+        Reveal(id);
 
         return true;
     }
@@ -115,6 +121,10 @@ public sealed partial class Window
         var removed = Elements.FocusRemoved;
         Elements.AcknowledgeFocusRemoval();
         FocusChanged?.Invoke(this, new FocusChange(new Element(this, removed), null));
+
+        // A trap that went with the focused Element hands focus back to the Element that had it before.
+        if (Elements.TakePendingRestore(out var restore) && Elements.IsAlive(restore) && Elements.IsFocusable(restore) && Elements.IsEnabledInTree(restore))
+            SetFocus(true, restore);
     }
 
     /// <summary>Moves focus, and tells the Behaviors of the two Elements and the subscribers.</summary>
@@ -134,7 +144,12 @@ public sealed partial class Window
             Notify(previous, false);
 
         if (hasFocus)
+        {
             Notify(id, true);
+            NotifyFocusVisible(id);
+            if (!_isActive)
+                NotifyActive(id);
+        }
 
         FocusChanged?.Invoke(this, new FocusChange(hadFocus ? new Element(this, previous) : null, hasFocus ? new Element(this, id) : null));
     }
@@ -159,6 +174,8 @@ public sealed partial class Window
     /// <param name="id">The Element that was pressed.</param>
     private void FocusForPress(bool hit, ElementId id)
     {
+        // The ring of what the press focuses is not wanted after a pointer press, and that of what had focus goes too.
+        SetFocusVisible(false);
         if (hit && Elements.TryFindFocusable(id, out var focusable))
             SetFocus(true, focusable);
         else
@@ -171,6 +188,12 @@ public sealed partial class Window
     {
         SyncFocus();
 
-        Dispatch(input, Elements.HasFocus ? Elements.Focused : ElementId.Root);
+        var isDown = input.TryGetValue(out KeyInput key) && key.Kind == KeyEventKind.Down;
+        if (isDown && key.Key is not (Key.Shift or Key.Control or Key.Alt or Key.Meta))
+            SetFocusVisible(true);
+
+        var handled = Dispatch(input, Elements.HasFocus ? Elements.Focused : ElementId.Root);
+        if (isDown && !handled)
+            NavigateWithKey(key);
     }
 }
