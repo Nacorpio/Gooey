@@ -162,6 +162,14 @@ public sealed partial class HeadlessPlatform : IPlatform
     public void SendWheel(Point position, float deltaX, float deltaY, KeyModifiers modifiers = KeyModifiers.None, PointerDevice device = PointerDevice.Mouse, bool isPrecise = false) =>
         SendInput(new InputEvent(new WheelInput(position, deltaX, deltaY, device, isPrecise, modifiers, Stopwatch.GetTimestamp())));
 
+    /// <summary>Tells every window that it became the active window, or stopped being it, as an operating system would on the UI thread.</summary>
+    /// <param name="isActive"><see langword="true"/> when the windows are active now.</param>
+    public void SetActive(bool isActive)
+    {
+        foreach (var window in _windows)
+            window.SetActive(isActive);
+    }
+
     /// <summary>Runs one frame for each window that requested one, or whose delayed request is due.</summary>
     public void RunPendingFrames()
     {

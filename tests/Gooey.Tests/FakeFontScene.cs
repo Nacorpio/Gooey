@@ -45,6 +45,9 @@ public sealed class FakeFontScene : IDisposable
     /// <inheritdoc cref="HeadlessPlatform.SendText"/>
     public void SendText(ReadOnlySpan<char> text, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None) => _platform.SendText(text, modifiers);
 
+    /// <inheritdoc cref="HeadlessPlatform.SetActive"/>
+    public void SetActive(bool isActive) => _platform.SetActive(isActive);
+
     /// <summary>Gets the window.</summary>
     public Window Window { get; }
 
