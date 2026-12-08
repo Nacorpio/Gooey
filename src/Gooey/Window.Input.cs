@@ -158,10 +158,20 @@ public sealed partial class Window
     /// <param name="input">The Input Event.</param>
     private void OnInput(in InputEvent input)
     {
+        if (!IsClosed && input.Kind == InputEventKind.Key)
+        {
+            OnKey(input);
+
+            return;
+        }
+
         if (IsClosed || !input.TryGetValue(out PointerInput pointer))
             return;
 
         var hit = Elements.TryHitTest(pointer.Position, out var id);
+        if (pointer.Kind == PointerEventKind.Press)
+            FocusForPress(hit, id);
+
         _pointerTarget = pointer.Kind is PointerEventKind.Leave or PointerEventKind.Cancel || !hit ? null : id;
 
         Dispatch(input, hit && pointer.Kind is not (PointerEventKind.Leave or PointerEventKind.Cancel) ? id : ElementId.Root);
