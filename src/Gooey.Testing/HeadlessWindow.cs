@@ -91,6 +91,10 @@ public sealed class HeadlessWindow : IDisposable
     public void SendPointer(PointerEventKind kind, Point position, PointerButtons button = PointerButtons.Primary, PointerDevice device = PointerDevice.Mouse, KeyModifiers modifiers = KeyModifiers.None, int pointerId = 0) =>
         Platform.SendPointer(kind, position, button, device, modifiers, pointerId);
 
+    /// <inheritdoc cref="HeadlessPlatform.SendWheel"/>
+    public void SendWheel(Point position, float deltaX, float deltaY, KeyModifiers modifiers = KeyModifiers.None, PointerDevice device = PointerDevice.Mouse, bool isPrecise = false) =>
+        Platform.SendWheel(position, deltaX, deltaY, modifiers, device, isPrecise);
+
     /// <summary>Copies the pixels of the last frame the window presented.</summary>
     /// <returns>A copy of the frame's pixels.</returns>
     /// <exception cref="InvalidOperationException">The GPU backend cannot read back pixels, such as a <see cref="RecordingGpuBackend"/>, or no frame was presented yet.</exception>

@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 
 namespace Gooey.Input;
 
-/// <summary>One user input that reaches an Element: for now a pointer report, with key presses and wheel ticks to follow.</summary>
+/// <summary>One user input that reaches an Element: a pointer report or a wheel report, with key presses to follow.</summary>
 /// <remarks>
 /// <para>
 /// An Input Event is a <c>[Union]</c> struct with the non-boxing access pattern, <see cref="HasValue"/> and
@@ -28,12 +28,23 @@ public readonly struct InputEvent : IUnion
     /// <summary>The pointer report, when the case is <see cref="InputEventKind.Pointer"/>.</summary>
     private readonly PointerInput _pointer;
 
+    /// <summary>The wheel report, when the case is <see cref="InputEventKind.Wheel"/>.</summary>
+    private readonly WheelInput _wheel;
+
     /// <summary>Creates an Input Event that holds a pointer report.</summary>
     /// <param name="value">The report.</param>
     public InputEvent(PointerInput value)
     {
         _kind = InputEventKind.Pointer;
         _pointer = value;
+    }
+
+    /// <summary>Creates an Input Event that holds a wheel report.</summary>
+    /// <param name="value">The report.</param>
+    public InputEvent(WheelInput value)
+    {
+        _kind = InputEventKind.Wheel;
+        _wheel = value;
     }
 
     /// <summary>Gets the case the Input Event holds.</summary>
@@ -43,6 +54,7 @@ public readonly struct InputEvent : IUnion
     public object? Value => _kind switch
     {
         InputEventKind.Pointer => _pointer,
+        InputEventKind.Wheel => _wheel,
         _ => null,
     };
 
@@ -57,5 +69,15 @@ public readonly struct InputEvent : IUnion
         value = _pointer;
 
         return _kind == InputEventKind.Pointer;
+    }
+
+    /// <summary>Gets the wheel report without boxing it.</summary>
+    /// <param name="value">The report, or the default value when the Input Event holds another case.</param>
+    /// <returns><see langword="true"/> when the Input Event is a wheel report.</returns>
+    public bool TryGetValue(out WheelInput value)
+    {
+        value = _wheel;
+
+        return _kind == InputEventKind.Wheel;
     }
 }

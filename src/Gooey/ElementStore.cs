@@ -525,6 +525,7 @@ internal sealed partial class ElementStore
                 WriteElement(i, quads, ref quad, runs, ref run, glyphs, ref glyph, images);
 
             (DrawnBoxCount, DrawnGlyphRunCount, DrawnGlyphCount) = (quad, run, glyph);
+            EndHitOrder();
 
             return;
         }
@@ -537,6 +538,7 @@ internal sealed partial class ElementStore
             WriteElement(_paintOrder[p], quads, ref quad, runs, ref run, glyphs, ref glyph, images);
 
         (DrawnBoxCount, DrawnGlyphRunCount, DrawnGlyphCount) = (quad, run, glyph);
+        EndHitOrder();
     }
 
     /// <summary>Writes the draw list entries of one Element, whose origin and size are those of this draw list.</summary>

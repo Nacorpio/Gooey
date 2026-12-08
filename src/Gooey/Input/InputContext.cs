@@ -58,6 +58,12 @@ public ref struct InputContext
     /// </remarks>
     public readonly bool CapturePointer() => _window.CapturePointer(Current);
 
+    /// <summary>Scrolls an Element by a distance, as far as its content allows. It is how <see cref="WheelScrollBehavior"/> moves its Element.</summary>
+    /// <param name="element">The Element, which scrolls when its <see cref="Element.Overflow"/> is <see cref="Overflow.Scroll"/>.</param>
+    /// <param name="delta">The distance along the flow and down, in physical pixels.</param>
+    /// <returns><see langword="true"/> when the Element scrolled, and <see langword="false"/> when it is at the end of its range that way or does not scroll.</returns>
+    internal readonly bool ScrollBy(ElementId element, Point delta) => _window.ScrollElementBy(element, delta);
+
     /// <summary>Stops the event: no handler after this one sees it. An Interceptor that handles it keeps every Behavior from seeing it, and a Behavior that handles it stops bubbling.</summary>
     public void Handle() => IsHandled = true;
 }

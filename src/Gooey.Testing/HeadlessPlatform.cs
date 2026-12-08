@@ -146,6 +146,16 @@ public sealed class HeadlessPlatform : IPlatform
         SendInput(new InputEvent(new PointerInput(kind, position, device, pointerId, changed, _buttons, modifiers, Stopwatch.GetTimestamp())));
     }
 
+    /// <summary>Gives every window a wheel Input Event.</summary>
+    /// <param name="position">Where the pointer is, in physical pixels from the top-left corner of the client area.</param>
+    /// <param name="deltaX">How far to scroll along the flow, in physical pixels: positive toward the end of the flow.</param>
+    /// <param name="deltaY">How far to scroll down, in physical pixels: positive toward the bottom of the content.</param>
+    /// <param name="modifiers">The modifier keys that are down. The default is <see cref="KeyModifiers.None"/>.</param>
+    /// <param name="device">The kind of device: <see cref="PointerDevice.Touch"/> sends a touch pan. The default is <see cref="PointerDevice.Mouse"/>.</param>
+    /// <param name="isPrecise"><see langword="true"/> to send exact pixels, as a trackpad does. The default is <see langword="false"/>.</param>
+    public void SendWheel(Point position, float deltaX, float deltaY, KeyModifiers modifiers = KeyModifiers.None, PointerDevice device = PointerDevice.Mouse, bool isPrecise = false) =>
+        SendInput(new InputEvent(new WheelInput(position, deltaX, deltaY, device, isPrecise, modifiers, Stopwatch.GetTimestamp())));
+
     /// <summary>Runs one frame for each window that requested one, or whose delayed request is due.</summary>
     public void RunPendingFrames()
     {

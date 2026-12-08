@@ -182,3 +182,52 @@ stateDiagram-v2
 - **Capture lost.** When the system cancels input, or the platform calls `Window.CancelPointerCapture()` as the window is deactivated, the Element gets a `PointerEventKind.Cancel` report and its Behavior clears Pressed. `Window.CapturedElement` names the holder.
 - **Disabled.** While the Styler has `InteractionState.Disabled`, the Behavior sets neither state and does not capture.
 - **Invalidation.** A change of state records an `InvalidationReason.InteractionStateChanged` cause that names the Element, and only when the state changed, so moving within an Element records nothing. Tracking hover allocates nothing, also over 5,000 Elements.
+
+## Clipping, scrolling and the wheel
+
+Input lands on what the user sees. Hit testing walks the Elements the last frame drew, and for each one it remembers the clip the Element was drawn within, so a point is tested against the Element and against the clip together. The part of an Element outside the clip of an ancestor (`Overflow.Clip` or `Overflow.Scroll`, rounded corners included) takes no input, and the Element below it gets the point instead. A scrolled Element sits where the frame drew it, so scrolling moves what is hit with the frame that draws it. A virtualized list draws only the items it has built, so only those can be hit.
+
+```mermaid
+flowchart TD
+    Point["Point"] --> Walk["Walk the draw order, topmost first"]
+    Walk --> Rect["Inside the Element's rectangle<br/>and rounded corners?"]
+    Rect -- "no" --> Walk
+    Rect -- "yes" --> Clip["Inside the clip it was drawn within?<br/>(clip rectangle and rounded corners)"]
+    Clip -- "no" --> Walk
+    Clip -- "yes" --> Hit["Hit"]
+```
+
+The wheel and a touch pan are one more Input Event case, `WheelInput`: a position, a distance in physical pixels along and down (positive scrolls toward the end of the content), the device, whether the distances are exact pixels, the modifier keys and a timestamp. The platform converts notches to pixels before it reports them, so an Element scrolls by what it is given. The event goes to the topmost Element under the pointer, or to the root over empty area, and takes the usual route.
+
+Scrolling is a built-in Behavior, `WheelScrollBehavior`. Setting `Overflow.Scroll` on an Element attaches one, and leaving `Overflow.Scroll` detaches it. It runs on the way up from the target, so the nearest scrolling ancestor goes first. If it can move along an axis the event asks for, it scrolls as far as the content allows and handles the event. At the end of its range it lets the event bubble, and the next scrolling ancestor scrolls. This is scroll chaining.
+
+```mermaid
+sequenceDiagram
+    participant W as Wheel
+    participant R as Row (target)
+    participant I as Inner list (scroll)
+    participant O as Outer page (scroll)
+    W->>R: WheelInput
+    R->>I: bubbles
+    I-->>I: scrolls, handles the event
+    W->>R: WheelInput (inner at its end)
+    R->>I: bubbles
+    I->>O: nothing to scroll, bubbles
+    O-->>O: scrolls, handles the event
+```
+
+An app changes this the way it changes any interaction. It can intercept `WheelInput` and handle it, or replace the Behavior:
+
+```csharp
+var list = window.AddBox(new Rect(0f, 0f, 200f, 300f), Color.White);
+list.Overflow = Overflow.Scroll;                       // Attaches a WheelScrollBehavior.
+
+// Stop the wheel for the whole window.
+window.Root.Intercept<WheelInput>(static (in WheelInput wheel, ref InputContext context) => context.Handle());
+
+// Or scroll in a way of your own.
+list.RemoveBehavior(list.FindBehavior<WheelScrollBehavior>()!);
+list.AddBehavior(new MyScrolling());
+```
+
+Shift turns a vertical distance into a horizontal one, and Ctrl leaves the event to other Behaviors, which can zoom. Tests send wheel events with `SendWheel` on `HeadlessWindow` and `HeadlessPlatform`. Scrolling a virtualized list of 100,000 items by wheel allocates nothing per frame.
