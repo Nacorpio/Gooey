@@ -147,6 +147,27 @@ public sealed class KeyBindingSetTests
         await Assert.That(set.Problems[0].Kind).IsEqualTo(KeyBindingProblemKind.InvalidEntry);
     }
 
+    /// <summary>Checks that <c>allowInTextInput</c> loads, defaults to false, and is reported when it is not a Boolean.</summary>
+    [Test]
+    public async Task The_allow_in_text_input_flag_loads_and_defaults_to_false()
+    {
+        var json = """
+            [
+              { "key": "Enter", "command": "item.rename", "allowInTextInput": true },
+              { "key": "Tab", "command": "item.rename" },
+              { "key": "Escape", "command": "item.rename", "allowInTextInput": "yes" }
+            ]
+            """;
+
+        var set = KeyBindingSet.Load(json, Registry());
+        set.TryResolve(KeyChord.Parse("Enter"), null, out var allowed);
+        set.TryResolve(KeyChord.Parse("Tab"), null, out var plain);
+
+        await Assert.That(allowed!.AllowInTextInput).IsTrue();
+        await Assert.That(plain!.AllowInTextInput).IsFalse();
+        await Assert.That(set.Problems.Count).IsEqualTo(1);
+    }
+
     /// <summary>Creates a registry with the test Commands.</summary>
     /// <returns>The registry.</returns>
     private static CommandRegistry Registry()

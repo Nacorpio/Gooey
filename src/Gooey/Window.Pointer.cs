@@ -28,6 +28,9 @@ public sealed partial class Window
     /// <summary>The last pointer report, which says where and with what device a held pointer was last seen.</summary>
     private PointerInput _lastPointer;
 
+    /// <summary>The shape of the cursor the platform window shows.</summary>
+    private CursorShape _cursor;
+
     /// <summary>Gets the Element that holds the pointer, or <see langword="null"/> when none does.</summary>
     /// <remarks>An Element takes the pointer with <see cref="InputContext.CapturePointer"/>, and holds it until its press ends or <see cref="CancelPointerCapture"/> is called.</remarks>
     public Element? CapturedElement => _hasCapture && Elements.IsAlive(_captureOwner) ? new Element(this, _captureOwner) : null;
@@ -149,6 +152,48 @@ public sealed partial class Window
                 foreach (var behavior in handlers.Behaviors)
                     behavior.OnPointerEnter(pointer);
         }
+
+        UpdateCursor();
+    }
+
+    /// <summary>Shows the cursor of the innermost hovered Element that has one, when it differs from the one shown.</summary>
+    /// <remarks>It runs only when the hovered Elements change, so a cursor costs nothing per frame.</remarks>
+    private void UpdateCursor()
+    {
+        var shape = CursorShape.Arrow;
+        for (var i = _hoverCount - 1; i >= 0; i--)
+        {
+            if (Elements.HandlersOf(_hover[i]) is not { } handlers)
+                continue;
+
+            var found = false;
+            foreach (var behavior in handlers.Behaviors)
+            {
+                if (behavior is ICursorSource source)
+                {
+                    (shape, found) = (source.Cursor, true);
+
+                    break;
+                }
+            }
+
+            if (found)
+                break;
+        }
+
+        if (shape == _cursor)
+            return;
+
+        _cursor = shape;
+        _platformWindow.SetCursor(shape);
+    }
+
+    /// <summary>Takes the pointer away from the Element that holds it when Escape is pressed, which cancels a drag.</summary>
+    /// <param name="input">The Input Event, which may be of any case.</param>
+    private void CancelPointerOnEscape(in InputEvent input)
+    {
+        if (_hasCapture && input.TryGetValue(out KeyInput key) && key is { Kind: KeyEventKind.Down, Key: Key.Escape })
+            CancelPointerCapture();
     }
 
     /// <summary>Sends an Input Event to the Behaviors of one Element only, with no Interceptors and no bubbling.</summary>

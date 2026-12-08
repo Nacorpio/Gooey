@@ -85,6 +85,9 @@ public sealed partial class Window : IDisposable
     /// <summary>What the UI thread spent on <see cref="_pendingPacket"/>. Guarded by <see cref="_gate"/>.</summary>
     private UiFrameCost _pendingCost;
 
+    /// <summary>The timestamp of the oldest Input Event received since the last frame was built, or <c>0</c> when none waits for a frame.</summary>
+    private long _oldestInput;
+
     /// <summary>Whether <see cref="_pendingPacket"/> waits for the render thread. Guarded by <see cref="_gate"/>.</summary>
     private bool _hasPendingPacket;
 
@@ -692,6 +695,21 @@ public sealed partial class Window : IDisposable
         }
     }
 
+    /// <summary>Notes when an Input Event reached the window, so the frame it leads to can report its latency, then handles the event.</summary>
+    /// <param name="input">The Input Event.</param>
+    private void ReceiveInput(in InputEvent input)
+    {
+        var timestamp = input.Timestamp;
+        if (timestamp != 0 && _oldestInput == 0)
+            _oldestInput = timestamp;
+
+        OnInput(input);
+
+        // An event that asked for no frame leads to none, and must not make a later frame look late.
+        if (!_invalid && !FrameQueue.HasQueuedWrites)
+            _oldestInput = 0;
+    }
+
     /// <summary>Builds the frame packet on the UI thread and hands it to the render thread.</summary>
     private void BuildFrame()
     {
@@ -720,7 +738,11 @@ public sealed partial class Window : IDisposable
             packet = packet with { Damage = _drawLists[buffer].CopyDamage(damage.Regions) };
             damage.Clear();
 
-            var cost = new UiFrameCost(Stopwatch.GetElapsedTime(startTime), GC.GetAllocatedBytesForCurrentThread() - startBytes, shaped);
+            // A packet that is replaced carries its Input Events into the one that redraws it, so latency counts from the oldest.
+            var oldestInput = _hasPendingPacket && _pendingCost.OldestInput != 0 ? _pendingCost.OldestInput : _oldestInput;
+            _oldestInput = 0;
+
+            var cost = new UiFrameCost(Stopwatch.GetElapsedTime(startTime), GC.GetAllocatedBytesForCurrentThread() - startBytes, shaped, oldestInput);
             _pendingPacket = packet;
             _pendingCost = cost;
             _pendingBuffer = buffer;
@@ -839,7 +861,8 @@ public sealed partial class Window : IDisposable
                 var presentedTimestamp = Stopwatch.GetTimestamp();
                 var renderTime = Stopwatch.GetElapsedTime(startTime, presentedTimestamp);
                 var renderBytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
-                Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes, presentedTimestamp, uiCost.ShapedTextElements, surface.Pictures, surface.Glyphs));
+                var inputLatency = uiCost.OldestInput == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(uiCost.OldestInput, presentedTimestamp);
+                Timeline.Add(new FrameRecord(packet.FrameNumber, uiCost.Time, uiCost.AllocatedBytes, renderTime, renderBytes, presentedTimestamp, uiCost.ShapedTextElements, surface.Pictures, surface.Glyphs, inputLatency));
 
                 lock (_gate)
                 {
@@ -919,7 +942,8 @@ public sealed partial class Window : IDisposable
     /// <param name="Time">The time spent.</param>
     /// <param name="AllocatedBytes">The bytes allocated.</param>
     /// <param name="ShapedTextElements">The number of Text Elements shaped.</param>
-    private readonly record struct UiFrameCost(TimeSpan Time, long AllocatedBytes, int ShapedTextElements);
+    /// <param name="OldestInput">The <see cref="Stopwatch"/> timestamp of the oldest Input Event the frame contains, or <c>0</c> when it contains none.</param>
+    private readonly record struct UiFrameCost(TimeSpan Time, long AllocatedBytes, int ShapedTextElements, long OldestInput = 0);
 
     /// <summary>Forwards the events of the operating system window to the window on the UI thread.</summary>
     /// <param name="owner">The window that receives the events.</param>
@@ -932,7 +956,10 @@ public sealed partial class Window : IDisposable
         public void OnFrameRequested() => owner.RunFrame();
 
         /// <inheritdoc/>
-        public void OnInput(in InputEvent input) => owner.OnInput(input);
+        public void OnInput(in InputEvent input) => owner.ReceiveInput(input);
+
+        /// <inheritdoc/>
+        public void OnActivationChanged(bool isActive) => owner.OnActivationChanged(isActive);
 
         /// <inheritdoc/>
         public void OnClosed() => owner.OnClosed();

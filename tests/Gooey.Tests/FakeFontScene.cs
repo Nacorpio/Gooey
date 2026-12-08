@@ -13,11 +13,15 @@ public sealed class FakeFontScene : IDisposable
     /// <param name="gpu">The backend the window renders with.</param>
     /// <param name="environment">The values the app provides to the window, or <see langword="null"/> for none.</param>
     /// <param name="flightRecorder">How the window saves the frames that led up to a missed frame, or <see langword="null"/> for none.</param>
-    public FakeFontScene(RecordingGpuBackend gpu, EnvironmentValues? environment = null, Gooey.Diagnostics.FlightRecorderOptions? flightRecorder = null)
+    /// <param name="time">The time source of the platform, or <see langword="null"/> for the system's.</param>
+    public FakeFontScene(RecordingGpuBackend gpu, EnvironmentValues? environment = null, Gooey.Diagnostics.FlightRecorderOptions? flightRecorder = null, TimeProvider? time = null)
     {
-        _platform = new HeadlessPlatform { Fonts = new FakeFontSystem().Install("Fake", static _ => true, 600, 800, 200).Install("Fake Bold", static _ => true, 700, 800, 200), PictureDecoder = new NoPictures() };
+        _platform = new HeadlessPlatform { Time = time ?? TimeProvider.System, Fonts = new FakeFontSystem().Install("Fake", static _ => true, 600, 800, 200).Install("Fake Bold", static _ => true, 700, 800, 200), PictureDecoder = new NoPictures() };
         Window = new Window(_platform, gpu, new WindowOptions("Scene", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty, FlightRecorder = flightRecorder });
     }
+
+    /// <summary>Gets the shape of the cursor the window set last.</summary>
+    public Gooey.Input.CursorShape Cursor => _platform.Cursor;
 
     /// <summary>Gives the window an Input Event, as the platform does.</summary>
     /// <param name="input">The Input Event.</param>
@@ -40,6 +44,9 @@ public sealed class FakeFontScene : IDisposable
 
     /// <inheritdoc cref="HeadlessPlatform.SendText"/>
     public void SendText(ReadOnlySpan<char> text, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None) => _platform.SendText(text, modifiers);
+
+    /// <inheritdoc cref="HeadlessPlatform.SetActive"/>
+    public void SetActive(bool isActive) => _platform.SetActive(isActive);
 
     /// <summary>Gets the window.</summary>
     public Window Window { get; }

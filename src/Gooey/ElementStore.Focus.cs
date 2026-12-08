@@ -105,6 +105,8 @@ internal sealed partial class ElementStore
     {
         HasFocus = hasFocus;
         Focused = hasFocus ? id : default;
+        if (hasFocus)
+            NoteGroupFocus(id);
     }
 
     /// <summary>Forgets that a removal took focus away, after the window told about it.</summary>
@@ -120,13 +122,15 @@ internal sealed partial class ElementStore
     {
         _focusable[index] = false;
         _disabled[index] = false;
-        if (!HasFocus || Focused.Index != index)
-            return;
+        if (HasFocus && Focused.Index == index)
+        {
+            FocusRemoved = Focused;
+            IsFocusRemovalPending = true;
+            HasFocus = false;
+            Focused = default;
+        }
 
-        FocusRemoved = Focused;
-        IsFocusRemovalPending = true;
-        HasFocus = false;
-        Focused = default;
+        ClearFocusNavigation(index);
     }
 
     /// <summary>Grows the columns of focus.</summary>
@@ -135,5 +139,6 @@ internal sealed partial class ElementStore
     {
         Array.Resize(ref _focusable, capacity);
         Array.Resize(ref _disabled, capacity);
+        GrowFocusNavigation(capacity);
     }
 }

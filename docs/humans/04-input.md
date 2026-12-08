@@ -143,6 +143,63 @@ control.AddFocusable(setup.Style(ring, FocusRing));
 
 In a test, `HeadlessWindow.SendKey`, `PressKey` (down then up) and `SendText` give the window the same reports a platform would.
 
+## Moving focus: the Tab order, scopes and the focus ring
+
+A key that no Interceptor or Behavior handled is used to move focus. Tab and Shift+Tab move along the Tab order, and the arrow keys, Home and End move inside a group. An Element that wants a key for itself, such as a text field that types tabs, handles it, and the window leaves focus alone. An app that wants another order handles the key and calls `Window.MoveFocus` or sets focus itself.
+
+```mermaid
+flowchart TD
+    Key["Key down"] --> Dispatch["Dispatch to the focused Element<br/>and up through its ancestors"]
+    Dispatch --> Handled{"Handled?"}
+    Handled -- yes --> Done["Focus stays"]
+    Handled -- no --> Which{"Which key?"}
+    Which -- "Tab, Shift+Tab" --> Tab["Window.MoveFocus<br/>Next or Previous"]
+    Which -- "Arrows, Home, End" --> Group["Window.MoveFocusInGroup"]
+    Tab --> Reveal["Show the ring and scroll<br/>the Element into view"]
+    Group --> Reveal
+```
+
+The stops of the Tab order are the focusable Elements that are enabled and shown, sorted by `FocusOrder` and then by tree order. `FocusOrder` is `0` by default, so a tree keeps its order; a negative value goes first and a positive one last. An Element that is not focusable, is disabled or lies inside a disabled Element is skipped, and so is one that a virtualized list keeps hidden. The order wraps around at both ends. Finding the next stop walks the tree twice and allocates nothing.
+
+A focus scope is an Element with `FocusScope` set. There are two kinds.
+
+| Kind | Tab | Arrow keys | When it ends |
+|---|---|---|---|
+| `Group` | The whole group is one stop. Tab enters it at the Element that had focus last, and the first one at the start. | Left and Up go to the previous Element of the group, Right and Down to the next, Home and End to the ends. They do not wrap. | Nothing happens. |
+| `Trap` | Tab and Shift+Tab cycle among the Elements inside and never leave. | As in a group, when it also is inside one. | Focus returns to the Element that had it when the trap began. |
+
+```csharp
+toolbar.FocusScope = FocusScopeKind.Group;   // One Tab stop; Left and Right move between its buttons.
+cut.IsFocusable = copy.IsFocusable = paste.IsFocusable = true;
+
+dialog.FocusScope = FocusScopeKind.Trap;     // Focus moves to the first Element inside, and Tab stays there.
+dialog.FocusScope = FocusScopeKind.None;     // Or dialog.Remove(): focus goes back to what had it before.
+```
+
+A trap remembers the focused Element when it begins and gives focus back when `FocusScope` is reset, or when the trap is removed with the focused Element inside it. If focus already left the trap, ending it does not pull focus back. A press with the pointer outside a trap still moves focus there, so a modal dialog also needs something that takes that press.
+
+Focus is set from code with `Focus()`, and an Element can ask for it when it is mounted: a Component sets `FocusOnMount` in its setup, and the Element takes focus as soon as it is focusable and enabled. The request is used once.
+
+```csharp
+public static Box Dialog(ComponentSetup setup)
+{
+    var field = setup.AddBox(new Rect(0f, 0f, 200f, 28f), Color.White);
+    field.IsFocusable = true;
+    field.AcceptsText = true;
+    field.FocusOnMount = true;   // Takes focus when the dialog is mounted.
+
+    return field;
+}
+```
+
+The focus ring follows how the user is working. It shows after a key was pressed, and it hides after a pointer press, because a mouse user does not need to be told what they clicked. An Element that takes text, marked with `AcceptsText`, always shows it, because the user types into it. A `Focusable` Behavior sets `InteractionState.Focused` only while the ring shows, and `Window.IsFocusVisible` tells the same. A custom Behavior implements `IFocusObserver.OnFocusVisibleChanged` to follow it.
+
+The window tells when it is the active window. On Windows the platform window forwards `WM_ACTIVATE` and `WM_NCACTIVATE` to `IPlatformWindowEvents.OnActivationChanged`, and a headless test calls `SetActive`. Deactivating the window cancels the pointer capture, so a Behavior that began a press gets a `Cancel` report. The focused Element keeps focus. A `Focusable` sets `InteractionState.InactiveWindow` on its Styler, and clears it when the window is activated; `IFocusObserver.OnWindowActiveChanged` lets a Behavior of your own do the same. `InteractionState.Disabled` follows `IsEnabled` in the same way: `PointerStateBehavior` and `Focusable` implement `IEnabledObserver`, and disabling an Element tells those of every Element inside it.
+
+Moving focus with `Focus()`, Tab or the arrow keys scrolls the Element into view in each scroller above it, by the least distance that shows it; an Element larger than the view is aligned at its start. `Element.ScrollIntoView()` does the same on demand.
+
+In a test, `HeadlessWindow.SendKey`, `PressKey` and `SetActive` drive all of this without a platform.
+
 ## Why Commands sit at the end
 
 A Command is a named intent, such as `message.send`, independent of the input that triggered it. The Enter key, a Send button, the command palette and an Agent all invoke the same Command, so a feature reachable from the keyboard is automatically reachable for Agents (ADR-0010).
@@ -152,10 +209,10 @@ A Command is a named intent, such as `message.send`, independent of the input th
 [Command("message.send", Risk = CommandRisk.Destructive)]
 public sealed partial record SendMessage(string? Text = null);
 
-// An Interceptor that blocks presses while offline. Only pointer reports exist so far; key presses arrive with the keyboard.
-composer.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
+// An Interceptor that blocks key presses, shortcuts included, while offline.
+composer.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) =>
 {
-    if (pointer.Kind == PointerEventKind.Press && !(context.Environment.TryGet<Connection>(out var link) && link.IsOnline))
+    if (key.Kind == KeyEventKind.Down && !(context.Environment.TryGet<Connection>(out var link) && link.IsOnline))
         context.Handle();
 });
 ```
@@ -183,7 +240,7 @@ A Key Binding maps a key chord to a Command name and optional arguments. Key Bin
 
 ```json
 [
-  { "key": "Enter", "command": "message.send", "scope": "composer" },
+  { "key": "Enter", "command": "message.send", "scope": "composer", "allowInTextInput": true },
   { "key": "Ctrl+K Ctrl+S", "command": "file.saveAll" },
   { "key": "Ctrl+1", "command": "tab.select", "args": { "Index": 0 } }
 ]
@@ -210,7 +267,42 @@ else if (bindings.IsPrefix(strokesSoFar, "composer"))
     WaitForNextStroke();
 ```
 
-Delivering key presses to Key Bindings is part of the input milestone; today the set covers the data and its resolution.
+### Key presses invoke Commands
+
+A window delivers each key press to its `KeyBindings` set. The lookup sits between the Interceptors and the Behaviors, so a shortcut and a menu item reach the same handler (ADR-0010).
+
+```mermaid
+flowchart TD
+    Key["Key down report"] --> Intercept{"Interceptors<br/>root to target"}
+    Intercept -- handled --> Stop["Stop: the shortcut does not run"]
+    Intercept -- continue --> Scoped{"Binding in a scope on the<br/>path of the focused Element?"}
+    Scoped -- "match" --> Run["registry.Invoke(command, args)"]
+    Scoped -- "start of a longer chord" --> Wait["Chord pending"]
+    Scoped -- "no" --> Behaviors{"Behaviors<br/>target to root"}
+    Behaviors -- handled --> Priority["Stop: the Behavior keeps priority"]
+    Behaviors -- continue --> Global{"Binding that applies everywhere?"}
+    Global -- "match" --> Run
+    Global -- "start of a longer chord" --> Wait
+    Global -- "no" --> Free["The key is not taken"]
+```
+
+```csharp
+window.Environment.Get<CommandRegistry>().Register<SendMessage>(command => composer.Send(command.Text));
+composer.AddBehavior(new KeyScopeBehavior("composer"));   // The scope of the Element and everything inside it.
+composer.AddBehavior(new TextInputBehavior());            // The Element takes text.
+window.KeyBindings = KeyBindingSet.Load(json, window.Environment.Get<CommandRegistry>());
+```
+
+- **Scopes.** A binding with a `scope` applies while the focused Element, or an Element above it, has a `KeyScopeBehavior` of that name. The innermost scope wins, and a scoped binding wins over a global one. A scoped binding runs before the Behaviors; a global binding runs after them, so a Behavior that handles a key keeps priority. The key is handled when a binding takes it, and the character it would type is dropped.
+- **Chords.** While the strokes pressed so far are the start of a longer chord, the window waits and takes the key. `window.PendingChord` holds the strokes so far (`null` when none) and `PendingChordChanged` says when to show or hide a hint. A key that does not continue the chord cancels it and is not delivered; so does `window.KeyChordTimeout` (one second by default), measured on the Animation Clock.
+- **Text input.** While an Element with a `TextInputBehavior` has focus, the keys of typing (letters, digits, punctuation, Space, Enter, Backspace, Delete, arrows, without Ctrl, Alt or Meta) are not taken by a binding, unless the binding sets `"allowInTextInput": true`. Ctrl, Alt and Meta shortcuts and the function keys still run.
+- **Failures.** A binding that names a Command the window's registry does not have, or a Command that throws, is reported through `window.CommandFailed` with a `CommandFailure` (the binding, `UnknownCommand` or `Failed`, and the exception). Nothing is thrown into input handling.
+
+```csharp
+window.CommandFailed += (Window _, in CommandFailure failure) => Log(failure.Binding.Command, failure.Kind);
+```
+
+Resolving a key press allocates nothing: strokes are looked up in the set as a span, and the strokes of a waiting chord live in a reused buffer. In a test, press keys with `HeadlessWindow.PressKey` and check what the Commands did.
 
 ## Allocation rules
 
@@ -242,6 +334,46 @@ stateDiagram-v2
 - **Capture lost.** When the system cancels input, or the platform calls `Window.CancelPointerCapture()` as the window is deactivated, the Element gets a `PointerEventKind.Cancel` report and its Behavior clears Pressed. `Window.CapturedElement` names the holder.
 - **Disabled.** While the Styler has `InteractionState.Disabled`, the Behavior sets neither state and does not capture.
 - **Invalidation.** A change of state records an `InvalidationReason.InteractionStateChanged` cause that names the Element, and only when the state changed, so moving within an Element records nothing. Tracking hover allocates nothing, also over 5,000 Elements.
+
+## Clicks, drags and the cursor
+
+A `GestureBehavior` turns the pointer reports of its Element into gestures, so no Behavior repeats thresholds and timing. It is built on the same pipeline as `PointerStateBehavior`: it captures the pointer on a press, follows one pointer at a time, and lets the event continue to the ancestors.
+
+```csharp
+var gestures = box.AddBehavior(new GestureBehavior());
+gestures.Clicked += (in GestureInput gesture) => Open();
+gestures.DoubleClicked += (in GestureInput gesture) => Rename();
+gestures.SecondaryClicked += (in GestureInput gesture) => ShowMenu(gesture.Position);   // Right button, or a long press of touch or pen.
+gestures.DragMoved += (in GestureInput gesture) => offset += gesture.Delta.X;
+gestures.DragCanceled += (in GestureInput gesture) => offset = start;                    // Escape, or the pointer was lost.
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: press
+    Pending --> Click: release, moved less than the drag threshold
+    Pending --> Dragging: moved past the drag threshold
+    Pending --> LongPress: touch or pen held still
+    Dragging --> [*]: release (DragEnded)
+    Dragging --> [*]: Escape or Cancel (DragCanceled)
+    Click --> [*]: second click in time and distance also raises DoubleClicked
+```
+
+- **Click and double click.** A click is a press and release with movement under the drag threshold. A second click whose press is within the double click time and distance of the first press also raises `DoubleClicked`; the click after it starts a new series.
+- **Drag.** Moving past the threshold raises `DragStarted`, then `DragMoved` for each move and `DragEnded` on release. A drag carries no data yet. Pressing Escape, or the platform calling `Window.CancelPointerCapture()`, sends a `Cancel` report and raises `DragCanceled`.
+- **Touch and pen.** They follow the same gestures. A press that stays still for the long press time raises `SecondaryClicked`, timed by a Wake-up of the window's Animation Clock, so nothing runs per frame.
+- **Thresholds.** The platform provides an `IGestureSettings` (`Win32Platform` reads `GetDoubleClickTime`, `SM_CXDOUBLECLK` and `SM_CXDRAG`; `HeadlessPlatform` uses `GestureSettings.Default`). The window puts it in the Environment together with the platform's `TimeProvider`, so an app replaces it for the window or for one subtree, or sets `GestureBehavior.Settings` for one Element. A test gives `HeadlessPlatform` a `ManualTimeProvider` and advances it.
+
+```csharp
+var options = new WindowOptions("App", new PixelSize(800, 600))
+{
+    Environment = EnvironmentValues.Empty.With<IGestureSettings>(new GestureSettings { DragThreshold = 8f }),
+};
+```
+
+**Cursor shape.** `element.Cursor = CursorShape.Hand` attaches a `CursorBehavior`. The window recomputes the cursor only when the Elements under the mouse change, taking the first `ICursorSource` Behavior from the innermost Element outward, and calls `IPlatformWindow.SetCursor` only when the shape differs, so a cursor costs nothing per frame. An app implements `ICursorSource` to choose the shape from its own state.
+
+Recognizing gestures allocates nothing: the reports are structs and the handlers are delegates that are subscribed once.
 
 ## Clipping, scrolling and the wheel
 

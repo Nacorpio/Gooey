@@ -135,6 +135,21 @@ jobs:
 
           ./eng/Measure-TokenStream.ps1 @arguments
 
+      # Latency is tracked, not capped (ADR-0012). A base commit from before the Scenario existed has nothing to compare with.
+      - name: Measure the input latency Scenario against the base commit
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          $arguments = @{ Executable = 'artifacts/scenarios/Gooey.Scenarios.exe'; Runner = 'github-windows-2025' }
+          $project = "$env:RUNNER_TEMP/base/scenarios/Gooey.Scenarios/Gooey.Scenarios.csproj"
+          if ((Test-Path $project) -and (Test-Path "$env:RUNNER_TEMP/base/scenarios/Gooey.Scenarios/InputLatencyRun.cs")) {
+            dotnet publish $project --configuration Release --runtime win-x64 --output artifacts/base-latency-scenarios
+            if ($LASTEXITCODE -ne 0) { throw "Publishing the Scenarios of the base commit failed." }
+            $arguments.BaseExecutable = 'artifacts/base-latency-scenarios/Gooey.Scenarios.exe'
+          }
+
+          ./eng/Measure-InputLatency.ps1 @arguments
+
       # Restyling 5,000 stateful Boxes allocates nothing on the UI thread or the render thread (ADR-0005); the Scenario exits with 1 when it does.
       - name: Check that restyling allocates nothing
         if: success() || failure()
