@@ -243,6 +243,46 @@ stateDiagram-v2
 - **Disabled.** While the Styler has `InteractionState.Disabled`, the Behavior sets neither state and does not capture.
 - **Invalidation.** A change of state records an `InvalidationReason.InteractionStateChanged` cause that names the Element, and only when the state changed, so moving within an Element records nothing. Tracking hover allocates nothing, also over 5,000 Elements.
 
+## Clicks, drags and the cursor
+
+A `GestureBehavior` turns the pointer reports of its Element into gestures, so no Behavior repeats thresholds and timing. It is built on the same pipeline as `PointerStateBehavior`: it captures the pointer on a press, follows one pointer at a time, and lets the event continue to the ancestors.
+
+```csharp
+var gestures = box.AddBehavior(new GestureBehavior());
+gestures.Clicked += (in GestureInput gesture) => Open();
+gestures.DoubleClicked += (in GestureInput gesture) => Rename();
+gestures.SecondaryClicked += (in GestureInput gesture) => ShowMenu(gesture.Position);   // Right button, or a long press of touch or pen.
+gestures.DragMoved += (in GestureInput gesture) => offset += gesture.Delta.X;
+gestures.DragCanceled += (in GestureInput gesture) => offset = start;                    // Escape, or the pointer was lost.
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: press
+    Pending --> Click: release, moved less than the drag threshold
+    Pending --> Dragging: moved past the drag threshold
+    Pending --> LongPress: touch or pen held still
+    Dragging --> [*]: release (DragEnded)
+    Dragging --> [*]: Escape or Cancel (DragCanceled)
+    Click --> [*]: second click in time and distance also raises DoubleClicked
+```
+
+- **Click and double click.** A click is a press and release with movement under the drag threshold. A second click whose press is within the double click time and distance of the first press also raises `DoubleClicked`; the click after it starts a new series.
+- **Drag.** Moving past the threshold raises `DragStarted`, then `DragMoved` for each move and `DragEnded` on release. A drag carries no data yet. Pressing Escape, or the platform calling `Window.CancelPointerCapture()`, sends a `Cancel` report and raises `DragCanceled`.
+- **Touch and pen.** They follow the same gestures. A press that stays still for the long press time raises `SecondaryClicked`, timed by a Wake-up of the window's Animation Clock, so nothing runs per frame.
+- **Thresholds.** The platform provides an `IGestureSettings` (`Win32Platform` reads `GetDoubleClickTime`, `SM_CXDOUBLECLK` and `SM_CXDRAG`; `HeadlessPlatform` uses `GestureSettings.Default`). The window puts it in the Environment together with the platform's `TimeProvider`, so an app replaces it for the window or for one subtree, or sets `GestureBehavior.Settings` for one Element. A test gives `HeadlessPlatform` a `ManualTimeProvider` and advances it.
+
+```csharp
+var options = new WindowOptions("App", new PixelSize(800, 600))
+{
+    Environment = EnvironmentValues.Empty.With<IGestureSettings>(new GestureSettings { DragThreshold = 8f }),
+};
+```
+
+**Cursor shape.** `element.Cursor = CursorShape.Hand` attaches a `CursorBehavior`. The window recomputes the cursor only when the Elements under the mouse change, taking the first `ICursorSource` Behavior from the innermost Element outward, and calls `IPlatformWindow.SetCursor` only when the shape differs, so a cursor costs nothing per frame. An app implements `ICursorSource` to choose the shape from its own state.
+
+Recognizing gestures allocates nothing: the reports are structs and the handlers are delegates that are subscribed once.
+
 ## Clipping, scrolling and the wheel
 
 Input lands on what the user sees. Hit testing walks the Elements the last frame drew, and for each one it remembers the clip the Element was drawn within, so a point is tested against the Element and against the clip together. The part of an Element outside the clip of an ancestor (`Overflow.Clip` or `Overflow.Scroll`, rounded corners included) takes no input, and the Element below it gets the point instead. A scrolled Element sits where the frame drew it, so scrolling moves what is hit with the frame that draws it. A virtualized list draws only the items it has built, so only those can be hit.
