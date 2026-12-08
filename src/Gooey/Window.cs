@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using Gooey.Diagnostics;
+using Gooey.Input;
 using Gooey.Platform;
 using Gooey.Rendering;
 
@@ -149,6 +150,8 @@ public sealed partial class Window : IDisposable
         Elements.SetEnvironment(ElementId.Root, Environment);
         Elements.PictureChanged = OnPictureChanged;
         _platformWindow = platform.CreateWindow(options, new Events(this));
+        if (options.FlightRecorder is { } flight)
+            FlightRecorder = new Diagnostics.FlightRecorder(Timeline, flight);
         _size = _platformWindow.ClientSize;
         Elements.ResizeRoot(_size);
         _nativeSurface = _platformWindow.Surface;
@@ -225,6 +228,9 @@ public sealed partial class Window : IDisposable
 
     /// <summary>Gets the record of the frames this window presented.</summary>
     public FrameTimeline Timeline { get; } = new();
+
+    /// <summary>Gets the Flight Recorder that saves the frames that led up to a missed frame, or <see langword="null"/> when <see cref="WindowOptions.FlightRecorder"/> was not set.</summary>
+    public Diagnostics.FlightRecorder? FlightRecorder { get; }
 
     /// <summary>Gets the Elements of the window.</summary>
     internal ElementStore Elements { get; }
@@ -392,6 +398,9 @@ public sealed partial class Window : IDisposable
     internal void RemoveElement(ElementId id)
     {
         VerifyUiThread();
+        if (id == ElementId.Root)
+            throw new InvalidOperationException("The root of the window cannot be removed.");
+
         Elements.VerifyAlive(id);
 
         // Cleanup runs while the Elements still exist. It may mount Components below them or remove them itself, so look again until none are left.
@@ -402,6 +411,8 @@ public sealed partial class Window : IDisposable
             Elements.Remove(id);
             Changed(id, InvalidationReason.ElementRemoved);
         }
+
+        SyncFocus();
 
         Rethrow(failures);
     }
@@ -494,6 +505,7 @@ public sealed partial class Window : IDisposable
     internal void SetTextFont(ElementId id, Font font)
     {
         VerifyUiThread();
+        Elements.KeepFont(id);
         if (font == Elements.Font(id))
             return;
 
@@ -652,6 +664,7 @@ public sealed partial class Window : IDisposable
 
         _platformWindow.Dispose();
         _frameDone.Dispose();
+        FlightRecorder?.Dispose();
 
         if (_ownsFrameQueue)
             FrameQueue.Dispose();
@@ -663,6 +676,8 @@ public sealed partial class Window : IDisposable
     {
         if (IsClosed)
             return;
+
+        SyncFocus();
 
         // The platform has already cleared its frame request, and Invalidate makes no other while the window is invalid, so this frame must be built now.
         try
@@ -915,6 +930,9 @@ public sealed partial class Window : IDisposable
 
         /// <inheritdoc/>
         public void OnFrameRequested() => owner.RunFrame();
+
+        /// <inheritdoc/>
+        public void OnInput(in InputEvent input) => owner.OnInput(input);
 
         /// <inheritdoc/>
         public void OnClosed() => owner.OnClosed();

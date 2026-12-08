@@ -97,14 +97,22 @@ public readonly partial struct Text : IEquatable<Text>
         set => _window.SetTextFont(_id, value);
     }
 
-    /// <summary>Gets or sets the text color.</summary>
+    /// <summary>Gets or sets the text color. Setting it gives the Text a color of its own, which the Elements above it no longer change.</summary>
     /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
     [SignalBindable]
     public Color Color
     {
         get => _window.Elements.Fill(_id);
-        set => _window.SetElement(_id, ref _window.Elements.Fill(_id), value);
+        set => _window.SetTextColor(_id, value);
     }
+
+    /// <summary>Makes the Text take its font from the Elements above it again, after it was given one of its own.</summary>
+    /// <exception cref="InvalidOperationException">No Element above the Text sets <see cref="Element.TextFont"/>, or the method is called from a thread other than the UI thread.</exception>
+    public void ResetFont() => _window.ResetTextFont(_id);
+
+    /// <summary>Makes the Text take its color from the Elements above it again, after it was given one of its own. Without a color above it, the Text is black.</summary>
+    /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
+    public void ResetColor() => _window.ResetTextColor(_id);
 
     /// <summary>Gets or sets the top-left corner the Text is given, in physical pixels from the top-left corner of the parent, or of the client area for a child of the window.</summary>
     /// <remarks>
@@ -135,7 +143,7 @@ public readonly partial struct Text : IEquatable<Text>
     public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f) => _window.AddBoxTo(_id, bounds, fill, cornerRadius);
 
     /// <summary>Adds a Text as the last child of the Text.</summary>
-    /// <inheritdoc cref="Element.AddText"/>
+    /// <inheritdoc cref="Element.AddText(Point, string, Font, Color)"/>
     public Text AddText(Point origin, string content, Font font, Color color) => _window.AddTextTo(_id, origin, content, font, color);
 
     /// <summary>Mounts a Component inside the Text.</summary>

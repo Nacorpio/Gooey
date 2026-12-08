@@ -1,5 +1,7 @@
 using System.Runtime.Versioning;
+using Gooey.Commands;
 using Gooey.Diagnostics;
+using Gooey.Input;
 using Gooey.Rendering;
 using Gooey.Rendering.D3D12;
 
@@ -33,20 +35,21 @@ namespace Gooey.Testing;
 /// Debug.Assert(headless.Timeline.FramesPresented == 1);
 /// </code>
 /// </example>
-public sealed class HeadlessWindow : IDisposable
+public sealed partial class HeadlessWindow : IDisposable
 {
     /// <summary>Creates a headless window that renders with a GPU backend, and requests its first frame.</summary>
     /// <param name="gpu">The GPU backend, such as a <see cref="RecordingGpuBackend"/> or the Direct3D 12 backend on WARP.</param>
     /// <param name="size">The client size, in physical pixels.</param>
     /// <param name="environment">The values the test provides to every Component in the window, or <see langword="null"/> for none.</param>
     /// <param name="time">The time source of the platform and of the window's Animation Clock, such as a <see cref="ManualTimeProvider"/>, or <see langword="null"/> for that of the system.</param>
-    public HeadlessWindow(IGpuBackend gpu, PixelSize size, EnvironmentValues? environment = null, TimeProvider? time = null)
+    /// <param name="flightRecorder">How the window saves the frames that led up to a missed frame, or <see langword="null"/> for none.</param>
+    public HeadlessWindow(IGpuBackend gpu, PixelSize size, EnvironmentValues? environment = null, TimeProvider? time = null, FlightRecorderOptions? flightRecorder = null)
     {
         ArgumentNullException.ThrowIfNull(gpu);
 
         Gpu = gpu;
         Platform = new() { Time = time ?? TimeProvider.System };
-        Window = new Window(Platform, gpu, new WindowOptions("Gooey headless window", size) { Environment = environment ?? EnvironmentValues.Empty });
+        Window = new Window(Platform, gpu, new WindowOptions("Gooey headless window", size) { Environment = environment ?? EnvironmentValues.Empty, FlightRecorder = flightRecorder });
     }
 
     /// <summary>Opens a headless window that renders through Direct3D 12 on the WARP software adapter, as CI runners without a GPU do.</summary>
@@ -77,6 +80,20 @@ public sealed class HeadlessWindow : IDisposable
         Platform.RunPendingFrames();
         Window.Flush();
     }
+
+    /// <inheritdoc cref="HeadlessPlatform.SendPointer"/>
+    /// <remarks>
+    /// <para>
+    /// The window hit-tests against the last frame it presented, as it does for a user, so call <see cref="RenderFrames"/>
+    /// first when the test changed Elements. Read the result in <see cref="Gooey.Window.PointerTarget"/>.
+    /// </para>
+    /// </remarks>
+    public void SendPointer(PointerEventKind kind, Point position, PointerButtons button = PointerButtons.Primary, PointerDevice device = PointerDevice.Mouse, KeyModifiers modifiers = KeyModifiers.None, int pointerId = 0) =>
+        Platform.SendPointer(kind, position, button, device, modifiers, pointerId);
+
+    /// <inheritdoc cref="HeadlessPlatform.SendWheel"/>
+    public void SendWheel(Point position, float deltaX, float deltaY, KeyModifiers modifiers = KeyModifiers.None, PointerDevice device = PointerDevice.Mouse, bool isPrecise = false) =>
+        Platform.SendWheel(position, deltaX, deltaY, modifiers, device, isPrecise);
 
     /// <summary>Copies the pixels of the last frame the window presented.</summary>
     /// <returns>A copy of the frame's pixels.</returns>

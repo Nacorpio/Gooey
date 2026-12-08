@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 02, core-framework M4 (input), and the core text editing milestone (clipboard), neither yet ticketed
+Blocked by: 02, core-framework 55 (drag gestures) and 50 (keyboard events), and the core text editing milestone (clipboard), not yet ticketed
 
 **What to build:** a user selects text with the mouse or keyboard, copies it, and searches the whole scrollback, as in any good terminal.
 

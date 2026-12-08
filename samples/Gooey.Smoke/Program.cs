@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Gooey.Commands;
+using Gooey.Components;
 using Gooey.Diagnostics;
 using Gooey.Platform;
 using Gooey.Platform.Windows;
@@ -85,6 +86,10 @@ public static class Program
 
         var coldStart = MeasureColdStart(window.Timeline);
         Console.WriteLine(ColdStartPrefix + coldStart.TotalMilliseconds.ToString("F3", CultureInfo.InvariantCulture));
+
+        // The check runs after the cold start is measured, so loading a Theme is not part of it.
+        if (!LoadTheme())
+            return Fail("Loading a Theme from JSON did not give the Token values of the file, or did not reject an invalid Theme.");
 
         if (ShowImages(platform, window) is { } imageFailure)
             return Fail(imageFailure);
@@ -203,6 +208,26 @@ public static class Program
         registry.Invoke("smoke.greet", new(new Dictionary<string, object?> { ["Name"] = "NativeAOT" }));
 
         return greeted == "NativeAOT";
+    }
+
+    /// <summary>Loads a Theme from JSON, and an invalid one, and makes the schema, which must all work without reflection.</summary>
+    /// <returns><see langword="true"/> when the valid Theme sets its Token, the invalid one falls back with a message that names the Token, the schema lists the Token, the Gooey Theme loads and differs between Theme Variants, and a Theme file is watched only where Hot Reload is on.</returns>
+    private static bool LoadTheme()
+    {
+        var registry = new TokenRegistry();
+        var radius = registry.Declare("radius.md", 6f, "The corner radius of most Components.");
+        var accent = registry.Declare("color.accent", new Color(0.18f, 0.49f, 0.2f), "The color of the one accent.");
+        var loader = new ThemeLoader(registry);
+
+        var valid = loader.Load("""{ "tokens": { "radius.md": 10, "color.accent": "#2E7D32" } }""");
+        var invalid = loader.Load("""{ "tokens": { "radius.mdd": 10 } }""");
+
+        using var watcher = ThemeFileWatcher.Watch(Path.Combine(Path.GetTempPath(), "gooey-smoke.theme.json"), loader, new Signal<Theme>(valid.Theme));
+
+        return (watcher is null) != HotReload.IsSupported && valid.IsValid && valid.Theme.Get(radius) == 10f && valid.Theme.Get(accent) == CssColor.ParseColor("#2E7D32")
+            && !invalid.IsValid && invalid.Messages[0].Contains("radius.mdd", StringComparison.Ordinal) && invalid.Theme.Get(radius) == 6f
+            && ThemeSchema.Generate(registry).Contains("color.accent", StringComparison.Ordinal)
+            && GooeyTheme.Load().IsValid && GooeyTheme.Theme.Get(GooeyTokens.Accent, ThemeVariant.Dark) != GooeyTheme.Theme.Get(GooeyTokens.Accent, ThemeVariant.HighContrast);
     }
 
     /// <summary>Measures the time from the start of this process to the end of its window's first presented frame.</summary>

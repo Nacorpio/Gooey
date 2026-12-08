@@ -84,8 +84,46 @@ public readonly partial struct Box : IEquatable<Box>
     public Box AddBox(Rect bounds, Color fill, float cornerRadius = 0f) => _window.AddBoxTo(_id, bounds, fill, cornerRadius);
 
     /// <summary>Adds a Text as the last child of the Box.</summary>
-    /// <inheritdoc cref="Element.AddText"/>
+    /// <inheritdoc cref="Element.AddText(Point, string, Font, Color)"/>
     public Text AddText(Point origin, string content, Font font, Color color) => _window.AddTextTo(_id, origin, content, font, color);
+
+    /// <summary>Gets or sets the font that the Texts below the Box take, unless they or an Element nearer to them set another. The default is <see langword="null"/>, which sets none.</summary>
+    /// <remarks>
+    /// <para>
+    /// The font inherits as in CSS, and nothing else does: fills, corner radii and sizes belong to the Element that sets them. A
+    /// Text added without a font takes this one, and a Text whose font was set or added keeps its own until
+    /// <see cref="Text.ResetFont"/>. Setting it walks the Texts that read it, once, and allocates nothing.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The family of the font is empty or not installed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size of the font is not a positive number.</exception>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    public Font? TextFont
+    {
+        get => _window.Elements.TextFont(_id);
+        set => _window.SetInheritedFont(_id, value);
+    }
+
+    /// <summary>Gets or sets the text color that the Texts below the Box take, unless they or an Element nearer to them set another. The default is <see langword="null"/>, which sets none; a Text with none above it is black.</summary>
+    /// <remarks>
+    /// <para>
+    /// Inherits like <see cref="TextFont"/>. A Text whose color was set or added keeps its own until <see cref="Text.ResetColor"/>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The property is set from a thread other than the UI thread.</exception>
+    public Color? TextColor
+    {
+        get => _window.Elements.TextColor(_id);
+        set => _window.SetInheritedColor(_id, value);
+    }
+
+    /// <summary>Adds a Text that takes its font and color from the Elements above it, as the last child of the Box.</summary>
+    /// <param name="origin">The top-left corner of the Text, in physical pixels from the top-left corner of the parent of the Text.</param>
+    /// <param name="content">The text.</param>
+    /// <returns>A handle that reads and changes the new Text.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="content"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No Element above the new Text sets <see cref="TextFont"/>, the Box was removed, or the method is called from a thread other than the UI thread.</exception>
+    public Text AddText(Point origin, string content) => _window.AddInheritingTextTo(_id, origin, content);
 
     /// <summary>Mounts a Component inside the Box.</summary>
     /// <inheritdoc cref="Element.Mount"/>

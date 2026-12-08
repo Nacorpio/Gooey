@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 02, core-framework M4 (input), not yet ticketed, and desktop-integration 04 (per-monitor DPI)
+Blocked by: 02, core-framework 55 (drag gestures), and desktop-integration 04 (per-monitor DPI)
 
 **What to build:** the user drags gadgets around the desktop, they snap neatly to screen edges and to each other, and they come back in the same place after a restart or a monitor change.
 

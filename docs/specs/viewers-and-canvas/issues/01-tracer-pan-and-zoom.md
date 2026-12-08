@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: components Waves 1 to 3 and core M4 (input), not yet ticketed
+Blocked by: components Waves 1 to 3 and core-framework 49 (wheel and scrolling) and 55 (drag gestures)
 
 **What to build:** a viewport that pans with the wheel and zooms with Ctrl+wheel around the pointer, steady at any distance from the origin.
 

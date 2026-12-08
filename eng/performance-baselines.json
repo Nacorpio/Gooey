@@ -76,12 +76,20 @@
     "pairedTolerance": 0.15,
     "allocatedBytes": 0,
     "allocatedBytesReason": "A frame that lays out a tree it laid out before reuses its buffers, so steady layout allocates nothing.",
+    "allocatedBytesLimits": {
+      "StyleBenchmarks.ResolveTheme": 16384
+    },
+    "allocatedBytesLimitsReason": "Resolving a new Theme into the Style tables of a Part allocates the tables, about 10 KB on the CI runner (9,992 bytes) in the four Theme Variant and Style Variant combinations the benchmark builds. The limit leaves room for a few more Tokens and fails a runaway regression. Restyling (StyleBenchmarks.ChangeState, ChangeStyleVariant, SwitchThemeVariant) is held to the exact zero above.",
     "baselines": {
       "github-windows-2025": {
         "microseconds": {
           "FlexLayoutBenchmarks.Relayout": 127.7,
           "PositioningBenchmarks.Relayout": 490.1,
           "StackLayoutBenchmarks.Relayout": 273.5,
+          "StyleBenchmarks.ChangeState": 574.2,
+          "StyleBenchmarks.ChangeStyleVariant": 708.8,
+          "StyleBenchmarks.ResolveTheme": 8.0,
+          "StyleBenchmarks.SwitchThemeVariant": 764.3,
           "VirtualListBenchmarks.Relayout": 31.6,
           "VirtualListBenchmarks.Scroll": 39.0,
           "WrappedTextBenchmarks.Relayout": 305.0,
@@ -93,7 +101,7 @@
         "machine": {
           "runner": "GitHub-hosted windows-2025, image win25-vs2026 20261129.326.1"
         },
-        "notes": "The mean of the medians of the two CI runs of pull request 8 on this commit (runs 47805030226 and its push run): each is the median of three rounds, and the two differ by up to 19 %, so the tolerance of 25 % is as narrow as it can be, and the paired comparison with the base commit is the sharper gate. Two measurements are a thin baseline; record it again from later runs."
+        "notes": "The mean of the medians of the two CI runs of pull request 8 on this commit (runs 47805030226 and its push run): each is the median of three rounds, and the two differ by up to 19 %, so the tolerance of 25 % is as narrow as it can be, and the paired comparison with the base commit is the sharper gate. Two measurements are a thin baseline; record it again from later runs. The four StyleBenchmarks were added with core-framework tickets 44 and 45 and recorded from the two CI runs of commit 4462ce9 (runs 47941394697 and 47941405647): ChangeState 574.2 and 574.1, ChangeStyleVariant 709.7 and 707.9, ResolveTheme 8.2 and 7.8, SwitchThemeVariant 762.5 and 766.1, each the median of three rounds; the others were not recorded again."
       }
     }
   }

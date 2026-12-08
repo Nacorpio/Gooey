@@ -3,7 +3,7 @@ namespace Gooey;
 /// <summary>What a Component builds with while it runs: it adds the Component's Elements and registers its cleanup.</summary>
 /// <remarks>
 /// <para>
-/// A Component adds exactly one Element through its setup, with <see cref="AddBox"/>, <see cref="AddText"/> or
+/// A Component adds exactly one Element through its setup, with <see cref="AddBox"/>, <see cref="AddText(Point, string, Font, Color)"/> or
 /// <see cref="Mount"/>, and puts everything else inside that Element. The setup can be used only while its Component runs.
 /// </para>
 /// <para>
@@ -100,7 +100,7 @@ public sealed partial class ComponentSetup
         return box;
     }
 
-    /// <inheritdoc cref="Element.AddText"/>
+    /// <inheritdoc cref="Element.AddText(Point, string, Font, Color)"/>
     /// <summary>Adds a Text where the Component is mounted.</summary>
     public Text AddText(Point origin, string content, Font font, Color color)
     {
@@ -108,6 +108,19 @@ public sealed partial class ComponentSetup
 
         using var claim = HotReload.IsSupported ? OfferEmptied() : default;
         var text = _window.AddTextTo(_parent, origin, content, font, color);
+        Adopt(text);
+
+        return text;
+    }
+
+    /// <inheritdoc cref="Element.AddText(Point, string)"/>
+    /// <summary>Adds a Text that takes its font and color from the Elements above it, where the Component is mounted.</summary>
+    public Text AddText(Point origin, string content)
+    {
+        VerifyRunning();
+
+        using var claim = HotReload.IsSupported ? OfferEmptied() : default;
+        var text = _window.AddInheritingTextTo(_parent, origin, content);
         Adopt(text);
 
         return text;

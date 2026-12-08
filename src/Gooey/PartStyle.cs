@@ -65,6 +65,12 @@ public sealed class PartStyle
     /// <summary>The font Tokens, by slot.</summary>
     private readonly Token<Font>?[] _font;
 
+    /// <summary>The Style Variants the Part declares, each with the Part Style that sets what it changes.</summary>
+    private readonly (StyleVariant Variant, PartStyle Overlay)[] _variants;
+
+    /// <summary>The Style Variants that were reported as unknown, so each is reported once.</summary>
+    private readonly HashSet<StyleVariant> _reported = [];
+
     /// <summary>The table made from the defaults, or <see langword="null"/> before the first one is asked for.</summary>
     private PartStyleTable? _defaults;
 
@@ -77,9 +83,11 @@ public sealed class PartStyle
     /// <param name="cornerRadius">The corner radius Tokens, which the Part Style owns.</param>
     /// <param name="textColor">The text color Tokens, which the Part Style owns.</param>
     /// <param name="font">The font Tokens, which the Part Style owns.</param>
-    private PartStyle(string name, Token<Color>?[] fill, Token<float>?[] cornerRadius, Token<Color>?[] textColor, Token<Font>?[] font)
+    /// <param name="variants">The Style Variants, which the Part Style owns.</param>
+    private PartStyle(string name, Token<Color>?[] fill, Token<float>?[] cornerRadius, Token<Color>?[] textColor, Token<Font>?[] font, (StyleVariant Variant, PartStyle Overlay)[] variants)
     {
         Name = name;
+        _variants = variants;
         _fill = fill;
         _cornerRadius = cornerRadius;
         _textColor = textColor;
@@ -101,7 +109,7 @@ public sealed class PartStyle
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
 
-        return new(name, new Token<Color>?[Slots], new Token<float>?[Slots], new Token<Color>?[Slots], new Token<Font>?[Slots]);
+        return new(name, new Token<Color>?[Slots], new Token<float>?[Slots], new Token<Color>?[Slots], new Token<Font>?[Slots], []);
     }
 
     /// <summary>Makes a Part Style whose fill is a Token in every state that does not set its own.</summary>
@@ -116,7 +124,7 @@ public sealed class PartStyle
     /// <returns>The new Part Style. This one does not change.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="state"/> is more than one state.</exception>
-    public PartStyle WithFill(InteractionState state, Token<Color> token) => new(Name, Set(_fill, state, token), _cornerRadius, _textColor, _font);
+    public PartStyle WithFill(InteractionState state, Token<Color> token) => new(Name, Set(_fill, state, token), _cornerRadius, _textColor, _font, _variants);
 
     /// <summary>Makes a Part Style whose corner radius is a Token in every state that does not set its own.</summary>
     /// <param name="token">The Token, in physical pixels.</param>
@@ -130,7 +138,7 @@ public sealed class PartStyle
     /// <returns>The new Part Style. This one does not change.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="state"/> is more than one state.</exception>
-    public PartStyle WithCornerRadius(InteractionState state, Token<float> token) => new(Name, _fill, Set(_cornerRadius, state, token), _textColor, _font);
+    public PartStyle WithCornerRadius(InteractionState state, Token<float> token) => new(Name, _fill, Set(_cornerRadius, state, token), _textColor, _font, _variants);
 
     /// <summary>Makes a Part Style whose text color is a Token in every state that does not set its own.</summary>
     /// <param name="token">The Token.</param>
@@ -144,7 +152,7 @@ public sealed class PartStyle
     /// <returns>The new Part Style. This one does not change.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="state"/> is more than one state.</exception>
-    public PartStyle WithTextColor(InteractionState state, Token<Color> token) => new(Name, _fill, _cornerRadius, Set(_textColor, state, token), _font);
+    public PartStyle WithTextColor(InteractionState state, Token<Color> token) => new(Name, _fill, _cornerRadius, Set(_textColor, state, token), _font, _variants);
 
     /// <summary>Makes a Part Style whose font is a Token in every state that does not set its own.</summary>
     /// <param name="token">The Token.</param>
@@ -158,36 +166,111 @@ public sealed class PartStyle
     /// <returns>The new Part Style. This one does not change.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="state"/> is more than one state.</exception>
-    public PartStyle WithFont(InteractionState state, Token<Font> token) => new(Name, _fill, _cornerRadius, _textColor, Set(_font, state, token));
+    public PartStyle WithFont(InteractionState state, Token<Font> token) => new(Name, _fill, _cornerRadius, _textColor, Set(_font, state, token), _variants);
 
-    /// <summary>Gets the table of this Part for a Theme and a Variant, building it the first time.</summary>
-    /// <param name="theme">The Theme the Tokens are read in, or <see langword="null"/> to read their defaults.</param>
-    /// <param name="variant">The Variant the Tokens are read in.</param>
-    /// <returns>The table. It is the same one each time for the same Theme and Variant, until the Theme is collected.</returns>
-    /// <exception cref="ArgumentException">The Part Style uses a Token of another registry than the Theme's.</exception>
-    public PartStyleTable Resolve(Theme? theme, ThemeVariant variant)
+    /// <summary>Declares a Style Variant of the Part, and what it changes.</summary>
+    /// <param name="variant">The Variant, which the Part does not declare yet.</param>
+    /// <param name="configure">The function that sets what the Variant changes, on a Part Style that sets nothing yet. It runs now.</param>
+    /// <returns>The new Part Style. This one does not change.</returns>
+    /// <remarks>
+    /// <para>
+    /// A Variant sets Tokens for the properties and states it changes, such as <c>button.danger.surface</c>. A Theme
+    /// styles the Variant by setting those Tokens. Where a Theme sets none of them, or there is no Theme, the Part keeps
+    /// its default look, and so does every property and state the Variant does not set.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="variant"/> is <see cref="StyleVariant.Default"/> or is already declared.</exception>
+    public PartStyle WithVariant(StyleVariant variant, Func<PartStyle, PartStyle> configure)
     {
-        if (theme is null)
+        ArgumentNullException.ThrowIfNull(configure);
+
+        if (variant == StyleVariant.Default)
+            throw new ArgumentException("The default Variant is the Part's own look, which the Part Style sets itself.", nameof(variant));
+
+        foreach (var (declared, _) in _variants)
         {
-            lock (_defaultGate)
-                return _defaults ??= Build(null, variant);
+            if (declared == variant)
+                throw new ArgumentException($"The Part '{Name}' already declares the Variant '{variant.Name}'.", nameof(variant));
         }
 
-        return _tables.GetValue(theme, static _ => new()).Get(this, theme, variant);
+        var overlay = configure(Create(Name));
+
+        return new(Name, _fill, _cornerRadius, _textColor, _font, [.. _variants, (variant, overlay)]);
+    }
+
+    /// <summary>Gets the table of this Part for a Theme and a Theme Variant, in the default look.</summary>
+    /// <param name="theme">The Theme the Tokens are read in, or <see langword="null"/> to read their defaults.</param>
+    /// <param name="variant">The Theme Variant the Tokens are read in.</param>
+    /// <returns>The table.</returns>
+    /// <exception cref="ArgumentException">The Part Style uses a Token of another registry than the Theme's.</exception>
+    public PartStyleTable Resolve(Theme? theme, ThemeVariant variant) => Resolve(theme, variant, StyleVariant.Default);
+
+    /// <summary>Gets the table of this Part for a Theme, a Theme Variant and a Style Variant, building it the first time.</summary>
+    /// <param name="theme">The Theme the Tokens are read in, or <see langword="null"/> to read their defaults.</param>
+    /// <param name="variant">The Theme Variant the Tokens are read in.</param>
+    /// <param name="styleVariant">The Style Variant. One the Part does not declare is reported once, and gives the default look.</param>
+    /// <returns>The table. It is the same one each time for the same Theme and Variants, until the Theme is collected.</returns>
+    /// <exception cref="ArgumentException">The Part Style uses a Token of another registry than the Theme's.</exception>
+    public PartStyleTable Resolve(Theme? theme, ThemeVariant variant, StyleVariant styleVariant)
+    {
+        var overlay = Find(styleVariant);
+        if (overlay is null && styleVariant != StyleVariant.Default)
+        {
+            Report(styleVariant);
+            styleVariant = StyleVariant.Default;
+        }
+
+        if (theme is null)
+        {
+            // Without a Theme nothing styles a Variant, so every Variant has the default look.
+            lock (_defaultGate)
+                return _defaults ??= Build(null, variant, null);
+        }
+
+        return _tables.GetValue(theme, static _ => new()).Get(this, theme, variant, styleVariant, overlay);
+    }
+
+    /// <summary>Finds the Part Style that sets what a Style Variant changes.</summary>
+    /// <param name="variant">The Variant.</param>
+    /// <returns>The Part Style, or <see langword="null"/> for the default Variant and for one the Part does not declare.</returns>
+    private PartStyle? Find(StyleVariant variant)
+    {
+        foreach (var (declared, overlay) in _variants)
+        {
+            if (declared == variant)
+                return overlay;
+        }
+
+        return null;
+    }
+
+    /// <summary>Reports a Style Variant that the Part does not declare, once for each.</summary>
+    /// <param name="variant">The Variant.</param>
+    private void Report(StyleVariant variant)
+    {
+        lock (_reported)
+        {
+            if (!_reported.Add(variant))
+                return;
+        }
+
+        StyleDiagnostics.Report($"The Part '{Name}' declares no Style Variant named '{variant.Name}'. It is drawn in its default look.");
     }
 
     /// <summary>Builds a table.</summary>
     /// <param name="theme">The Theme, or <see langword="null"/> for the defaults.</param>
-    /// <param name="variant">The Variant.</param>
+    /// <param name="variant">The Theme Variant.</param>
+    /// <param name="overlay">The Part Style of the Style Variant, or <see langword="null"/> for the default look.</param>
     /// <returns>The table.</returns>
-    private PartStyleTable Build(Theme? theme, ThemeVariant variant)
+    private PartStyleTable Build(Theme? theme, ThemeVariant variant, PartStyle? overlay)
     {
         Interlocked.Increment(ref _tablesBuilt);
 
-        var fill = Read(_fill, theme, variant);
-        var cornerRadius = Read(_cornerRadius, theme, variant);
-        var textColor = Read(_textColor, theme, variant);
-        var font = Read(_font, theme, variant);
+        var fill = Read(_fill, theme, variant, overlay?._fill);
+        var cornerRadius = Read(_cornerRadius, theme, variant, overlay?._cornerRadius);
+        var textColor = Read(_textColor, theme, variant, overlay?._textColor);
+        var font = Read(_font, theme, variant, overlay?._font);
         var styles = new ResolvedStyle[PartStyleTable.Combinations];
         for (var combination = 0; combination < styles.Length; combination++)
         {
@@ -202,15 +285,18 @@ public sealed class PartStyle
     /// <typeparam name="T">The type of the property.</typeparam>
     /// <param name="tokens">The Tokens by slot.</param>
     /// <param name="theme">The Theme, or <see langword="null"/> for the defaults.</param>
-    /// <param name="variant">The Variant.</param>
+    /// <param name="variant">The Theme Variant.</param>
+    /// <param name="variantTokens">The Tokens of a Style Variant by slot, or <see langword="null"/> for the default look. A slot of it takes over only where the Theme sets its Token.</param>
     /// <returns>The values by slot, with <see langword="null"/> where a slot sets none.</returns>
-    private static T?[] Read<T>(Token<T>?[] tokens, Theme? theme, ThemeVariant variant)
+    private static T?[] Read<T>(Token<T>?[] tokens, Theme? theme, ThemeVariant variant, Token<T>?[]? variantTokens)
         where T : struct
     {
         var values = new T?[Slots];
         for (var slot = 0; slot < Slots; slot++)
         {
-            if (tokens[slot] is { } token)
+            if (variantTokens?[slot] is { } styled && theme is not null && theme.TryGet(styled, variant, out var styledValue))
+                values[slot] = styledValue;
+            else if (tokens[slot] is { } token)
                 values[slot] = theme is null ? token.Default : theme.Get(token, variant);
         }
 
@@ -274,25 +360,27 @@ public sealed class PartStyle
         private readonly Lock _gate = new();
 
         /// <summary>The Variants asked for and their tables.</summary>
-        private List<(ThemeVariant Variant, PartStyleTable Table)> _tables = [];
+        private readonly List<(ThemeVariant Variant, StyleVariant Style, PartStyleTable Table)> _tables = [];
 
-        /// <summary>Gets the table of a Variant, building it the first time.</summary>
+        /// <summary>Gets the table of a Theme Variant and a Style Variant, building it the first time.</summary>
         /// <param name="owner">The Part Style that builds it.</param>
         /// <param name="theme">The Theme.</param>
-        /// <param name="variant">The Variant.</param>
+        /// <param name="variant">The Theme Variant.</param>
+        /// <param name="style">The Style Variant.</param>
+        /// <param name="overlay">The Part Style of the Style Variant, or <see langword="null"/> for the default look.</param>
         /// <returns>The table.</returns>
-        public PartStyleTable Get(PartStyle owner, Theme theme, ThemeVariant variant)
+        public PartStyleTable Get(PartStyle owner, Theme theme, ThemeVariant variant, StyleVariant style, PartStyle? overlay)
         {
             lock (_gate)
             {
                 foreach (var entry in _tables)
                 {
-                    if (entry.Variant == variant)
+                    if (entry.Variant == variant && entry.Style == style)
                         return entry.Table;
                 }
 
-                var table = owner.Build(theme, variant);
-                _tables.Add((variant, table));
+                var table = owner.Build(theme, variant, overlay);
+                _tables.Add((variant, style, table));
 
                 return table;
             }

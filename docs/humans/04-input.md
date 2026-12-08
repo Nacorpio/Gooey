@@ -22,20 +22,140 @@ flowchart TD
 - **Behaviors** then handle the event on the target and bubble it up. A Behavior either changes interaction state (hovered, pressed, focused) or invokes a Command.
 - **Key Bindings** map key combinations to Commands, so Behaviors and shortcuts reach the same handler.
 
+## Pointer events and hit testing
+
+The platform layer turns operating system pointer messages into `InputEvent` values: one `PointerInput` for each move, press, release, leave and cancel, from a mouse, a finger or a pen. On Windows the mouse goes through the same pointer messages as touch and pen, so all three take one path. A report holds the position in physical pixels from the top-left corner of the client area, the device, a pointer ID that stays the same from first contact to last, the button that changed, the buttons that are down, the modifier keys, and a `Stopwatch` timestamp.
+
+```csharp
+// An Input Event is a [Union] struct with the non-boxing pattern, so matching one allocates nothing.
+if (input.TryGetValue(out PointerInput pointer) && pointer.Kind == PointerEventKind.Press)
+    Console.WriteLine($"{pointer.Button} pressed at {pointer.Position}");
+```
+
+```mermaid
+flowchart LR
+    OS["WM_POINTERDOWN / UPDATE / UP / LEAVE"] --> Platform["Win32Window converts<br/>to a PointerInput"]
+    Platform --> Window["Window.OnInput"]
+    Window --> Hit["Hit test the last draw order<br/>topmost first"]
+    Hit --> Target["Window.PointerTarget"]
+```
+
+Hit testing answers "which Element is drawn last at this point". The window keeps the order in which the last frame drew its Elements, so stacking order, `ZIndex` and positioning decide without a second ordering to keep in step with drawing. Walking it backwards finds the topmost Element whose rectangle contains the point. A Box with rounded corners is hit only inside its shape. Over empty window area, nothing is hit.
+
+```csharp
+var element = window.HitTest(new Point(120f, 40f));   // The Element the user sees there, or null.
+
+glass.IsHitTestable = false;   // A shadow or a label lets input through to what is below it.
+```
+
+An Element with `IsHitTestable` set to `false` is passed over, and the Elements inside it are still hit where they are. A transparent Element that takes input is hit like any other. Because the answer comes from the last frame that was drawn, it matches what the user sees: an Element that was added since is hit from the frame that draws it, and one that was removed is not hit at once. Hit testing walks an array of integers and allocates nothing; Behaviors and Interceptors (the route of the diagram above) come next and are not built yet.
+
+In a test, `HeadlessWindow.SendPointer` gives the window the same reports a platform would, and `window.PointerTarget` says what the last report was over.
+
+## Interceptors and Behaviors in code
+
+An Input Event is for one Element, its target: the topmost Element under a pointer, or the window's `Root` where the pointer is over nothing. The route is the chain of Elements from the root to the target, and the event crosses it twice.
+
+```csharp
+// Interceptors see the event first, from the root down to the target.
+panel.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
+{
+    if (pointer.Button == PointerButtons.Secondary)
+        context.Handle();   // Nothing after this sees the event: no later Interceptor, no Behavior.
+});
+
+// Behaviors then see it, from the target up to the root, until one handles it.
+public sealed class Counts : PointerBehavior
+{
+    public int Presses { get; private set; }
+
+    protected override void OnPointer(in PointerInput pointer, ref InputContext context)
+    {
+        if (pointer.Kind == PointerEventKind.Press)
+            Presses++;
+    }
+}
+
+var counts = button.AddBehavior(new Counts());
+```
+
+`InputContext` says where the event is (`Phase` is `Intercept`, `Target` or `Bubble`), its `Target`, the `Current` Element whose handler runs, and the `Environment` there. It names Elements by ID and offers no way to add or draw anything, so a Behavior can change state but not looks. An Element can have several Interceptors and Behaviors, which run in the order they were added. A Behavior belongs to one Element. Everything ends when the Element is removed, when `Dispose` is called on the Interceptor, with `RemoveBehavior`, and when the Component that attached it is unmounted.
+
+The route is written into one buffer the window reuses, and an Element without handlers is only looked at, so dispatching allocates nothing, and does nothing at all while no Element in the window has a handler. A handler can remove Elements, including its own; the route is checked as it goes. An exception in a handler ends the dispatch and reaches the platform like any other exception on the UI thread.
+
+## Keyboard events and focus
+
+The platform layer turns key messages into `KeyInput` reports inside the same `InputEvent` union as the pointer, so they take the route above. A report is one of three kinds: `Down` (with `IsRepeat` set while the key is held), `Up`, and `Character`, which carries the typed text as one `Rune`, so a surrogate pair is one character and no string is made per key. A report also holds the layout-independent `Key`, the modifier keys and a `Stopwatch` timestamp. Control characters (what Enter, Tab and Escape type) are never character reports: read those keys from the down report. IME composition is not part of this; it belongs to the text editing milestone.
+
+```csharp
+field.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) =>
+{
+    if (key.Kind == KeyEventKind.Down && key.Key == Key.Escape)
+        context.Handle();
+});
+
+public sealed class Types : KeyBehavior
+{
+    protected override void OnKey(in KeyInput key, ref InputContext context)
+    {
+        if (key.Kind == KeyEventKind.Character)
+            Append(key.Character);   // A System.Text.Rune.
+    }
+}
+```
+
+`Key` names a key by what it is, not by the character the layout makes of it, and `KeyNames.GetName` gives the name a `KeyStroke` of a Key Binding uses: `Key.S` is `S`, `Key.D1` is `1`, `Key.PageDown` is `PageDown`. `key.Stroke` builds the `KeyStroke` of a report without allocating, so a Key Binding can be resolved against it. On Windows the letters and digits come from the virtual-key codes, which follow the layout, and the punctuation keys are named as on a US layout.
+
+```mermaid
+flowchart LR
+    OS["WM_KEYDOWN / WM_KEYUP / WM_CHAR"] --> Platform["Win32Window converts<br/>to a KeyInput"]
+    Platform --> Window["Window.OnInput"]
+    Window --> Focus{"Is an Element focused?"}
+    Focus -- yes --> Target["Target is the focused Element"]
+    Focus -- no --> Root["Target is the root"]
+    Target --> Route["Interceptors root to target,<br/>Behaviors target to root"]
+    Root --> Route
+```
+
+A window has at most one focused Element, and a key goes to it and bubbles up through its ancestors; with no focus it goes to the root, where a window-level Behavior sees it. An Element opts in with `IsFocusable`. A press focuses the nearest focusable Element at or above the one that was hit, and a press anywhere else leaves the window with no focus. Focus is also lost when the Element is removed or disabled (`IsEnabled = false` on it or on an Element above it) or stops being focusable.
+
+```csharp
+button.IsFocusable = true;
+button.Focus();                       // false when it is not focusable or is disabled.
+var focused = window.FocusedElement;  // An Element?, null when none has focus.
+window.FocusChanged += (Window _, in FocusChange change) => Log(change.Previous, change.Current);
+button.Blur();                        // window.ClearFocus() clears whatever has it.
+```
+
+`FocusChanged` is a delegate with a struct argument, so raising it allocates nothing. A Behavior that implements `IFocusObserver` is told when its own Element gains or loses focus. `AddFocusable` does both steps for the usual case: it makes the Element focusable and attaches a `Focusable` Behavior that sets `InteractionState.Focused` on a `PartStyler`.
+
+The focus ring is a Part, not code. A Part Style has no outline, so the ring is a Box that sits behind the control and is larger by the ring width, and whose Part Style fills with `color.focus-ring` in the Focused state. Setting the state writes one property of one Element, as for hover, and nothing runs per frame.
+
+```csharp
+static readonly PartStyle FocusRing = PartStyle.Create("Button.FocusRing")
+    .WithFill(GooeyTokens.Background)                          // Idle: blends into what is behind it.
+    .WithFill(InteractionState.Focused, GooeyTokens.FocusRing);
+
+var ring = setup.AddBox(new Rect(0f, 0f, 120f + 4f, 32f + 4f), Color.Black);
+var control = ring.AddBox(new Rect(2f, 2f, 120f, 32f), Color.White);   // 2 is size.focus-ring-width.
+control.AddFocusable(setup.Style(ring, FocusRing));
+```
+
+In a test, `HeadlessWindow.SendKey`, `PressKey` (down then up) and `SendText` give the window the same reports a platform would.
+
 ## Why Commands sit at the end
 
 A Command is a named intent, such as `message.send`, independent of the input that triggered it. The Enter key, a Send button, the command palette and an Agent all invoke the same Command, so a feature reachable from the keyboard is automatically reachable for Agents (ADR-0010).
 
 ```csharp
-// Planned API.
 /// <summary>Sends the draft in the composer to the current conversation.</summary>
 [Command("message.send", Risk = CommandRisk.Destructive)]
 public sealed partial record SendMessage(string? Text = null);
 
-// An Interceptor that blocks sending while offline.
-composer.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) =>
+// An Interceptor that blocks presses while offline. Only pointer reports exist so far; key presses arrive with the keyboard.
+composer.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
 {
-    if (key.Is(Keys.Enter) && !context.Environment.Get<Connection>().IsOnline)
+    if (pointer.Kind == PointerEventKind.Press && !(context.Environment.TryGet<Connection>(out var link) && link.IsOnline))
         context.Handle();
 });
 ```
@@ -95,3 +215,79 @@ Delivering key presses to Key Bindings is part of the input milestone; today the
 ## Allocation rules
 
 Input Events are structs, routes are built into a reused buffer, and Behaviors run only when an event arrives. Moving the mouse over a long Chat List allocates nothing (ADR-0005). Input Events use a `[Union]` struct rather than the C# 15 `union` keyword with struct cases, because the keyword boxes each value (see `docs/research/csharp-15.md`).
+
+## Hover and pressed state
+
+A Component reacts to the pointer without per-frame code: a `PointerStateBehavior` sets `Hover` and `Pressed` on the `PartStyler` of a Part (see `06-styling-and-themes.md`), and the Part Style of that state is applied.
+
+```csharp
+var styler = setup.Style(box, tokens.Button);
+box.AddBehavior(new PointerStateBehavior(styler));
+
+styler.Set(InteractionState.Disabled, true);   // Shows the disabled Style, and the Element ignores the pointer.
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Hover: mouse enters
+    Hover --> Idle: mouse leaves
+    Hover --> Pressed: press, pointer captured
+    Idle --> Pressed: touch or pen press
+    Pressed --> Idle: last button released, or Cancel
+```
+
+- **Enter and exit.** The window remembers the Elements the mouse is over, from the root to the deepest one. When a report changes them, it calls `OnPointerExit` on the Behaviors of each Element that was left, deepest first, then `OnPointerEnter` on those that were entered. An Element is entered once while the pointer moves between its descendants, so a button is hovered while the pointer is over its label. The two calls are virtual methods of `Behavior`, so any Behavior can follow hover, and they run no Interceptors and do not bubble. Only the mouse hovers; touch and pen set Pressed only.
+- **Capture.** A press makes the Behavior call `context.CapturePointer()`. Until the last button is released, every report of that pointer goes to that Element wherever the pointer is, so the press ends on it. While away, the Element is not hovered. The first Element to capture keeps the pointer; an Element that presses inside another one still sees the release, because the release bubbles.
+- **Capture lost.** When the system cancels input, or the platform calls `Window.CancelPointerCapture()` as the window is deactivated, the Element gets a `PointerEventKind.Cancel` report and its Behavior clears Pressed. `Window.CapturedElement` names the holder.
+- **Disabled.** While the Styler has `InteractionState.Disabled`, the Behavior sets neither state and does not capture.
+- **Invalidation.** A change of state records an `InvalidationReason.InteractionStateChanged` cause that names the Element, and only when the state changed, so moving within an Element records nothing. Tracking hover allocates nothing, also over 5,000 Elements.
+
+## Clipping, scrolling and the wheel
+
+Input lands on what the user sees. Hit testing walks the Elements the last frame drew, and for each one it remembers the clip the Element was drawn within, so a point is tested against the Element and against the clip together. The part of an Element outside the clip of an ancestor (`Overflow.Clip` or `Overflow.Scroll`, rounded corners included) takes no input, and the Element below it gets the point instead. A scrolled Element sits where the frame drew it, so scrolling moves what is hit with the frame that draws it. A virtualized list draws only the items it has built, so only those can be hit.
+
+```mermaid
+flowchart TD
+    Point["Point"] --> Walk["Walk the draw order, topmost first"]
+    Walk --> Rect["Inside the Element's rectangle<br/>and rounded corners?"]
+    Rect -- "no" --> Walk
+    Rect -- "yes" --> Clip["Inside the clip it was drawn within?<br/>(clip rectangle and rounded corners)"]
+    Clip -- "no" --> Walk
+    Clip -- "yes" --> Hit["Hit"]
+```
+
+The wheel and a touch pan are one more Input Event case, `WheelInput`: a position, a distance in physical pixels along and down (positive scrolls toward the end of the content), the device, whether the distances are exact pixels, the modifier keys and a timestamp. The platform converts notches to pixels before it reports them, so an Element scrolls by what it is given. The event goes to the topmost Element under the pointer, or to the root over empty area, and takes the usual route.
+
+Scrolling is a built-in Behavior, `WheelScrollBehavior`. Setting `Overflow.Scroll` on an Element attaches one, and leaving `Overflow.Scroll` detaches it. It runs on the way up from the target, so the nearest scrolling ancestor goes first. If it can move along an axis the event asks for, it scrolls as far as the content allows and handles the event. At the end of its range it lets the event bubble, and the next scrolling ancestor scrolls. This is scroll chaining.
+
+```mermaid
+sequenceDiagram
+    participant W as Wheel
+    participant R as Row (target)
+    participant I as Inner list (scroll)
+    participant O as Outer page (scroll)
+    W->>R: WheelInput
+    R->>I: bubbles
+    I-->>I: scrolls, handles the event
+    W->>R: WheelInput (inner at its end)
+    R->>I: bubbles
+    I->>O: nothing to scroll, bubbles
+    O-->>O: scrolls, handles the event
+```
+
+An app changes this the way it changes any interaction. It can intercept `WheelInput` and handle it, or replace the Behavior:
+
+```csharp
+var list = window.AddBox(new Rect(0f, 0f, 200f, 300f), Color.White);
+list.Overflow = Overflow.Scroll;                       // Attaches a WheelScrollBehavior.
+
+// Stop the wheel for the whole window.
+window.Root.Intercept<WheelInput>(static (in WheelInput wheel, ref InputContext context) => context.Handle());
+
+// Or scroll in a way of your own.
+list.RemoveBehavior(list.FindBehavior<WheelScrollBehavior>()!);
+list.AddBehavior(new MyScrolling());
+```
+
+Shift turns a vertical distance into a horizontal one, and Ctrl leaves the event to other Behaviors, which can zoom. Tests send wheel events with `SendWheel` on `HeadlessWindow` and `HeadlessPlatform`. Scrolling a virtualized list of 100,000 items by wheel allocates nothing per frame.

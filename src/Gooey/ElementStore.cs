@@ -176,6 +176,8 @@ internal sealed partial class ElementStore
         _content[index] = content;
         _font[index] = font;
         _face[index] = face;
+        _ownFont[index] = true;
+        _ownColor[index] = true;
         _wrapping[index] = TextWrapping.Wrap;
         _shaped[index] ??= new ShapedText();
         MarkForShaping(index);
@@ -484,6 +486,7 @@ internal sealed partial class ElementStore
     {
         ResolveScrollers();
         BeginClips(images.Clips);
+        BeginHitOrder();
 
         // A parent comes before its children in tree order, so its origin is already that of this draw list.
         for (var i = _firstChild[None]; i != None; i = Following(i))
@@ -522,6 +525,7 @@ internal sealed partial class ElementStore
                 WriteElement(i, quads, ref quad, runs, ref run, glyphs, ref glyph, images);
 
             (DrawnBoxCount, DrawnGlyphRunCount, DrawnGlyphCount) = (quad, run, glyph);
+            EndHitOrder();
 
             return;
         }
@@ -534,6 +538,7 @@ internal sealed partial class ElementStore
             WriteElement(_paintOrder[p], quads, ref quad, runs, ref run, glyphs, ref glyph, images);
 
         (DrawnBoxCount, DrawnGlyphRunCount, DrawnGlyphCount) = (quad, run, glyph);
+        EndHitOrder();
     }
 
     /// <summary>Writes the draw list entries of one Element, whose origin and size are those of this draw list.</summary>
@@ -552,6 +557,8 @@ internal sealed partial class ElementStore
             _damaged[i] = false;
             return;
         }
+
+        RecordHit(i);
 
         var clip = OverflowCount == 0 ? 0 : _clipIndex[i];
         if (_kind[i] == ElementKind.Text)
@@ -738,6 +745,9 @@ internal sealed partial class ElementStore
         // A Group sets no position of its own, so what reuses this index must not find the old one.
         _bounds[index] = default;
         ClearLayout(index);
+        ClearTextInheritance(index);
+        ClearInput(index);
+        ClearFocus(index);
 
         if (_kind[index] == ElementKind.Box)
         {
@@ -832,6 +842,8 @@ internal sealed partial class ElementStore
         Array.Resize(ref _damaged, capacity);
         GrowImages(capacity);
         GrowLayout(capacity);
+        GrowInput(capacity);
+        GrowFocus(capacity);
     }
 
     /// <summary>Where an Element is within the window, added up from the positions of it and its ancestors.</summary>

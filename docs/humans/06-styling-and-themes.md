@@ -43,6 +43,30 @@ flowchart LR
     Layout --> More["More rows fit on screen"]
 ```
 
+### Marking, scaling and choosing a Density
+
+A Token follows Density only when its registry marks it. Spacing and control heights are marked; borders, focus rings and the hit target minimum are not, so no Density shrinks them. A marked Token can name a least value, which the scaled value never goes below.
+
+```csharp
+registry.ScaleWithDensity(space4);                        // 8 becomes 6 at compact and 10 at roomy.
+registry.ScaleWithDensity(controlHeight, hitTargetMinimum); // 28 becomes 24, not 21, at compact.
+```
+
+A Theme sets what a Density does. The built-in multipliers are `0.75` for compact and `1.25` for roomy; a Theme changes one with `WithDensityScale`, or sets one Token outright for one Density, which wins over the multiplier. A Theme that inherits from another uses its multipliers and values. A `Density` made with a new name, such as `new Density("ultra-compact")`, scales by `1` until a Theme gives it a multiplier.
+
+```csharp
+var theme = GooeyTheme.Theme
+    .WithDensityScale(Density.Compact, 0.6f)
+    .With(Density.Roomy, GooeyTokens.Space4, 12f);
+
+var density = new Signal<Density>(Density.Normal);
+var environment = EnvironmentValues.Empty.WithTheme(theme).WithDensity(density);
+
+density.Value = Density.Compact;   // Every Component that watches a marked Token updates in one layout pass.
+```
+
+`setup.ProvideDensity(Density.Compact)` gives a subtree its own Density, such as a message list in a normal window. `setup.Read` and `setup.Watch` use the nearest Density, so a Component needs no code for it. A change writes only the Signals whose value changed, and allocates nothing once the Components are mounted.
+
 ## Declaring and reading a Token
 
 A Token is declared once, with a name, a default and a one-sentence description, in a `TokenRegistry`. Names are lowercase and dotted (`color.accent`, `space.2`), and a name and its type are a public contract, because a Theme sets a Token by name (ADR-0014). A Token can hold any non-null type: a `Color`, a `float` length, a `TimeSpan` duration, a `Font` or a number.
@@ -166,6 +190,57 @@ flowchart LR
 
 Building a table is the only work, and it happens when a Theme or Variant is first asked for, not per Element and never per frame: a thousand Buttons share one table, and a Theme change builds one. A state change reads one row and writes the properties of one Element, so it allocates nothing and damages only that Element. There are no selectors that reach other Elements (ADR-0019): a Part Style describes only its own Part.
 
+## Style Variants
+
+A Style Variant is a named look of a Component, such as primary or danger. The Component's author declares which exist, and each Theme decides how they look, so a Theme can restyle a Variant without any code.
+
+```csharp
+public static class ButtonVariants
+{
+    public static StyleVariant Danger { get; } = new("danger");   // The IDE lists them; a typo does not compile.
+}
+
+static readonly PartStyle ButtonRoot = PartStyle.Create("Button.Root")
+    .WithFill(Tokens.Surface)
+    .WithFill(InteractionState.Hover, Tokens.SurfaceHover)
+    .WithVariant(ButtonVariants.Danger, static variant => variant
+        .WithFill(Tokens.DangerSurface)                       // button.danger.surface
+        .WithFill(InteractionState.Hover, Tokens.DangerHover));
+
+var styler = setup.Style(box, ButtonRoot, ButtonVariants.Danger);
+styler.Variant = StyleVariant.Default;                           // Chosen when created, or changed later.
+```
+
+A Variant only names Tokens; the Theme sets them (`theme.With(Tokens.DangerSurface, red)`), and Themes and Extensions can define more Variants than a Component exposes. A Variant replaces the properties and states it sets. Everything it leaves out, and every Variant a Theme does not style (or no Theme at all), keeps the Component's default look. A Variant the Part does not declare is reported once through `StyleDiagnostics.Reported`, with the Part and Variant names, and the default look is used.
+
+A Variant is part of the table lookup: Parts in one Variant share one `PartStyleTable`, so choosing a Variant reads a cached table and writes the properties that changed, and nothing is resolved per frame.
+
+## Inherited text properties
+
+As in CSS, the font and the text color inherit down the tree, and nothing else does. An Element sets them for the Texts below it, and a Text takes the value of the nearest Element above it that sets one, for each value alone.
+
+```csharp
+var card = window.AddBox(bounds, Color.White);
+card.TextFont = new Font("Segoe UI", 14f);
+card.TextColor = new Color(0.1f, 0.1f, 0.1f);
+
+var title = card.AddText(origin, "Inbox");                          // Takes both from the card.
+var warning = card.AddText(origin, "Full", new Font("Segoe UI", 14f), Color.Red);   // Own values: the card never changes them.
+title.Color = Color.Blue;                                           // Gives the Text a color of its own...
+title.ResetColor();                                                 // ...until it takes the card's again.
+```
+
+```mermaid
+flowchart TB
+    Window["Window"] --> Card["Card<br/>TextFont, TextColor"]
+    Card --> Title["Text (inherits both)"]
+    Card --> Inner["Box<br/>TextColor = red"]
+    Inner --> Note["Text (own font from Card,<br/>color from Inner)"]
+    Card --> Warning["Text with own values<br/>(never changes)"]
+```
+
+Values are resolved when a Text is created and when a value above it changes: setting `TextColor` walks the Texts below that read it once, passes over subtrees that set a value of their own, and allocates nothing. Only those Texts are redrawn. Clearing a value (`null`) hands the Texts the one from further up; a Text with no color above it is black, and a Text with no font above it is refused with a message that names `TextFont`. Fill, corner radius and size do not inherit.
+
 ## Example
 
 ```csharp
@@ -175,7 +250,133 @@ var theme = Theme.Create(registry).Derive().With(accent, Color.Parse("#2E7D32"))
 Button.Create(new() { Label = "Delete", Variant = "danger", OnInvoke = Commands.Message.Delete });
 ```
 
-A Theme is data that can be loaded at runtime, even under NativeAOT. It is checked on load: unknown Tokens, wrong value types and text that fails WCAG contrast are reported by name, and an invalid Theme falls back to its base (ADR-0014).
+## The Gooey Theme
+
+Every built-in Component is styled by the Gooey Theme, which ships in `Gooey.Components` and which other Themes inherit from. It is neutral and dense, in the spirit of Linear, Radix and shadcn: muted surfaces, one accent color, thin borders, small radii and a strong focus ring. It is the same on every operating system, and it defines light, dark and high-contrast Theme Variants.
+
+```csharp
+// A Theme that changes one Token. Only what reads color.accent is restyled.
+var forest = GooeyTheme.Theme.Derive().With(GooeyTokens.Accent, CssColor.ParseColor("#2E7D32"));
+
+var environment = EnvironmentValues.Empty.WithTheme(forest);
+```
+
+`GooeyTokens` declares every Token and owns the registry, so an app or Extension that adds a Token declares it in `GooeyTokens.Registry`, and Themes that inherit from the Gooey Theme can set it. A Theme file names it as its base: `{ "base": "gooey" }`.
+
+```mermaid
+flowchart LR
+    Tokens["GooeyTokens<br/>names, types, defaults"] --> Loader["ThemeLoader<br/>validation, contrast"]
+    File["GooeyTheme.json<br/>colors per Variant"] --> Loader
+    Loader --> Gooey["GooeyTheme.Theme"]
+    Gooey -->|"Derive()"| Custom["Your Theme"]
+    Gooey --> Components["Built-in Components"]
+```
+
+The Gooey Theme is data: its colors are a JSON file in the package, loaded by the same `ThemeLoader` as any Theme, so it passes the same checks, including the contrast of every text and background pair in every Variant. `GooeyTheme.ReadJson()` gives you the file as a starting point for your own.
+
+| Group | Names start with | What they hold |
+| --- | --- | --- |
+| Color roles | `color.` | `background`, `surface`, `surface-raised`, `overlay`, `border`, `border-strong`, the `text` family, `accent` with `-hover`, `-pressed`, `-subtle` and `-text`, `danger`, `success` and `warning` with their `-text` colors, `control` with its states, `selection` and `focus-ring`. |
+| Spacing | `space.` | A scale from `space.0` to `space.8`, in pixels, for the normal Density. |
+| Sizes | `size.` | Control height, the hit target minimum, icon size, border width and focus ring width. |
+| Radii | `radius.` | `none`, `sm`, `md`, `lg` and `full`. |
+| Type ramp | `font.` | `caption`, `body`, `subtitle`, `title`, `heading`, `mono` and `icon`, the icon font that a Theme can replace to change the icon set. |
+| Elevation | `elevation.` | `low`, `medium` and `high`, each with an offset, a blur and a color. |
+| Motion | `motion.` | `fast`, `normal` and `slow` durations. |
+
+A Component reads a role such as `color.accent` and never a color, so a Theme restyles it by setting Tokens only. Colors are chosen per Variant; the other Tokens are the same in every Variant. Spacing and sizes are given for the normal Density: a Density scales the `space.` steps and the control heights, and never the hit target minimum, the borders or the focus ring (see `docs/specs/density`).
+
+Token names and types are a public contract: renaming one breaks every custom Theme, so a rename needs a deprecation path. Each Token has XML documentation that says what it is for.
+
+## Restyling costs nothing per frame
+
+A state change, a Style Variant change, a Theme Variant switch and a Theme replacement restyle every Part that follows them without allocating: the tables of a Theme are built once, and each Part swaps an index and writes only the values that differ. This is held by three checks:
+
+- `StyleAllocationTests` restyles 5,000 Boxes in two Style Variants and asserts 0 bytes on the UI thread.
+- The `--styles` mode of `Gooey.Scenarios` does the same on Direct3D 12 and adds the bytes of the render thread, which CI runs on every pull request.
+- `StyleBenchmarks` in `benchmarks/Gooey.Benchmarks` times each change and gates its allocation at 0 bytes. Resolving a new Theme into tables allocates by nature, so it has a limit of its own in `eng/performance-baselines.json`.
+
+## Themes as JSON files
+
+A Theme is data that can be loaded at runtime, even under NativeAOT: apps, Extensions, users and LLMs can all write one. A file names an optional `base` Theme, sets Token values for every Theme Variant in `tokens`, and for one Variant in `variants`. It loads into the same data as a Theme built in code.
+
+```json
+{
+  "name": "forest",
+  "base": "gooey-light",
+  "tokens": {
+    "color.accent": "#2E7D32",
+    "radius.md": 10,
+    "font.body": { "family": "Inter", "size": 15 },
+    "motion.fade": "200ms"
+  },
+  "variants": {
+    "dark": { "color.accent": "#66BB6A", "color.surface": "#101810" }
+  }
+}
+```
+
+```csharp
+var loader = new ThemeLoader(registry);
+var result = loader.Load(File.ReadAllText("forest.theme.json"), name => themes.GetValueOrDefault(name));
+
+foreach (var message in result.Messages)
+    Console.WriteLine(message);
+
+var environment = EnvironmentValues.Empty.WithTheme(result.Theme);   // The loaded Theme, or its base when it is invalid.
+```
+
+```mermaid
+flowchart LR
+    File["Theme file (JSON)"] --> Loader["ThemeLoader"]
+    Loader --> Check{"Unknown Tokens?<br/>Wrong types?<br/>Contrast below minimum?"}
+    Check -->|"none"| Theme["Theme<br/>(base + file values)"]
+    Check -->|"any"| Base["Base Theme<br/>+ a message for each problem"]
+```
+
+Loading checks the whole file and reports every problem at once, each naming its Token. An invalid file never throws and never takes effect: the result holds the base Theme, and each message also goes to `StyleDiagnostics`:
+
+```text
+The Token 'radius.mdd' is not declared.
+The Token 'radius.md' has an invalid value: A number is expected.
+The Token 'color.text' on 'color.surface' in the Theme Variant 'dark' has a contrast of 1.12:1, below the minimum of 4.5:1.
+```
+
+- **Types.** `Color` is any CSS color text, a number is a `float`, `double` or `int`, a `TimeSpan` is milliseconds or text such as `"200ms"` or `"0.2s"`, and a `Font` is an object with `family` and `size`. A Token of another type needs a converter: `loader.Converters.Add(new MyConverter())`. Converters are written by hand, so loading needs no reflection.
+- **Contrast.** The registry says which text Token sits on which background Token: `registry.RequireContrast(text, surface)` (4.5 by default). A pair is judged in the light, dark and high-contrast Variants and in any Variant the file names, but only where the file changes one of its colors, so a problem in the base Theme is not blamed on the file.
+- **Schema.** `ThemeSchema.Generate(registry)` makes a JSON schema of the file from the registry, so editors can complete it and an LLM can write a Theme from it. A Token declared later appears in the next schema.
+- **Comments and trailing commas** are allowed in a Theme file.
+
+### Editing a Theme file in a running app
+
+In a debug build, `ThemeFileWatcher` reloads a Theme file when it is saved, so the window restyles without a restart:
+
+```csharp
+var theme = new Signal<Theme>(loader.Load(File.ReadAllText(path)).Theme);
+using var watcher = ThemeFileWatcher.Watch(path, loader, theme);
+
+window.Environment = EnvironmentValues.Empty.WithTheme(theme);
+```
+
+```mermaid
+sequenceDiagram
+    participant Editor
+    participant Watcher as ThemeFileWatcher
+    participant Loader as ThemeLoader
+    participant Window
+    Editor->>Watcher: save (after a short pause)
+    Watcher->>Loader: Load(file)
+    alt valid
+        Loader-->>Watcher: Theme
+        Watcher->>Window: Signal<Theme> write (queued to the next frame)
+        Window->>Window: tables built once, only changed values redrawn
+    else invalid
+        Loader-->>Watcher: problems named by Token
+        Watcher-->>Editor: reported, last valid Theme stays
+    end
+```
+
+The Signal write is queued to the frame boundary like any write from another thread. Each Part that follows the Theme swaps to the tables of the new Theme, which are built once, and writes only the values that differ, so an Element whose values did not change is not redrawn. `Watch` returns `null` and watches nothing where Hot Reload is off, so a release build holds no file watcher and trimming and NativeAOT remove its code.
 
 ## Colors
 

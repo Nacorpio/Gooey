@@ -66,6 +66,45 @@ HotReload.Failed += failure => log.Error(failure.Exception, "A Component failed 
 
 Hot Reload follows the `MetadataUpdaterSupport` property of the app's build, which the .NET SDK sets to `false` in every configuration but `Debug`. `HotReload.IsSupported` is then `false`: Gooey keeps no record of mounted Components, and trimming and NativeAOT remove the code. `eng/Test-HotReloadTrimmed.ps1` checks this on the NativeAOT smoke app. Frames cost the same in both builds; a debug build keeps one record for each mounted Component.
 
+## The Flight Recorder
+
+The Frame Timeline always keeps the most recent frames. The Flight Recorder watches it, and when a frame takes longer than its budget on the UI thread or the render thread, it saves the frames that led up to it to a JSON file. A developer then sees what the app did in the seconds before the stutter, with the time and allocations of each frame, and which frames missed.
+
+```mermaid
+flowchart LR
+    Frame["Render thread presents a frame"] --> Timeline["Frame Timeline ring buffer"]
+    Timeline --> Check{"Over budget on either thread?"}
+    Check -- no --> Next["Nothing happens"]
+    Check -- yes --> Mark["Mark the first miss of a burst<br/>wake the writer thread"]
+    Mark --> Settle["Writer waits Settle<br/>so one burst is one file"]
+    Settle --> File["flight-....json in the folder<br/>oldest files beyond MaxFiles are deleted"]
+```
+
+Checking a frame allocates nothing and takes a lock for a few instructions. The file is written on a thread of its own, so a save never delays a frame. A miss that is still waiting when the window is disposed is saved first.
+
+```csharp
+var options = new WindowOptions("Chat", new PixelSize(800, 600))
+{
+    FlightRecorder = new FlightRecorderOptions(Path.Combine(Path.GetTempPath(), "chat-flight"))
+    {
+        Duration = TimeSpan.FromSeconds(5),   // How far back from the first miss a file reaches.
+        FrameBudget = TimeSpan.FromMilliseconds(16.6),
+        MaxFiles = 10,
+    },
+};
+
+using var window = new Window(platform, gpu, options);
+window.FlightRecorder!.Saved += path => log.Warning("Missed a frame, saved {Path}", path);
+```
+
+A file has a `version` and is read back with `FlightRecording.Read`. The version changes only when a member changes meaning or is removed. A file never holds more frames than the Frame Timeline keeps, (512 by default), so a very high frame rate shortens `Duration`.
+
+```csharp
+var recording = FlightRecording.Read(path);
+foreach (var frame in recording.Frames.Where(static frame => frame.Missed))
+    Console.WriteLine($"Frame {frame.Record.FrameNumber}: {frame.Record.UiTime.TotalMilliseconds:F1} ms on the UI thread");
+```
+
 ## The Inspector
 
 The Inspector works like the developer tools in Chromium-based browsers such as Brave. It shows the Element tree of a running app, and a **Property Grid** in which you can change an Element's properties and see the result at once.
@@ -130,3 +169,48 @@ What the reviewer covers beyond the wizard (the full, numbered list is in `docs/
 - **Numbers and regressions**: the Component's Scenario results against its budget, pixel-snapping and blur detection, and a visual diff against the last approved review.
 - **A wizard that compares**: ratings plus comments, old versus new side by side, comments pinned to a region, pages that adapt to the Component kind, save and resume.
 - **Workflow**: `dotnet gooey review <Component>`, a CI check for built-in Components, reviews as Markdown plus images, negative answers turned into issues, Property Grid settings exported as code or a UI Document, Theme hot reload, an Agent pre-review, several reviewers, and public APIs for Extensions to add pages, checks and editors.
+
+## The route of an Input Event
+
+When a button does not react, or the wrong thing does, the question is which Interceptors and Behaviors the Input Event reached, and which one handled it. The window's `InputRoute` log answers it. It records nothing until a tool asks it to, and while it is off, an event costs one comparison on the dispatch path and allocates nothing.
+
+```mermaid
+flowchart LR
+    Event["Input Event dispatched"] --> On{"InputRoute recording?"}
+    On -- no --> Run["Run the route as usual"]
+    On -- yes --> Begin["Begin a record:<br/>kind, target, time, frames presented"]
+    Begin --> Run
+    Run --> Step["Each Interceptor and Behavior reached<br/>adds a step, before it runs"]
+    Step --> End["End: mark the handler<br/>keep the record in the ring"]
+```
+
+The log keeps the last 256 events, with up to 32 Interceptors and Behaviors each, in buffers that `Start` allocates once. Recording copies references, not names, so it allocates nothing. Names are resolved when a step is read: the label the app set, else the type name of a Behavior, else `Interceptor<PointerInput>` for an Interceptor. Set labels where handlers are attached.
+
+```csharp
+box.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
+{
+    if (pointer.Button == PointerButtons.Secondary)
+        context.Handle();
+}, label: "block-secondary");
+
+box.AddBehavior(new Counts { Label = "press-counter" });
+
+window.InputRoute.Start();
+```
+
+Read the records like the Frame Timeline, oldest first, into spans you own. A record has the kind of the event, its target, whether it was handled, and `FrameNumber`: the number of the first frame presented after the event, so the event can be matched with the `FrameRecord` it led to (the record also has the `Stopwatch` timestamp of the dispatch).
+
+```csharp
+Span<InputRouteRecord> events = stackalloc InputRouteRecord[8];
+Span<InputRouteStep> steps = stackalloc InputRouteStep[InputRouteLog.MaxStepsPerEvent];
+
+var count = window.InputRoute.CopyRecent(events);
+var last = events[count - 1];
+var stepCount = window.InputRoute.CopySteps(last, steps);
+
+Console.WriteLine($"{last.PointerKind} on {last.Target}, led to frame {last.FrameNumber}");
+foreach (var step in steps[..stepCount])
+    Console.WriteLine($"  {step.Phase,-9} {step.Label}{(step.IsHandled ? "  <- handled it" : "")}");
+```
+
+A handled event shows the handler as its last step: an Interceptor handled it when no Behavior is listed, and a Behavior did when the last step is a Behavior. An event that nothing handled lists every handler it reached, and an event over an Element with no handlers has no steps. An event whose handler throws is not recorded. Call `Stop` to leave the log readable but stop recording.

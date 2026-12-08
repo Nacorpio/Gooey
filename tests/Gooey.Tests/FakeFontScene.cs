@@ -12,11 +12,34 @@ public sealed class FakeFontScene : IDisposable
     /// <summary>Opens a window of 64 by 48 pixels.</summary>
     /// <param name="gpu">The backend the window renders with.</param>
     /// <param name="environment">The values the app provides to the window, or <see langword="null"/> for none.</param>
-    public FakeFontScene(RecordingGpuBackend gpu, EnvironmentValues? environment = null)
+    /// <param name="flightRecorder">How the window saves the frames that led up to a missed frame, or <see langword="null"/> for none.</param>
+    public FakeFontScene(RecordingGpuBackend gpu, EnvironmentValues? environment = null, Gooey.Diagnostics.FlightRecorderOptions? flightRecorder = null)
     {
-        _platform = new HeadlessPlatform { Fonts = new FakeFontSystem().Install("Fake", static _ => true, 600, 800, 200), PictureDecoder = new NoPictures() };
-        Window = new Window(_platform, gpu, new WindowOptions("Scene", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty });
+        _platform = new HeadlessPlatform { Fonts = new FakeFontSystem().Install("Fake", static _ => true, 600, 800, 200).Install("Fake Bold", static _ => true, 700, 800, 200), PictureDecoder = new NoPictures() };
+        Window = new Window(_platform, gpu, new WindowOptions("Scene", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty, FlightRecorder = flightRecorder });
     }
+
+    /// <summary>Gives the window an Input Event, as the platform does.</summary>
+    /// <param name="input">The Input Event.</param>
+    public void Send(in Gooey.Input.InputEvent input) => _platform.SendInput(input);
+
+    /// <inheritdoc cref="HeadlessPlatform.SendPointer"/>
+    public void SendPointer(Gooey.Input.PointerEventKind kind, Point position, Gooey.Input.PointerButtons button = Gooey.Input.PointerButtons.Primary, Gooey.Input.PointerDevice device = Gooey.Input.PointerDevice.Mouse, int pointerId = 0) =>
+        _platform.SendPointer(kind, position, button, device, Gooey.Commands.KeyModifiers.None, pointerId);
+
+    /// <inheritdoc cref="HeadlessPlatform.SendWheel"/>
+    public void SendWheel(Point position, float deltaX, float deltaY, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None, Gooey.Input.PointerDevice device = Gooey.Input.PointerDevice.Mouse) =>
+        _platform.SendWheel(position, deltaX, deltaY, modifiers, device);
+
+    /// <inheritdoc cref="HeadlessPlatform.SendKey"/>
+    public void SendKey(Gooey.Input.Key key, Gooey.Input.KeyEventKind kind = Gooey.Input.KeyEventKind.Down, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None, bool isRepeat = false) =>
+        _platform.SendKey(key, kind, modifiers, isRepeat);
+
+    /// <inheritdoc cref="HeadlessPlatform.PressKey"/>
+    public void PressKey(Gooey.Input.Key key, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None) => _platform.PressKey(key, modifiers);
+
+    /// <inheritdoc cref="HeadlessPlatform.SendText"/>
+    public void SendText(ReadOnlySpan<char> text, Gooey.Commands.KeyModifiers modifiers = Gooey.Commands.KeyModifiers.None) => _platform.SendText(text, modifiers);
 
     /// <summary>Gets the window.</summary>
     public Window Window { get; }

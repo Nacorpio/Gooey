@@ -51,6 +51,9 @@ public sealed unsafe class Win32Platform : IPlatform
         // Fails when the app's manifest has already chosen a DPI awareness, which then wins.
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
+        // Without this the mouse sends WM_MOUSE messages, and mouse, touch and pen would take two paths.
+        _ = EnableMouseInPointer(true);
+
         fixed (char* className = WindowClassName)
         {
             var windowClass = new WNDCLASSEXW

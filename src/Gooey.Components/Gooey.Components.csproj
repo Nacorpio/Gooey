@@ -7,6 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The Gooey Theme, loaded by the same loader as any Theme file. -->
+    <EmbeddedResource Include="GooeyTheme.json" LogicalName="Gooey.Components.GooeyTheme.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Gooey\Gooey.csproj" />
     <!-- Generates the registry entries of the Commands declared here; this assembly never references the generators at run time. -->
     <ProjectReference Include="..\Gooey.Generators\Gooey.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />

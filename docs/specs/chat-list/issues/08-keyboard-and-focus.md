@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 06, and core-framework M4 (input), not yet ticketed
+Blocked by: 06, and core-framework 50 and 51 (keyboard and focus)
 
 **What to build:** a keyboard user moves through the conversation message by message and into each message's links and buttons.
 

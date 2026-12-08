@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Gooey;
 
 /// <summary>A set of Token values that can inherit from a base Theme and override only some Tokens (ADR-0014).</summary>
@@ -52,13 +54,18 @@ public sealed class Theme
     /// <summary>The value of every Token in each Variant that this Theme or a base Theme defines, resolved over the base Themes.</summary>
     private readonly VariantValues[] _resolvedVariants;
 
+    /// <summary>What this Theme sets for Densities.</summary>
+    private readonly DensityRules _density;
+
     /// <summary>Creates a Theme and resolves it.</summary>
     /// <param name="registry">The registry whose Tokens the Theme holds values for.</param>
     /// <param name="baseTheme">The Theme this one inherits from, or <see langword="null"/>.</param>
     /// <param name="own">The values the Theme sets for every Variant, which the Theme owns.</param>
     /// <param name="ownVariants">The values the Theme sets for one Variant, which the Theme owns.</param>
-    private Theme(TokenRegistry registry, Theme? baseTheme, object?[] own, VariantValues[] ownVariants)
+    /// <param name="density">What the Theme sets for Densities.</param>
+    private Theme(TokenRegistry registry, Theme? baseTheme, object?[] own, VariantValues[] ownVariants, DensityRules density)
     {
+        _density = density;
         _registry = registry;
         Base = baseTheme;
         _own = own;
@@ -99,12 +106,12 @@ public sealed class Theme
     {
         ArgumentNullException.ThrowIfNull(registry);
 
-        return new(registry, null, [], []);
+        return new(registry, null, [], [], DensityRules.Empty);
     }
 
     /// <summary>Makes a Theme that inherits from this one and sets no Token itself.</summary>
     /// <returns>The new Theme, whose <see cref="Base"/> is this Theme.</returns>
-    public Theme Derive() => new(_registry, this, [], []);
+    public Theme Derive() => new(_registry, this, [], [], DensityRules.Empty);
 
     /// <summary>Makes a Theme that sets one more Token for every Variant.</summary>
     /// <typeparam name="T">The type of the Token's value.</typeparam>
@@ -121,7 +128,7 @@ public sealed class Theme
 
         VerifyOwns(token);
 
-        return new(_registry, Base, Set(_own, token.Index, value), _ownVariants);
+        return new(_registry, Base, Set(_own, token.Index, value), _ownVariants, _density);
     }
 
     /// <summary>Makes a Theme that sets one more Token for one Variant.</summary>
@@ -140,7 +147,7 @@ public sealed class Theme
 
         VerifyOwns(token);
 
-        return new(_registry, Base, _own, SetVariant(variant, token.Index, value));
+        return new(_registry, Base, _own, SetVariant(variant, token.Index, value), _density);
     }
 
     /// <summary>Makes a Theme that sets one more Token for every Variant, from a Token and a value whose types are only known when the program runs, as when a Theme is loaded from a file.</summary>
@@ -149,7 +156,7 @@ public sealed class Theme
     /// <returns>The new Theme, with the same <see cref="Base"/>. This Theme does not change.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry, or <paramref name="value"/> is not of the type of the Token's value.</exception>
-    public Theme With(IToken token, object value) => new(_registry, Base, Set(_own, Check(token, value), value), _ownVariants);
+    public Theme With(IToken token, object value) => new(_registry, Base, Set(_own, Check(token, value), value), _ownVariants, _density);
 
     /// <summary>Makes a Theme that sets one more Token for one Variant, from a Token and a value whose types are only known when the program runs.</summary>
     /// <param name="variant">The Variant the value is for.</param>
@@ -158,7 +165,7 @@ public sealed class Theme
     /// <returns>The new Theme, with the same <see cref="Base"/>. This Theme does not change.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry, or <paramref name="value"/> is not of the type of the Token's value.</exception>
-    public Theme With(ThemeVariant variant, IToken token, object value) => new(_registry, Base, _own, SetVariant(variant, Check(token, value), value));
+    public Theme With(ThemeVariant variant, IToken token, object value) => new(_registry, Base, _own, SetVariant(variant, Check(token, value), value), _density);
 
     /// <summary>Reads the value of a Token in this Theme, when no Variant is asked for.</summary>
     /// <typeparam name="T">The type of the Token's value.</typeparam>
@@ -201,6 +208,127 @@ public sealed class Theme
         VerifyOwns(token);
 
         return Read(Table(variant), token);
+    }
+
+    /// <summary>Makes a Theme that multiplies the Tokens that follow Density by a number in a Density.</summary>
+    /// <param name="density">The Density.</param>
+    /// <param name="scale">The multiplier, above <c>0</c>. It replaces the one this Theme had for the Density.</param>
+    /// <returns>The new Theme, with the same <see cref="Base"/>. A Theme that inherits from it uses the multiplier too.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not above <c>0</c>, or is not a number.</exception>
+    public Theme WithDensityScale(Density density, float scale)
+    {
+        if (!(scale > 0f) || !float.IsFinite(scale))
+            throw new ArgumentOutOfRangeException(nameof(scale), scale, "The multiplier of a Density must be above 0.");
+
+        return new(_registry, Base, _own, _ownVariants, _density.WithScale(density, scale));
+    }
+
+    /// <summary>Makes a Theme that sets the value of a Token in a Density, which wins over the multiplier.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="density">The Density.</param>
+    /// <param name="token">The Token.</param>
+    /// <param name="value">The value, in every Theme Variant. It replaces the value this Theme had for the Token in the Density.</param>
+    /// <returns>The new Theme, with the same <see cref="Base"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    public Theme With<T>(Density density, Token<T> token, T value)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(value);
+
+        VerifyOwns(token);
+
+        return new(_registry, Base, _own, _ownVariants, _density.WithValue(density, token.Index, value));
+    }
+
+    /// <summary>Makes a Theme that sets the value of a Token in a Density, from a Token and a value whose types are only known when the program runs.</summary>
+    /// <param name="density">The Density.</param>
+    /// <param name="token">The Token.</param>
+    /// <param name="value">The value, which must be of the Token's <see cref="IToken.ValueType"/>.</param>
+    /// <returns>The new Theme, with the same <see cref="Base"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry, or <paramref name="value"/> is not of the type of the Token's value.</exception>
+    public Theme With(Density density, IToken token, object value) => new(_registry, Base, _own, _ownVariants, _density.WithValue(density, Check(token, value), value));
+
+    /// <summary>Gets the multiplier this Theme uses for a Density.</summary>
+    /// <param name="density">The Density.</param>
+    /// <returns>The multiplier this Theme or a base Theme sets, else <c>0.75</c> for compact, <c>1.25</c> for roomy and <c>1</c> for every other.</returns>
+    public float GetDensityScale(Density density)
+    {
+        for (var theme = this; theme is not null; theme = theme.Base)
+        {
+            if (theme._density.TryGetScale(density, out var scale))
+                return scale;
+        }
+
+        return Density.DefaultScale(density);
+    }
+
+    /// <summary>Reads the value of a Token in this Theme, in a Variant and a Density.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="token">The Token.</param>
+    /// <param name="variant">The Variant.</param>
+    /// <param name="density">The Density.</param>
+    /// <returns>The value this Theme or a base Theme sets for the Token in the Density; else, for a Token that follows Density, the value in the Variant multiplied by the multiplier of the Density and not below its least value; else the value in the Variant.</returns>
+    /// <remarks>
+    /// <para>
+    /// Reading allocates nothing.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    public T Get<T>(Token<T> token, ThemeVariant variant, Density density)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(token);
+
+        VerifyOwns(token);
+
+        for (var theme = this; theme is not null; theme = theme.Base)
+        {
+            if (theme._density.TryGetValue(density, token.Index, out var explicitValue))
+                return (T)explicitValue;
+        }
+
+        var value = Read(Table(variant), token);
+        if (density == Density.Normal || typeof(T) != typeof(float) || !_registry.TryGetScaled(token.Index, out var minimum))
+            return value;
+
+        var scaled = Unsafe.As<T, float>(ref value) * GetDensityScale(density);
+        if (minimum >= 0 && Table(variant)[minimum] is float least)
+            scaled = Math.Max(scaled, least);
+        else if (minimum >= 0)
+            scaled = Math.Max(scaled, ((Token<float>)_registry.Tokens[minimum]).Default);
+
+        return Unsafe.As<float, T>(ref scaled);
+    }
+
+    /// <summary>Reads the value of a Token in a Variant, only when the Theme or a base Theme sets it.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="token">The Token.</param>
+    /// <param name="variant">The Variant.</param>
+    /// <param name="value">The value, or the Token's default when none is set.</param>
+    /// <returns><see langword="true"/> when the Theme or a base Theme sets the Token, for the Variant or for every Variant. This tells a Theme that styles something from one that leaves it at the default.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="token"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="token"/> was declared in another registry.</exception>
+    public bool TryGet<T>(Token<T> token, ThemeVariant variant, out T value)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(token);
+
+        VerifyOwns(token);
+        var values = Table(variant);
+        if (token.Index < values.Length && values[token.Index] is { } set)
+        {
+            value = (T)set;
+
+            return true;
+        }
+
+        value = token.Default;
+
+        return false;
     }
 
     /// <summary>Gets the resolved values of a Variant.</summary>

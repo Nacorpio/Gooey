@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: core M4 (input), not yet ticketed
+Blocked by: core-framework 46 (pointer events)
 
 **What to build:** drags that never stop at the screen edge.
 

@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 01, core-framework track B (Command registry, tickets 06 and 07)
+Blocked by: 01, core-framework track B (Command registry, tickets 06 and 07), and core-framework 46 to 48, 50, 51 and 55 (input: pointer, Behaviors, hover and pressed, keyboard, focus, click gestures)
 
 **What to build:** a Button that meets every item of the spec's done-checklist, together with the public Behaviors and test tooling every later Component reuses.
 

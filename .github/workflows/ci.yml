@@ -135,6 +135,11 @@ jobs:
 
           ./eng/Measure-TokenStream.ps1 @arguments
 
+      # Restyling 5,000 stateful Boxes allocates nothing on the UI thread or the render thread (ADR-0005); the Scenario exits with 1 when it does.
+      - name: Check that restyling allocates nothing
+        if: success() || failure()
+        run: ./artifacts/scenarios/Gooey.Scenarios.exe --styles
+
       # The benchmarks run in the JIT, as BenchmarkDotNet needs, so they are published for it and not for NativeAOT.
       - name: Publish the layout benchmarks
         if: success() || failure()

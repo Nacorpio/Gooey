@@ -13,4 +13,7 @@ public sealed record WindowOptions(string Title, PixelSize Size)
     /// </para>
     /// </remarks>
     public EnvironmentValues Environment { get; init; } = EnvironmentValues.Empty;
+
+    /// <summary>Gets how the window saves the frames that led up to a missed frame, or <see langword="null"/> for a window that saves none. The default is <see langword="null"/>.</summary>
+    public Diagnostics.FlightRecorderOptions? FlightRecorder { get; init; }
 }
