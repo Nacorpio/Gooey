@@ -155,3 +155,30 @@ Delivering key presses to Key Bindings is part of the input milestone; today the
 ## Allocation rules
 
 Input Events are structs, routes are built into a reused buffer, and Behaviors run only when an event arrives. Moving the mouse over a long Chat List allocates nothing (ADR-0005). Input Events use a `[Union]` struct rather than the C# 15 `union` keyword with struct cases, because the keyword boxes each value (see `docs/research/csharp-15.md`).
+
+## Hover and pressed state
+
+A Component reacts to the pointer without per-frame code: a `PointerStateBehavior` sets `Hover` and `Pressed` on the `PartStyler` of a Part (see `06-styling-and-themes.md`), and the Part Style of that state is applied.
+
+```csharp
+var styler = setup.Style(box, tokens.Button);
+box.AddBehavior(new PointerStateBehavior(styler));
+
+styler.Set(InteractionState.Disabled, true);   // Shows the disabled Style, and the Element ignores the pointer.
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Hover: mouse enters
+    Hover --> Idle: mouse leaves
+    Hover --> Pressed: press, pointer captured
+    Idle --> Pressed: touch or pen press
+    Pressed --> Idle: last button released, or Cancel
+```
+
+- **Enter and exit.** The window remembers the Elements the mouse is over, from the root to the deepest one. When a report changes them, it calls `OnPointerExit` on the Behaviors of each Element that was left, deepest first, then `OnPointerEnter` on those that were entered. An Element is entered once while the pointer moves between its descendants, so a button is hovered while the pointer is over its label. The two calls are virtual methods of `Behavior`, so any Behavior can follow hover, and they run no Interceptors and do not bubble. Only the mouse hovers; touch and pen set Pressed only.
+- **Capture.** A press makes the Behavior call `context.CapturePointer()`. Until the last button is released, every report of that pointer goes to that Element wherever the pointer is, so the press ends on it. While away, the Element is not hovered. The first Element to capture keeps the pointer; an Element that presses inside another one still sees the release, because the release bubbles.
+- **Capture lost.** When the system cancels input, or the platform calls `Window.CancelPointerCapture()` as the window is deactivated, the Element gets a `PointerEventKind.Cancel` report and its Behavior clears Pressed. `Window.CapturedElement` names the holder.
+- **Disabled.** While the Styler has `InteractionState.Disabled`, the Behavior sets neither state and does not capture.
+- **Invalidation.** A change of state records an `InvalidationReason.InteractionStateChanged` cause that names the Element, and only when the state changed, so moving within an Element records nothing. Tracking hover allocates nothing, also over 5,000 Elements.

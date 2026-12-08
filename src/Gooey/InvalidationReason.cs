@@ -53,4 +53,7 @@ public enum InvalidationReason
 
     /// <summary>The scroll offset of an Element changed, so its content moved.</summary>
     ScrollOffsetChanged,
+
+    /// <summary>The interaction state of an Element changed, as when the pointer entered it or a press began, so its Style for the state is applied.</summary>
+    InteractionStateChanged,
 }

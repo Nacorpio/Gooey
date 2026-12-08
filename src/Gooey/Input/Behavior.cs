@@ -44,6 +44,26 @@ public abstract class Behavior
     /// <param name="context">Where the event is on its route, and the way to stop it.</param>
     public abstract void Handle(in InputEvent input, ref InputContext context);
 
+    /// <summary>Called when the mouse pointer comes over the Element or one of its descendants.</summary>
+    /// <param name="pointer">The report that moved the pointer in, with <see cref="PointerInput.Kind"/> of the report as it came.</param>
+    /// <remarks>
+    /// <para>
+    /// The window calls it for each Element from the outermost in, only for the mouse, and not for Interceptors or
+    /// ancestors of the target that were already entered. It does nothing by default. A Behavior that follows hover
+    /// overrides it and <see cref="OnPointerExit"/>.
+    /// </para>
+    /// </remarks>
+    public virtual void OnPointerEnter(in PointerInput pointer)
+    {
+    }
+
+    /// <summary>Called when the mouse pointer leaves the Element and all its descendants, or leaves the window.</summary>
+    /// <param name="pointer">The report that moved the pointer out.</param>
+    /// <remarks>The window calls it for each Element from the innermost out, so a Behavior always gets a matching call for each <see cref="OnPointerEnter"/>, unless it is detached first.</remarks>
+    public virtual void OnPointerExit(in PointerInput pointer)
+    {
+    }
+
     /// <summary>Called after the Behavior was attached to an Element.</summary>
     protected virtual void OnAttached()
     {

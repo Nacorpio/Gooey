@@ -151,7 +151,7 @@ public sealed partial class ComponentSetup
     {
         ArgumentNullException.ThrowIfNull(part);
 
-        var styler = new PartStyler(part, box, text, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>(), variant);
+        var styler = new PartStyler(_window, part, box, text, Find<Signal<Theme>>(), Find<Signal<ThemeVariant>>(), variant);
         styler.Follow();
 
         return styler;

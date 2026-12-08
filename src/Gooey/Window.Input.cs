@@ -162,8 +162,15 @@ public sealed partial class Window
             return;
 
         var hit = Elements.TryHitTest(pointer.Position, out var id);
-        _pointerTarget = pointer.Kind is PointerEventKind.Leave or PointerEventKind.Cancel || !hit ? null : id;
+        var isEnd = pointer.Kind is PointerEventKind.Leave or PointerEventKind.Cancel;
+        _pointerTarget = isEnd || !hit ? null : id;
+        CaptureTargetFor(pointer, out var captured);
+        TrackHover(pointer, hit && !isEnd ? id : null);
 
-        Dispatch(input, hit && pointer.Kind is not (PointerEventKind.Leave or PointerEventKind.Cancel) ? id : ElementId.Root);
+        var target = captured ?? (hit && !isEnd ? id : ElementId.Root);
+
+        Dispatch(input, target);
+        if (EndCaptureAfter(pointer))
+            TrackHover(pointer, hit && !isEnd ? id : null);
     }
 }
