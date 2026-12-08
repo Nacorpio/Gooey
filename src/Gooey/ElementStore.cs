@@ -486,6 +486,7 @@ internal sealed partial class ElementStore
     {
         ResolveScrollers();
         BeginClips(images.Clips);
+        BeginHitOrder();
 
         // A parent comes before its children in tree order, so its origin is already that of this draw list.
         for (var i = _firstChild[None]; i != None; i = Following(i))
@@ -554,6 +555,8 @@ internal sealed partial class ElementStore
             _damaged[i] = false;
             return;
         }
+
+        RecordHit(i);
 
         var clip = OverflowCount == 0 ? 0 : _clipIndex[i];
         if (_kind[i] == ElementKind.Text)
@@ -741,6 +744,7 @@ internal sealed partial class ElementStore
         _bounds[index] = default;
         ClearLayout(index);
         ClearTextInheritance(index);
+        ClearInput(index);
 
         if (_kind[index] == ElementKind.Box)
         {
@@ -835,6 +839,7 @@ internal sealed partial class ElementStore
         Array.Resize(ref _damaged, capacity);
         GrowImages(capacity);
         GrowLayout(capacity);
+        GrowInput(capacity);
     }
 
     /// <summary>Where an Element is within the window, added up from the positions of it and its ancestors.</summary>

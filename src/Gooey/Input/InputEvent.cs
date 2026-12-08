@@ -1,0 +1,61 @@
+using System.Runtime.CompilerServices;
+
+namespace Gooey.Input;
+
+/// <summary>One user input that reaches an Element: for now a pointer report, with key presses and wheel ticks to follow.</summary>
+/// <remarks>
+/// <para>
+/// An Input Event is a <c>[Union]</c> struct with the non-boxing access pattern, <see cref="HasValue"/> and
+/// <see cref="TryGetValue(out PointerInput)"/>, not a C# <c>union</c> declaration, which would box every struct case.
+/// Creating, passing and matching one allocates nothing, and the compiler checks that a <see langword="switch"/>
+/// handles every case.
+/// </para>
+/// </remarks>
+/// <example>
+/// <code language="csharp">
+/// var input = new InputEvent(new PointerInput(PointerEventKind.Move, new Point(12f, 30f)));
+///
+/// if (input.TryGetValue(out PointerInput pointer))
+///     Console.WriteLine($"{pointer.Kind} at {pointer.Position}");
+/// </code>
+/// </example>
+[Union]
+public readonly struct InputEvent : IUnion
+{
+    /// <summary>The case.</summary>
+    private readonly InputEventKind _kind;
+
+    /// <summary>The pointer report, when the case is <see cref="InputEventKind.Pointer"/>.</summary>
+    private readonly PointerInput _pointer;
+
+    /// <summary>Creates an Input Event that holds a pointer report.</summary>
+    /// <param name="value">The report.</param>
+    public InputEvent(PointerInput value)
+    {
+        _kind = InputEventKind.Pointer;
+        _pointer = value;
+    }
+
+    /// <summary>Gets the case the Input Event holds.</summary>
+    public InputEventKind Kind => _kind;
+
+    /// <summary>Gets what the Input Event holds, boxed, or <see langword="null"/> when it holds nothing. Prefer <see cref="TryGetValue(out PointerInput)"/>, which does not box.</summary>
+    public object? Value => _kind switch
+    {
+        InputEventKind.Pointer => _pointer,
+        _ => null,
+    };
+
+    /// <summary>Gets whether the Input Event holds a case.</summary>
+    public bool HasValue => _kind != InputEventKind.None;
+
+    /// <summary>Gets the pointer report without boxing it.</summary>
+    /// <param name="value">The report, or the default value when the Input Event holds another case.</param>
+    /// <returns><see langword="true"/> when the Input Event is a pointer report.</returns>
+    public bool TryGetValue(out PointerInput value)
+    {
+        value = _pointer;
+
+        return _kind == InputEventKind.Pointer;
+    }
+}

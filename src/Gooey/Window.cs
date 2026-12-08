@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using Gooey.Diagnostics;
+using Gooey.Input;
 using Gooey.Platform;
 using Gooey.Rendering;
 
@@ -922,6 +923,9 @@ public sealed partial class Window : IDisposable
 
         /// <inheritdoc/>
         public void OnFrameRequested() => owner.RunFrame();
+
+        /// <inheritdoc/>
+        public void OnInput(in InputEvent input) => owner.OnInput(input);
 
         /// <inheritdoc/>
         public void OnClosed() => owner.OnClosed();

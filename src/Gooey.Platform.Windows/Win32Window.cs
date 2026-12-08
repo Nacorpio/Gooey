@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Gooey.Commands;
+using Gooey.Input;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -167,6 +169,16 @@ internal sealed unsafe class Win32Window : IPlatformWindow
                     _events.OnResized(new PixelSize((int)(lParam & 0xFFFF), (int)((lParam >> 16) & 0xFFFF)));
                 return true;
 
+            case WM.WM_POINTERDOWN:
+            case WM.WM_POINTERUPDATE:
+            case WM.WM_POINTERUP:
+            case WM.WM_POINTERLEAVE:
+            case WM.WM_POINTERCAPTURECHANGED:
+                if (_created && !_destroyed)
+                    ForwardPointer(hwnd, message, wParam);
+
+                return true;
+
             // The frames the render thread presents cover the client area, so erasing it first would only flicker.
             case WM.WM_ERASEBKGND:
                 result = 1;
@@ -193,6 +205,79 @@ internal sealed unsafe class Win32Window : IPlatformWindow
             default:
                 return false;
         }
+    }
+
+    /// <summary>Converts a pointer message to an Input Event and passes it on.</summary>
+    /// <param name="hwnd">The window handle.</param>
+    /// <param name="message">The pointer message.</param>
+    /// <param name="wParam">The first message parameter, which holds the pointer ID.</param>
+    private void ForwardPointer(HWND hwnd, uint message, WPARAM wParam)
+    {
+        var id = (uint)(wParam & 0xFFFF);
+        POINTER_INFO info;
+        if (!GetPointerInfo(id, &info))
+            return;
+
+        var position = info.ptPixelLocation;
+        ScreenToClient(hwnd, &position);
+
+        var device = info.pointerType switch
+        {
+            (uint)POINTER_INPUT_TYPE.PT_TOUCH => PointerDevice.Touch,
+            (uint)POINTER_INPUT_TYPE.PT_PEN => PointerDevice.Pen,
+            _ => PointerDevice.Mouse,
+        };
+
+        var buttons = PointerButtons.None;
+        if ((info.pointerFlags & POINTER.POINTER_FLAG_FIRSTBUTTON) != 0)
+            buttons |= PointerButtons.Primary;
+        if ((info.pointerFlags & POINTER.POINTER_FLAG_SECONDBUTTON) != 0)
+            buttons |= PointerButtons.Secondary;
+        if ((info.pointerFlags & POINTER.POINTER_FLAG_THIRDBUTTON) != 0)
+            buttons |= PointerButtons.Middle;
+        if ((info.pointerFlags & POINTER.POINTER_FLAG_FOURTHBUTTON) != 0)
+            buttons |= PointerButtons.Back;
+        if ((info.pointerFlags & POINTER.POINTER_FLAG_FIFTHBUTTON) != 0)
+            buttons |= PointerButtons.Forward;
+
+        var kind = PointerEventKind.Move;
+        var changed = PointerButtons.None;
+        switch (info.ButtonChangeType)
+        {
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_DOWN: (kind, changed) = (PointerEventKind.Press, PointerButtons.Primary); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_UP: (kind, changed) = (PointerEventKind.Release, PointerButtons.Primary); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_SECONDBUTTON_DOWN: (kind, changed) = (PointerEventKind.Press, PointerButtons.Secondary); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_SECONDBUTTON_UP: (kind, changed) = (PointerEventKind.Release, PointerButtons.Secondary); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_THIRDBUTTON_DOWN: (kind, changed) = (PointerEventKind.Press, PointerButtons.Middle); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_THIRDBUTTON_UP: (kind, changed) = (PointerEventKind.Release, PointerButtons.Middle); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FOURTHBUTTON_DOWN: (kind, changed) = (PointerEventKind.Press, PointerButtons.Back); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FOURTHBUTTON_UP: (kind, changed) = (PointerEventKind.Release, PointerButtons.Back); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIFTHBUTTON_DOWN: (kind, changed) = (PointerEventKind.Press, PointerButtons.Forward); break;
+            case POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIFTHBUTTON_UP: (kind, changed) = (PointerEventKind.Release, PointerButtons.Forward); break;
+        }
+
+        // A touch or a pen reports its contact as the first button, with no change type on some drivers, so the message decides.
+        if (kind == PointerEventKind.Move && message == WM.WM_POINTERDOWN)
+            (kind, changed) = (PointerEventKind.Press, PointerButtons.Primary);
+        else if (kind == PointerEventKind.Move && message == WM.WM_POINTERUP)
+            (kind, changed) = (PointerEventKind.Release, PointerButtons.Primary);
+
+        if (message == WM.WM_POINTERLEAVE)
+            kind = PointerEventKind.Leave;
+        else if (message == WM.WM_POINTERCAPTURECHANGED)
+            kind = PointerEventKind.Cancel;
+
+        var modifiers = KeyModifiers.None;
+        if (GetKeyState(VK.VK_CONTROL) < 0)
+            modifiers |= KeyModifiers.Ctrl;
+        if (GetKeyState(VK.VK_MENU) < 0)
+            modifiers |= KeyModifiers.Alt;
+        if (GetKeyState(VK.VK_SHIFT) < 0)
+            modifiers |= KeyModifiers.Shift;
+        if (GetKeyState(VK.VK_LWIN) < 0 || GetKeyState(VK.VK_RWIN) < 0)
+            modifiers |= KeyModifiers.Meta;
+
+        _events.OnInput(new InputEvent(new PointerInput(kind, new Point(position.x, position.y), device, (int)id, changed, buttons, modifiers, Stopwatch.GetTimestamp())));
     }
 
     /// <summary>Ends the wait for the delayed request and asks for its frame.</summary>

@@ -19,6 +19,14 @@ public sealed class FakeFontScene : IDisposable
         Window = new Window(_platform, gpu, new WindowOptions("Scene", new PixelSize(64, 48)) { Environment = environment ?? EnvironmentValues.Empty, FlightRecorder = flightRecorder });
     }
 
+    /// <summary>Gives the window an Input Event, as the platform does.</summary>
+    /// <param name="input">The Input Event.</param>
+    public void Send(in Gooey.Input.InputEvent input) => _platform.SendInput(input);
+
+    /// <inheritdoc cref="HeadlessPlatform.SendPointer"/>
+    public void SendPointer(Gooey.Input.PointerEventKind kind, Point position, Gooey.Input.PointerButtons button = Gooey.Input.PointerButtons.Primary, Gooey.Input.PointerDevice device = Gooey.Input.PointerDevice.Mouse, int pointerId = 0) =>
+        _platform.SendPointer(kind, position, button, device, Gooey.Commands.KeyModifiers.None, pointerId);
+
     /// <summary>Gets the window.</summary>
     public Window Window { get; }
 

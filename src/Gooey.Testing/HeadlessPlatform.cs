@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using Gooey.Commands;
+using Gooey.Input;
 using Gooey.Platform;
 using Gooey.Platform.Windows;
 
@@ -30,6 +33,9 @@ public sealed class HeadlessPlatform : IPlatform
 
     /// <summary>The windows that are open. The array is replaced when a window opens or closes, so frames can run while it does.</summary>
     private HeadlessPlatformWindow[] _windows = [];
+
+    /// <summary>The buttons <see cref="SendPointer"/> has pressed and not released.</summary>
+    private PointerButtons _buttons;
 
     /// <summary>Gets or sets the fonts Text Elements are found and shaped with. The default is the fonts of Windows, <see cref="WindowsFontSystem.Shared"/>.</summary>
     /// <exception cref="PlatformNotSupportedException">The property is read without a value on an operating system older than Windows 10 22H2.</exception>
@@ -110,6 +116,34 @@ public sealed class HeadlessPlatform : IPlatform
         ArgumentNullException.ThrowIfNull(handle);
 
         handle.WaitOne();
+    }
+
+    /// <summary>Gives every window an Input Event, as an operating system would on the UI thread.</summary>
+    /// <param name="input">The Input Event.</param>
+    public void SendInput(in InputEvent input)
+    {
+        foreach (var window in _windows)
+            window.Send(input);
+    }
+
+    /// <summary>Gives every window a pointer Input Event, and keeps which buttons are down.</summary>
+    /// <param name="kind">What the pointer did.</param>
+    /// <param name="position">Where the pointer is, in physical pixels from the top-left corner of the client area.</param>
+    /// <param name="button">The button that changed, for <see cref="PointerEventKind.Press"/> and <see cref="PointerEventKind.Release"/>. The default is <see cref="PointerButtons.Primary"/>.</param>
+    /// <param name="device">The kind of device. The default is <see cref="PointerDevice.Mouse"/>.</param>
+    /// <param name="modifiers">The modifier keys that are down. The default is <see cref="KeyModifiers.None"/>.</param>
+    /// <param name="pointerId">The identifier of the pointer, such as a finger. The default is <c>0</c>.</param>
+    public void SendPointer(PointerEventKind kind, Point position, PointerButtons button = PointerButtons.Primary, PointerDevice device = PointerDevice.Mouse, KeyModifiers modifiers = KeyModifiers.None, int pointerId = 0)
+    {
+        var changed = kind is PointerEventKind.Press or PointerEventKind.Release ? button : PointerButtons.None;
+        if (kind == PointerEventKind.Press)
+            _buttons |= button;
+        else if (kind == PointerEventKind.Release)
+            _buttons &= ~button;
+        else if (kind is PointerEventKind.Leave or PointerEventKind.Cancel)
+            _buttons = PointerButtons.None;
+
+        SendInput(new InputEvent(new PointerInput(kind, position, device, pointerId, changed, _buttons, modifiers, Stopwatch.GetTimestamp())));
     }
 
     /// <summary>Runs one frame for each window that requested one, or whose delayed request is due.</summary>

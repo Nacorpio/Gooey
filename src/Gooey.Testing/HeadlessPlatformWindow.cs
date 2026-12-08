@@ -1,3 +1,4 @@
+using Gooey.Input;
 using Gooey.Platform;
 
 namespace Gooey.Testing;
@@ -62,6 +63,10 @@ internal sealed class HeadlessPlatformWindow(HeadlessPlatform platform, PixelSiz
         var timestamps = Math.Ceiling(delay.Ticks * ((double)platform.Time.TimestampFrequency / TimeSpan.TicksPerSecond));
         _wakeAt = platform.Time.GetTimestamp() + (long)timestamps;
     }
+
+    /// <summary>Gives the window an Input Event, as the platform does on the UI thread.</summary>
+    /// <param name="input">The Input Event.</param>
+    public void Send(in InputEvent input) => events.OnInput(input);
 
     /// <inheritdoc/>
     public void Resize(PixelSize size)

@@ -22,6 +22,36 @@ flowchart TD
 - **Behaviors** then handle the event on the target and bubble it up. A Behavior either changes interaction state (hovered, pressed, focused) or invokes a Command.
 - **Key Bindings** map key combinations to Commands, so Behaviors and shortcuts reach the same handler.
 
+## Pointer events and hit testing
+
+The platform layer turns operating system pointer messages into `InputEvent` values: one `PointerInput` for each move, press, release, leave and cancel, from a mouse, a finger or a pen. On Windows the mouse goes through the same pointer messages as touch and pen, so all three take one path. A report holds the position in physical pixels from the top-left corner of the client area, the device, a pointer ID that stays the same from first contact to last, the button that changed, the buttons that are down, the modifier keys, and a `Stopwatch` timestamp.
+
+```csharp
+// An Input Event is a [Union] struct with the non-boxing pattern, so matching one allocates nothing.
+if (input.TryGetValue(out PointerInput pointer) && pointer.Kind == PointerEventKind.Press)
+    Console.WriteLine($"{pointer.Button} pressed at {pointer.Position}");
+```
+
+```mermaid
+flowchart LR
+    OS["WM_POINTERDOWN / UPDATE / UP / LEAVE"] --> Platform["Win32Window converts<br/>to a PointerInput"]
+    Platform --> Window["Window.OnInput"]
+    Window --> Hit["Hit test the last draw order<br/>topmost first"]
+    Hit --> Target["Window.PointerTarget"]
+```
+
+Hit testing answers "which Element is drawn last at this point". The window keeps the order in which the last frame drew its Elements, so stacking order, `ZIndex` and positioning decide without a second ordering to keep in step with drawing. Walking it backwards finds the topmost Element whose rectangle contains the point. A Box with rounded corners is hit only inside its shape. Over empty window area, nothing is hit.
+
+```csharp
+var element = window.HitTest(new Point(120f, 40f));   // The Element the user sees there, or null.
+
+glass.IsHitTestable = false;   // A shadow or a label lets input through to what is below it.
+```
+
+An Element with `IsHitTestable` set to `false` is passed over, and the Elements inside it are still hit where they are. A transparent Element that takes input is hit like any other. Because the answer comes from the last frame that was drawn, it matches what the user sees: an Element that was added since is hit from the frame that draws it, and one that was removed is not hit at once. Hit testing walks an array of integers and allocates nothing; Behaviors and Interceptors (the route of the diagram above) come next and are not built yet.
+
+In a test, `HeadlessWindow.SendPointer` gives the window the same reports a platform would, and `window.PointerTarget` says what the last report was over.
+
 ## Why Commands sit at the end
 
 A Command is a named intent, such as `message.send`, independent of the input that triggered it. The Enter key, a Send button, the command palette and an Agent all invoke the same Command, so a feature reachable from the keyboard is automatically reachable for Agents (ADR-0010).

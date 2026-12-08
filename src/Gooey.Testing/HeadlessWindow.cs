@@ -1,5 +1,7 @@
 using System.Runtime.Versioning;
+using Gooey.Commands;
 using Gooey.Diagnostics;
+using Gooey.Input;
 using Gooey.Rendering;
 using Gooey.Rendering.D3D12;
 
@@ -78,6 +80,16 @@ public sealed class HeadlessWindow : IDisposable
         Platform.RunPendingFrames();
         Window.Flush();
     }
+
+    /// <inheritdoc cref="HeadlessPlatform.SendPointer"/>
+    /// <remarks>
+    /// <para>
+    /// The window hit-tests against the last frame it presented, as it does for a user, so call <see cref="RenderFrames"/>
+    /// first when the test changed Elements. Read the result in <see cref="Gooey.Window.PointerTarget"/>.
+    /// </para>
+    /// </remarks>
+    public void SendPointer(PointerEventKind kind, Point position, PointerButtons button = PointerButtons.Primary, PointerDevice device = PointerDevice.Mouse, KeyModifiers modifiers = KeyModifiers.None, int pointerId = 0) =>
+        Platform.SendPointer(kind, position, button, device, modifiers, pointerId);
 
     /// <summary>Copies the pixels of the last frame the window presented.</summary>
     /// <returns>A copy of the frame's pixels.</returns>
