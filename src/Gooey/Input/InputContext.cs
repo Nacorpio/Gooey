@@ -47,6 +47,17 @@ public ref struct InputContext
     /// <exception cref="InvalidOperationException">The Element was removed.</exception>
     public readonly EnvironmentValues Environment => _window.Elements.Environment(Current);
 
+    /// <summary>Gives the pointer of the event to the Element whose Behavior is running, until its buttons are released.</summary>
+    /// <returns><see langword="true"/> when the Element holds the pointer now. <see langword="false"/> when another Element holds it already, which keeps it until the press ends.</returns>
+    /// <remarks>
+    /// <para>
+    /// While an Element holds the pointer, every report of that pointer goes to it, wherever the pointer is, so a press
+    /// ends on the Element it began on. The hold ends after the report that releases the last button. When the system or
+    /// the app takes the pointer away, the Element gets a <see cref="PointerEventKind.Cancel"/> report.
+    /// </para>
+    /// </remarks>
+    public readonly bool CapturePointer() => _window.CapturePointer(Current);
+
     /// <summary>Stops the event: no handler after this one sees it. An Interceptor that handles it keeps every Behavior from seeing it, and a Behavior that handles it stops bubbling.</summary>
     public void Handle() => IsHandled = true;
 }

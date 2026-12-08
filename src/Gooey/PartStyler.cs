@@ -15,6 +15,9 @@ namespace Gooey;
 /// </remarks>
 public sealed class PartStyler
 {
+    /// <summary>The window of the styled Element.</summary>
+    private readonly Window _window;
+
     /// <summary>The Part Style.</summary>
     private readonly PartStyle _part;
 
@@ -40,14 +43,16 @@ public sealed class PartStyler
     private StyleVariant _variant;
 
     /// <summary>Creates a Styler and applies the idle Style.</summary>
+    /// <param name="window">The window of the Element.</param>
     /// <param name="part">The Part Style.</param>
     /// <param name="box">The Box to style, or <see langword="null"/>.</param>
     /// <param name="text">The Text to style, or <see langword="null"/>.</param>
     /// <param name="theme">The Signal that holds the Theme, or <see langword="null"/>.</param>
     /// <param name="themeVariant">The Signal that holds the Theme Variant, or <see langword="null"/>.</param>
     /// <param name="variant">The Style Variant of the Part.</param>
-    internal PartStyler(PartStyle part, Box? box, Text? text, Signal<Theme>? theme, Signal<ThemeVariant>? themeVariant, StyleVariant variant)
+    internal PartStyler(Window window, PartStyle part, Box? box, Text? text, Signal<Theme>? theme, Signal<ThemeVariant>? themeVariant, StyleVariant variant)
     {
+        _window = window;
         _part = part;
         _box = box;
         _text = text;
@@ -72,6 +77,7 @@ public sealed class PartStyler
                 return;
 
             _state = value;
+            InvalidationCauseLog.RecordElement(_window.Id, _box?.Id ?? _text?.Id ?? default, InvalidationReason.InteractionStateChanged);
             Apply();
         }
     }
