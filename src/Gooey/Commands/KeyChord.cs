@@ -37,6 +37,10 @@ public sealed class KeyChord : IEquatable<KeyChord>
     /// <summary>Gets the key strokes, in the order they are pressed.</summary>
     public IReadOnlyList<KeyStroke> Strokes => _strokes;
 
+    /// <summary>Gets the key strokes as a span, to compare without allocating.</summary>
+    /// <returns>The key strokes, in the order they are pressed.</returns>
+    internal ReadOnlySpan<KeyStroke> AsSpan() => _strokes;
+
     /// <summary>Parses a chord written as key strokes separated by spaces, such as <c>Ctrl+K Ctrl+S</c>.</summary>
     /// <param name="text">The chord.</param>
     /// <returns>The chord.</returns>

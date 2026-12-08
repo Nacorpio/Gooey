@@ -133,7 +133,8 @@ public sealed partial class Window
         var log = _recordingRoute;
         log?.Begin(input, target);
 
-        if (Elements.HandlerElementCount == 0)
+        var router = input.Kind == InputEventKind.Key ? _keyRouter : null;
+        if (Elements.HandlerElementCount == 0 && router?.Set is null)
         {
             log?.End(false);
 
@@ -160,6 +161,9 @@ public sealed partial class Window
             }
         }
 
+        if (router?.Set is not null && !context.IsHandled && input.TryGetValue(out KeyInput key))
+            router.Begin(key, route, count, ref context);
+
         for (var i = count - 1; i >= 0 && !context.IsHandled; i--)
         {
             if (Elements.HandlersOf(route[i]) is not { } handlers)
@@ -175,6 +179,8 @@ public sealed partial class Window
                     break;
             }
         }
+
+        router?.End(ref context);
 
         log?.End(context.IsHandled);
 
