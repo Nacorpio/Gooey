@@ -398,6 +398,9 @@ public sealed partial class Window : IDisposable
     internal void RemoveElement(ElementId id)
     {
         VerifyUiThread();
+        if (id == ElementId.Root)
+            throw new InvalidOperationException("The root of the window cannot be removed.");
+
         Elements.VerifyAlive(id);
 
         // Cleanup runs while the Elements still exist. It may mount Components below them or remove them itself, so look again until none are left.

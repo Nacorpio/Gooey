@@ -52,20 +52,50 @@ An Element with `IsHitTestable` set to `false` is passed over, and the Elements 
 
 In a test, `HeadlessWindow.SendPointer` gives the window the same reports a platform would, and `window.PointerTarget` says what the last report was over.
 
+## Interceptors and Behaviors in code
+
+An Input Event is for one Element, its target: the topmost Element under a pointer, or the window's `Root` where the pointer is over nothing. The route is the chain of Elements from the root to the target, and the event crosses it twice.
+
+```csharp
+// Interceptors see the event first, from the root down to the target.
+panel.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
+{
+    if (pointer.Button == PointerButtons.Secondary)
+        context.Handle();   // Nothing after this sees the event: no later Interceptor, no Behavior.
+});
+
+// Behaviors then see it, from the target up to the root, until one handles it.
+public sealed class Counts : PointerBehavior
+{
+    public int Presses { get; private set; }
+
+    protected override void OnPointer(in PointerInput pointer, ref InputContext context)
+    {
+        if (pointer.Kind == PointerEventKind.Press)
+            Presses++;
+    }
+}
+
+var counts = button.AddBehavior(new Counts());
+```
+
+`InputContext` says where the event is (`Phase` is `Intercept`, `Target` or `Bubble`), its `Target`, the `Current` Element whose handler runs, and the `Environment` there. It names Elements by ID and offers no way to add or draw anything, so a Behavior can change state but not looks. An Element can have several Interceptors and Behaviors, which run in the order they were added. A Behavior belongs to one Element. Everything ends when the Element is removed, when `Dispose` is called on the Interceptor, with `RemoveBehavior`, and when the Component that attached it is unmounted.
+
+The route is written into one buffer the window reuses, and an Element without handlers is only looked at, so dispatching allocates nothing, and does nothing at all while no Element in the window has a handler. A handler can remove Elements, including its own; the route is checked as it goes. An exception in a handler ends the dispatch and reaches the platform like any other exception on the UI thread.
+
 ## Why Commands sit at the end
 
 A Command is a named intent, such as `message.send`, independent of the input that triggered it. The Enter key, a Send button, the command palette and an Agent all invoke the same Command, so a feature reachable from the keyboard is automatically reachable for Agents (ADR-0010).
 
 ```csharp
-// Planned API.
 /// <summary>Sends the draft in the composer to the current conversation.</summary>
 [Command("message.send", Risk = CommandRisk.Destructive)]
 public sealed partial record SendMessage(string? Text = null);
 
-// An Interceptor that blocks sending while offline.
-composer.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) =>
+// An Interceptor that blocks presses while offline. Only pointer reports exist so far; key presses arrive with the keyboard.
+composer.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
 {
-    if (key.Is(Keys.Enter) && !context.Environment.Get<Connection>().IsOnline)
+    if (pointer.Kind == PointerEventKind.Press && !context.Environment.TryGet<Connection>(out var link) || !link.IsOnline)
         context.Handle();
 });
 ```

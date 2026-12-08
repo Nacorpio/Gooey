@@ -1,3 +1,5 @@
+using Gooey.Input;
+
 namespace Gooey;
 
 internal sealed partial class ElementStore
@@ -13,6 +15,108 @@ internal sealed partial class ElementStore
 
     /// <summary>The number of Elements in <see cref="_hitOrder"/>.</summary>
     private int _hitCount;
+
+    /// <summary>The Interceptors and Behaviors of each Element, or <see langword="null"/> for an Element that has none.</summary>
+    private InputHandlers?[] _handlers = new InputHandlers?[InitialCapacity];
+
+    /// <summary>Gets the number of Elements that have an Interceptor or a Behavior, so dispatching can skip building a route when there are none.</summary>
+    public int HandlerElementCount { get; private set; }
+
+    /// <summary>Gets the Interceptors and Behaviors of an Element.</summary>
+    /// <param name="id">The Element, which may have been removed meanwhile.</param>
+    /// <returns>The handlers, or <see langword="null"/> when the Element has none or no longer exists.</returns>
+    public InputHandlers? HandlersOf(ElementId id) => _generation[id.Index] == id.Generation ? _handlers[id.Index] : null;
+
+    /// <summary>Writes the route from the root to an Element into a buffer.</summary>
+    /// <param name="target">The Element, where the route ends.</param>
+    /// <param name="route">The buffer, which is replaced by a longer one when the route does not fit.</param>
+    /// <returns>The number of Elements on the route, from the root, which is first, to <paramref name="target"/>.</returns>
+    public int BuildRoute(ElementId target, ref ElementId[] route)
+    {
+        var depth = 1;
+        for (var i = Index(target); i != None; i = _parent[i])
+            depth++;
+
+        if (route.Length < depth)
+            route = new ElementId[Math.Max(depth, route.Length * 2)];
+
+        var at = depth - 1;
+        for (var i = Index(target); i != None; i = _parent[i])
+            route[at--] = new ElementId(i, _generation[i]);
+
+        route[0] = ElementId.Root;
+
+        return depth;
+    }
+
+    /// <summary>Adds an Interceptor to an Element.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="interceptor">The Interceptor, which runs after those added before it.</param>
+    public void AddInterceptor(ElementId id, InterceptorEntry interceptor)
+    {
+        var index = Index(id);
+        var handlers = _handlers[index];
+        if (handlers is null)
+            HandlerElementCount++;
+
+        _handlers[index] = (handlers ?? InputHandlers.Empty).WithInterceptor(interceptor);
+    }
+
+    /// <summary>Removes an Interceptor from an Element.</summary>
+    /// <param name="id">The Element, which may have been removed.</param>
+    /// <param name="interceptor">The Interceptor.</param>
+    public void RemoveInterceptor(ElementId id, InterceptorEntry interceptor)
+    {
+        if (!IsAlive(id) || _handlers[id.Index] is not { } handlers)
+            return;
+
+        SetHandlers(id.Index, handlers.WithoutInterceptor(interceptor));
+    }
+
+    /// <summary>Adds a Behavior to an Element.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="behavior">The Behavior, which runs after those added before it.</param>
+    public void AddBehavior(ElementId id, Behavior behavior)
+    {
+        var index = Index(id);
+        var handlers = _handlers[index];
+        if (handlers is null)
+            HandlerElementCount++;
+
+        _handlers[index] = (handlers ?? InputHandlers.Empty).WithBehavior(behavior);
+        behavior.Attach(id);
+    }
+
+    /// <summary>Removes a Behavior from an Element.</summary>
+    /// <param name="id">The Element, which may have been removed.</param>
+    /// <param name="behavior">The Behavior.</param>
+    /// <returns><see langword="true"/> when the Behavior was attached to the Element.</returns>
+    public bool RemoveBehavior(ElementId id, Behavior behavior)
+    {
+        if (!IsAlive(id) || _handlers[id.Index] is not { } handlers || !handlers.HasBehavior(behavior))
+            return false;
+
+        SetHandlers(id.Index, handlers.WithoutBehavior(behavior));
+        behavior.Detach();
+
+        return true;
+    }
+
+    /// <summary>Stores the handlers of an Element, and forgets the entry when none are left.</summary>
+    /// <param name="index">The index of the Element.</param>
+    /// <param name="handlers">The handlers.</param>
+    private void SetHandlers(int index, InputHandlers handlers)
+    {
+        if (handlers.IsEmpty)
+        {
+            _handlers[index] = null;
+            HandlerElementCount--;
+        }
+        else
+        {
+            _handlers[index] = handlers;
+        }
+    }
 
     /// <summary>Gets whether an Element takes input.</summary>
     /// <param name="id">The Element.</param>
@@ -62,7 +166,17 @@ internal sealed partial class ElementStore
 
     /// <summary>Makes a removed Element take input again, so what reuses its index starts as every Element does.</summary>
     /// <param name="index">The index of the Element.</param>
-    private void ClearInput(int index) => _passesInput[index] = false;
+    private void ClearInput(int index)
+    {
+        _passesInput[index] = false;
+        if (_handlers[index] is not { } handlers)
+            return;
+
+        _handlers[index] = null;
+        HandlerElementCount--;
+        foreach (var behavior in handlers.Behaviors)
+            behavior.Detach();
+    }
 
     /// <summary>Grows the columns of input.</summary>
     /// <param name="capacity">The new capacity.</param>
@@ -71,6 +185,7 @@ internal sealed partial class ElementStore
         Array.Resize(ref _passesInput, capacity);
         Array.Resize(ref _hitOrder, capacity);
         Array.Resize(ref _hitGeneration, capacity);
+        Array.Resize(ref _handlers, capacity);
     }
 
     /// <summary>Tests a point against a rectangle with rounded corners.</summary>

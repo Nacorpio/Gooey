@@ -19,4 +19,8 @@ public readonly record struct PointerInput(
     PointerButtons Button = PointerButtons.None,
     PointerButtons Buttons = PointerButtons.None,
     KeyModifiers Modifiers = KeyModifiers.None,
-    long Timestamp = 0);
+    long Timestamp = 0) : IInputCase<PointerInput>
+{
+    /// <inheritdoc/>
+    public static bool TryGet(in InputEvent input, out PointerInput value) => input.TryGetValue(out value);
+}

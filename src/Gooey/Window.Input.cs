@@ -7,9 +7,16 @@ public sealed partial class Window
     /// <summary>The Element the pointer is over, or <see langword="null"/>.</summary>
     private ElementId? _pointerTarget;
 
+    /// <summary>The route of the Input Event that is being dispatched, which is reused by every dispatch.</summary>
+    private ElementId[] _route = new ElementId[16];
+
     /// <summary>Gets the Element the last pointer Input Event was over, or <see langword="null"/> when the pointer is over no Element or has left the window.</summary>
     /// <remarks>It is the Element of the last frame that was drawn, so it can differ from the Elements as they are now until the next frame.</remarks>
     public Element? PointerTarget => _pointerTarget is { } id && Elements.IsAlive(id) ? new Element(this, id) : null;
+
+    /// <summary>Gets the Element that holds every other Element of the window, to attach Interceptors and Behaviors that see every Input Event of the window.</summary>
+    /// <remarks>It has no size or looks of its own, and cannot be removed.</remarks>
+    public Element Root => new(this, ElementId.Root);
 
     /// <summary>Finds the topmost Element that takes input at a point.</summary>
     /// <param name="position">The point, in physical pixels from the top-left corner of the client area.</param>
@@ -41,6 +48,112 @@ public sealed partial class Window
         Elements.SetHitTestable(id, value);
     }
 
+    /// <summary>Attaches an Interceptor to an Element.</summary>
+    /// <typeparam name="TInput">The case of Input Event.</typeparam>
+    /// <param name="id">The Element.</param>
+    /// <param name="interceptor">The Interceptor.</param>
+    /// <returns>The attachment, which ends when disposed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="interceptor"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The Element was removed, or the method is called from a thread other than the UI thread.</exception>
+    internal IDisposable AddInterceptor<TInput>(ElementId id, InputInterceptor<TInput> interceptor)
+        where TInput : struct, IInputCase<TInput>
+    {
+        ArgumentNullException.ThrowIfNull(interceptor);
+
+        VerifyUiThread();
+
+        var entry = new InterceptorEntry<TInput>(this, id, interceptor);
+        Elements.AddInterceptor(id, entry);
+        ComponentSetup.Current?.Own(entry, entry);
+
+        return entry;
+    }
+
+    /// <summary>Attaches a Behavior to an Element.</summary>
+    /// <typeparam name="T">The type of the Behavior.</typeparam>
+    /// <param name="id">The Element.</param>
+    /// <param name="behavior">The Behavior.</param>
+    /// <returns><paramref name="behavior"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="behavior"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The Behavior is attached already, the Element was removed, or the method is called from a thread other than the UI thread.</exception>
+    internal T AddBehavior<T>(ElementId id, T behavior)
+        where T : Behavior
+    {
+        ArgumentNullException.ThrowIfNull(behavior);
+
+        VerifyUiThread();
+        if (behavior.IsAttached)
+            throw new InvalidOperationException("The Behavior is attached to an Element already, and a Behavior belongs to one Element.");
+
+        Elements.AddBehavior(id, behavior);
+        var attachment = new BehaviorAttachment(this, id, behavior);
+        ComponentSetup.Current?.Own(attachment, behavior);
+
+        return behavior;
+    }
+
+    /// <summary>Detaches a Behavior from an Element.</summary>
+    /// <param name="id">The Element.</param>
+    /// <param name="behavior">The Behavior.</param>
+    /// <returns><see langword="true"/> when the Behavior was attached to the Element.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="behavior"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
+    internal bool RemoveBehavior(ElementId id, Behavior behavior)
+    {
+        ArgumentNullException.ThrowIfNull(behavior);
+
+        VerifyUiThread();
+
+        return Elements.RemoveBehavior(id, behavior);
+    }
+
+    /// <summary>Sends an Input Event along its route: the Interceptors from the root down to the target, then the Behaviors from the target up to the root.</summary>
+    /// <param name="input">The Input Event.</param>
+    /// <param name="target">The Element the event is for.</param>
+    /// <returns><see langword="true"/> when an Interceptor or a Behavior handled the event.</returns>
+    /// <remarks>An exception that a handler throws ends the dispatch and reaches the caller, as for every callback of the UI thread.</remarks>
+    private bool Dispatch(in InputEvent input, ElementId target)
+    {
+        if (Elements.HandlerElementCount == 0)
+            return false;
+
+        var count = Elements.BuildRoute(target, ref _route);
+        var route = _route;
+        var context = new InputContext(this, target);
+
+        for (var i = 0; i < count && !context.IsHandled; i++)
+        {
+            if (Elements.HandlersOf(route[i]) is not { } handlers)
+                continue;
+
+            context.Current = route[i];
+            context.Phase = InputPhase.Intercept;
+            foreach (var interceptor in handlers.Interceptors)
+            {
+                interceptor.Invoke(input, ref context);
+                if (context.IsHandled || !Elements.IsAlive(route[i]))
+                    break;
+            }
+        }
+
+        for (var i = count - 1; i >= 0 && !context.IsHandled; i--)
+        {
+            if (Elements.HandlersOf(route[i]) is not { } handlers)
+                continue;
+
+            context.Current = route[i];
+            context.Phase = i == count - 1 ? InputPhase.Target : InputPhase.Bubble;
+            foreach (var behavior in handlers.Behaviors)
+            {
+                behavior.Handle(input, ref context);
+                if (context.IsHandled || !Elements.IsAlive(route[i]))
+                    break;
+            }
+        }
+
+        return context.IsHandled;
+    }
+
     /// <summary>Handles an Input Event from the platform.</summary>
     /// <param name="input">The Input Event.</param>
     private void OnInput(in InputEvent input)
@@ -48,8 +161,9 @@ public sealed partial class Window
         if (IsClosed || !input.TryGetValue(out PointerInput pointer))
             return;
 
-        _pointerTarget = pointer.Kind is PointerEventKind.Leave or PointerEventKind.Cancel || !Elements.TryHitTest(pointer.Position, out var id)
-            ? null
-            : id;
+        var hit = Elements.TryHitTest(pointer.Position, out var id);
+        _pointerTarget = pointer.Kind is PointerEventKind.Leave or PointerEventKind.Cancel || !hit ? null : id;
+
+        Dispatch(input, hit && pointer.Kind is not (PointerEventKind.Leave or PointerEventKind.Cancel) ? id : ElementId.Root);
     }
 }
