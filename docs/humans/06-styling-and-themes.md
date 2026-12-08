@@ -226,6 +226,44 @@ var theme = Theme.Create(registry).Derive().With(accent, Color.Parse("#2E7D32"))
 Button.Create(new() { Label = "Delete", Variant = "danger", OnInvoke = Commands.Message.Delete });
 ```
 
+## The Gooey Theme
+
+Every built-in Component is styled by the Gooey Theme, which ships in `Gooey.Components` and which other Themes inherit from. It is neutral and dense, in the spirit of Linear, Radix and shadcn: muted surfaces, one accent color, thin borders, small radii and a strong focus ring. It is the same on every operating system, and it defines light, dark and high-contrast Theme Variants.
+
+```csharp
+// A Theme that changes one Token. Only what reads color.accent is restyled.
+var forest = GooeyTheme.Theme.Derive().With(GooeyTokens.Accent, CssColor.ParseColor("#2E7D32"));
+
+var environment = EnvironmentValues.Empty.WithTheme(forest);
+```
+
+`GooeyTokens` declares every Token and owns the registry, so an app or Extension that adds a Token declares it in `GooeyTokens.Registry`, and Themes that inherit from the Gooey Theme can set it. A Theme file names it as its base: `{ "base": "gooey" }`.
+
+```mermaid
+flowchart LR
+    Tokens["GooeyTokens<br/>names, types, defaults"] --> Loader["ThemeLoader<br/>validation, contrast"]
+    File["GooeyTheme.json<br/>colors per Variant"] --> Loader
+    Loader --> Gooey["GooeyTheme.Theme"]
+    Gooey -->|"Derive()"| Custom["Your Theme"]
+    Gooey --> Components["Built-in Components"]
+```
+
+The Gooey Theme is data: its colors are a JSON file in the package, loaded by the same `ThemeLoader` as any Theme, so it passes the same checks, including the contrast of every text and background pair in every Variant. `GooeyTheme.ReadJson()` gives you the file as a starting point for your own.
+
+| Group | Names start with | What they hold |
+| --- | --- | --- |
+| Color roles | `color.` | `background`, `surface`, `surface-raised`, `overlay`, `border`, `border-strong`, the `text` family, `accent` with `-hover`, `-pressed`, `-subtle` and `-text`, `danger`, `success` and `warning` with their `-text` colors, `control` with its states, `selection` and `focus-ring`. |
+| Spacing | `space.` | A scale from `space.0` to `space.8`, in pixels, for the normal Density. |
+| Sizes | `size.` | Control height, the hit target minimum, icon size, border width and focus ring width. |
+| Radii | `radius.` | `none`, `sm`, `md`, `lg` and `full`. |
+| Type ramp | `font.` | `caption`, `body`, `subtitle`, `title`, `heading`, `mono` and `icon`, the icon font that a Theme can replace to change the icon set. |
+| Elevation | `elevation.` | `low`, `medium` and `high`, each with an offset, a blur and a color. |
+| Motion | `motion.` | `fast`, `normal` and `slow` durations. |
+
+A Component reads a role such as `color.accent` and never a color, so a Theme restyles it by setting Tokens only. Colors are chosen per Variant; the other Tokens are the same in every Variant. Spacing and sizes are given for the normal Density: a Density scales the `space.` steps and the control heights, and never the hit target minimum, the borders or the focus ring (see `docs/specs/density`).
+
+Token names and types are a public contract: renaming one breaks every custom Theme, so a rename needs a deprecation path. Each Token has XML documentation that says what it is for.
+
 ## Restyling costs nothing per frame
 
 A state change, a Style Variant change, a Theme Variant switch and a Theme replacement restyle every Part that follows them without allocating: the tables of a Theme are built once, and each Part swaps an index and writes only the values that differ. This is held by three checks:
