@@ -95,7 +95,7 @@ public sealed partial record SendMessage(string? Text = null);
 // An Interceptor that blocks presses while offline. Only pointer reports exist so far; key presses arrive with the keyboard.
 composer.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
 {
-    if (pointer.Kind == PointerEventKind.Press && !context.Environment.TryGet<Connection>(out var link) || !link.IsOnline)
+    if (pointer.Kind == PointerEventKind.Press && !(context.Environment.TryGet<Connection>(out var link) && link.IsOnline))
         context.Handle();
 });
 ```
