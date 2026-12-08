@@ -152,10 +152,10 @@ A Command is a named intent, such as `message.send`, independent of the input th
 [Command("message.send", Risk = CommandRisk.Destructive)]
 public sealed partial record SendMessage(string? Text = null);
 
-// An Interceptor that blocks presses while offline. Only pointer reports exist so far; key presses arrive with the keyboard.
-composer.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
+// An Interceptor that blocks key presses, shortcuts included, while offline.
+composer.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) =>
 {
-    if (pointer.Kind == PointerEventKind.Press && !(context.Environment.TryGet<Connection>(out var link) && link.IsOnline))
+    if (key.Kind == KeyEventKind.Down && !(context.Environment.TryGet<Connection>(out var link) && link.IsOnline))
         context.Handle();
 });
 ```
@@ -183,7 +183,7 @@ A Key Binding maps a key chord to a Command name and optional arguments. Key Bin
 
 ```json
 [
-  { "key": "Enter", "command": "message.send", "scope": "composer" },
+  { "key": "Enter", "command": "message.send", "scope": "composer", "allowInTextInput": true },
   { "key": "Ctrl+K Ctrl+S", "command": "file.saveAll" },
   { "key": "Ctrl+1", "command": "tab.select", "args": { "Index": 0 } }
 ]
@@ -210,7 +210,42 @@ else if (bindings.IsPrefix(strokesSoFar, "composer"))
     WaitForNextStroke();
 ```
 
-Delivering key presses to Key Bindings is part of the input milestone; today the set covers the data and its resolution.
+### Key presses invoke Commands
+
+A window delivers each key press to its `KeyBindings` set. The lookup sits between the Interceptors and the Behaviors, so a shortcut and a menu item reach the same handler (ADR-0010).
+
+```mermaid
+flowchart TD
+    Key["Key down report"] --> Intercept{"Interceptors<br/>root to target"}
+    Intercept -- handled --> Stop["Stop: the shortcut does not run"]
+    Intercept -- continue --> Scoped{"Binding in a scope on the<br/>path of the focused Element?"}
+    Scoped -- "match" --> Run["registry.Invoke(command, args)"]
+    Scoped -- "start of a longer chord" --> Wait["Chord pending"]
+    Scoped -- "no" --> Behaviors{"Behaviors<br/>target to root"}
+    Behaviors -- handled --> Priority["Stop: the Behavior keeps priority"]
+    Behaviors -- continue --> Global{"Binding that applies everywhere?"}
+    Global -- "match" --> Run
+    Global -- "start of a longer chord" --> Wait
+    Global -- "no" --> Free["The key is not taken"]
+```
+
+```csharp
+window.Environment.Get<CommandRegistry>().Register<SendMessage>(command => composer.Send(command.Text));
+composer.AddBehavior(new KeyScopeBehavior("composer"));   // The scope of the Element and everything inside it.
+composer.AddBehavior(new TextInputBehavior());            // The Element takes text.
+window.KeyBindings = KeyBindingSet.Load(json, window.Environment.Get<CommandRegistry>());
+```
+
+- **Scopes.** A binding with a `scope` applies while the focused Element, or an Element above it, has a `KeyScopeBehavior` of that name. The innermost scope wins, and a scoped binding wins over a global one. A scoped binding runs before the Behaviors; a global binding runs after them, so a Behavior that handles a key keeps priority. The key is handled when a binding takes it, and the character it would type is dropped.
+- **Chords.** While the strokes pressed so far are the start of a longer chord, the window waits and takes the key. `window.PendingChord` holds the strokes so far (`null` when none) and `PendingChordChanged` says when to show or hide a hint. A key that does not continue the chord cancels it and is not delivered; so does `window.KeyChordTimeout` (one second by default), measured on the Animation Clock.
+- **Text input.** While an Element with a `TextInputBehavior` has focus, the keys of typing (letters, digits, punctuation, Space, Enter, Backspace, Delete, arrows, without Ctrl, Alt or Meta) are not taken by a binding, unless the binding sets `"allowInTextInput": true`. Ctrl, Alt and Meta shortcuts and the function keys still run.
+- **Failures.** A binding that names a Command the window's registry does not have, or a Command that throws, is reported through `window.CommandFailed` with a `CommandFailure` (the binding, `UnknownCommand` or `Failed`, and the exception). Nothing is thrown into input handling.
+
+```csharp
+window.CommandFailed += (Window _, in CommandFailure failure) => Log(failure.Binding.Command, failure.Kind);
+```
+
+Resolving a key press allocates nothing: strokes are looked up in the set as a span, and the strokes of a waiting chord live in a reused buffer. In a test, press keys with `HeadlessWindow.PressKey` and check what the Commands did.
 
 ## Allocation rules
 

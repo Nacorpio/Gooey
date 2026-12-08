@@ -5,7 +5,7 @@ namespace Gooey.Commands;
 
 /// <summary>A set of Key Bindings, loaded from data, that resolves key chords to Commands.</summary>
 /// <remarks>
-/// <para>Key Bindings are data, so an app ships defaults and users and Extensions change them without code. The data is a JSON array of objects with <c>key</c> (the chord), <c>command</c> (the Command name), and optional <c>args</c> (an object of strings, numbers, <c>true</c>, <c>false</c> or <c>null</c>, keyed by parameter name) and <c>scope</c>.</para>
+/// <para>Key Bindings are data, so an app ships defaults and users and Extensions change them without code. The data is a JSON array of objects with <c>key</c> (the chord), <c>command</c> (the Command name), and optional <c>args</c> (an object of strings, numbers, <c>true</c>, <c>false</c> or <c>null</c>, keyed by parameter name), <c>scope</c> and <c>allowInTextInput</c> (<c>true</c> to take typing keys while an Element that takes text has focus).</para>
 /// <para>Loading never throws on bad data. Malformed entries, bindings to Commands that are not registered, and conflicts are listed in <see cref="Problems"/> with messages that name the chord and the Command, and the rest of the set still works.</para>
 /// <para>Two bindings conflict when they are in the same scope and their chords are equal or one chord is the start of the other. The earlier binding keeps the chord. A binding in a scope wins over a binding that applies everywhere, which is not a conflict.</para>
 /// <para>Whole-number arguments load as <see cref="int"/>, or <see cref="long"/> when they do not fit, and other numbers as <see cref="double"/>.</para>
@@ -29,10 +29,10 @@ public sealed class KeyBindingSet
     private const string GlobalScope = "";
 
     /// <summary>The bindings that resolve, keyed by scope and chord.</summary>
-    private readonly Dictionary<(string Scope, KeyChord Chord), KeyBinding> _resolved = [];
+    private readonly Dictionary<ScopedChord, KeyBinding> _resolved = new(ScopedChordComparer.Instance);
 
     /// <summary>The strokes that start a longer chord, keyed by scope and those strokes.</summary>
-    private readonly HashSet<(string Scope, KeyChord Prefix)> _prefixes = [];
+    private readonly HashSet<ScopedChord> _prefixes = new(ScopedChordComparer.Instance);
 
     /// <summary>The problems found while loading.</summary>
     private readonly List<KeyBindingProblem> _problems = [];
@@ -104,11 +104,24 @@ public sealed class KeyBindingSet
     {
         ArgumentNullException.ThrowIfNull(chord);
 
-        if (scope is not null && _resolved.TryGetValue((scope, chord), out binding))
-            return true;
-
-        return _resolved.TryGetValue((GlobalScope, chord), out binding);
+        return TryResolve(chord.AsSpan(), scope, out binding);
     }
+
+    /// <summary>Finds the Key Binding for key strokes, in a scope first and then among the bindings that apply everywhere, without allocating.</summary>
+    /// <param name="strokes">The key strokes that were pressed, in order.</param>
+    /// <param name="scope">The scope to look in first, or <see langword="null"/> for only the bindings that apply everywhere.</param>
+    /// <param name="binding">The binding, or <see langword="null"/> when no binding has those strokes.</param>
+    /// <returns><see langword="true"/> when a binding has those strokes.</returns>
+    public bool TryResolve(ReadOnlySpan<KeyStroke> strokes, string? scope, [NotNullWhen(true)] out KeyBinding? binding) =>
+        (scope is not null && TryResolveIn(scope, strokes, out binding)) || TryResolveIn(null, strokes, out binding);
+
+    /// <summary>Finds the Key Binding that is in one scope, not falling back to the bindings that apply everywhere.</summary>
+    /// <param name="scope">The scope, or <see langword="null"/> for only the bindings that apply everywhere.</param>
+    /// <param name="strokes">The key strokes that were pressed, in order.</param>
+    /// <param name="binding">The binding, or <see langword="null"/> when that scope has none with those strokes.</param>
+    /// <returns><see langword="true"/> when the scope has a binding with those strokes.</returns>
+    internal bool TryResolveIn(string? scope, ReadOnlySpan<KeyStroke> strokes, [NotNullWhen(true)] out KeyBinding? binding) =>
+        _resolved.GetAlternateLookup<ScopedStrokes>().TryGetValue(new(scope ?? GlobalScope, strokes), out binding);
 
     /// <summary>Checks whether a chord is the start of a longer bound chord, so the keyboard should wait for the next stroke.</summary>
     /// <param name="chord">The key strokes pressed so far.</param>
@@ -118,8 +131,22 @@ public sealed class KeyBindingSet
     {
         ArgumentNullException.ThrowIfNull(chord);
 
-        return (scope is not null && _prefixes.Contains((scope, chord))) || _prefixes.Contains((GlobalScope, chord));
+        return IsPrefix(chord.AsSpan(), scope);
     }
+
+    /// <summary>Checks whether key strokes are the start of a longer bound chord, without allocating.</summary>
+    /// <param name="strokes">The key strokes pressed so far.</param>
+    /// <param name="scope">The scope to look in, besides the bindings that apply everywhere.</param>
+    /// <returns><see langword="true"/> when a binding in the scope or everywhere has a longer chord that starts with <paramref name="strokes"/>.</returns>
+    public bool IsPrefix(ReadOnlySpan<KeyStroke> strokes, string? scope) =>
+        (scope is not null && IsPrefixIn(scope, strokes)) || IsPrefixIn(null, strokes);
+
+    /// <summary>Checks whether key strokes start a longer chord that is in one scope.</summary>
+    /// <param name="scope">The scope, or <see langword="null"/> for only the bindings that apply everywhere.</param>
+    /// <param name="strokes">The key strokes pressed so far.</param>
+    /// <returns><see langword="true"/> when that scope has a longer chord that starts with <paramref name="strokes"/>.</returns>
+    internal bool IsPrefixIn(string? scope, ReadOnlySpan<KeyStroke> strokes) =>
+        _prefixes.GetAlternateLookup<ScopedStrokes>().Contains(new(scope ?? GlobalScope, strokes));
 
     /// <summary>Adds a binding so it resolves, or reports why it cannot.</summary>
     /// <param name="binding">The binding.</param>
@@ -141,11 +168,11 @@ public sealed class KeyBindingSet
             return;
         }
 
-        _resolved.Add((scope, binding.Chord), binding);
+        _resolved.Add(new(scope, binding.Chord), binding);
 
         var strokes = binding.Chord.Strokes;
         for (var length = 1; length < strokes.Count; length++)
-            _prefixes.Add((scope, new([.. strokes.Take(length)])));
+            _prefixes.Add(new(scope, new([.. strokes.Take(length)])));
     }
 
     /// <summary>Finds a binding in a scope whose chord equals a chord, starts it, or starts with it.</summary>
@@ -154,17 +181,17 @@ public sealed class KeyBindingSet
     /// <returns>The conflicting binding, or <see langword="null"/> when there is none.</returns>
     private KeyBinding? FindConflict(string scope, KeyChord chord)
     {
-        if (_resolved.TryGetValue((scope, chord), out var same))
+        if (_resolved.TryGetValue(new(scope, chord), out var same))
             return same;
 
         var strokes = chord.Strokes;
         for (var length = 1; length < strokes.Count; length++)
         {
-            if (_resolved.TryGetValue((scope, new([.. strokes.Take(length)])), out var shorter))
+            if (_resolved.TryGetValue(new(scope, new([.. strokes.Take(length)])), out var shorter))
                 return shorter;
         }
 
-        if (_prefixes.Contains((scope, chord)))
+        if (_prefixes.Contains(new(scope, chord)))
             return _resolved.First(entry => entry.Key.Scope == scope && chord.IsPrefixOf(entry.Key.Chord)).Value;
 
         return null;
@@ -182,7 +209,7 @@ public sealed class KeyBindingSet
     private static string ScopeName(string scope) => scope == GlobalScope ? "the global scope" : $"scope '{scope}'";
 
     /// <summary>Reads one binding from a JSON object.</summary>
-    /// <param name="element">The JSON object with <c>key</c>, <c>command</c> and optional <c>args</c> and <c>scope</c>.</param>
+    /// <param name="element">The JSON object with <c>key</c>, <c>command</c> and optional <c>args</c>, <c>scope</c> and <c>allowInTextInput</c>.</param>
     /// <param name="binding">The binding, or <see langword="null"/> when the entry is not valid.</param>
     /// <param name="error">Why the entry is not valid, or <see langword="null"/> when it is.</param>
     /// <returns><see langword="true"/> when the entry is a valid binding.</returns>
@@ -190,6 +217,7 @@ public sealed class KeyBindingSet
     {
         binding = null;
         error = null;
+        var allowInTextInput = element.ValueKind == JsonValueKind.Object && element.TryGetProperty("allowInTextInput", out var allow) && allow.ValueKind == JsonValueKind.True;
 
         if (element.ValueKind != JsonValueKind.Object)
             error = "it is not a JSON object.";
@@ -199,10 +227,12 @@ public sealed class KeyBindingSet
             error = $"the binding for {chord} has no 'command' name.";
         else if (element.TryGetProperty("scope", out var scopeElement) && scopeElement.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
             error = $"the binding for {chord} has a 'scope' that is not a string.";
+        else if (element.TryGetProperty("allowInTextInput", out var allowElement) && allowElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null))
+            error = $"the binding for {chord} has an 'allowInTextInput' that is not true or false.";
         else if (!TryReadArguments(element, out var arguments))
             error = $"the binding for {chord} has 'args' that are not an object of strings, numbers, true, false or null.";
         else
-            binding = new(chord, command, arguments, element.TryGetProperty("scope", out var scope) ? scope.GetString() : null);
+            binding = new(chord, command, arguments, element.TryGetProperty("scope", out var scope) ? scope.GetString() : null, allowInTextInput);
 
         return binding is not null;
     }
