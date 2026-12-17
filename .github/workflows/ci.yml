@@ -155,6 +155,11 @@ jobs:
         if: success() || failure()
         run: ./artifacts/scenarios/Gooey.Scenarios.exe --styles
 
+      # Scrolling 100,000 messages by wheel and by pointer movement allocates nothing on either thread, and idle input draws no frame (ADR-0005); the Scenario exits with 1 when it does not.
+      - name: Check that scrolling a Chat List of 100,000 messages allocates nothing
+        if: success() || failure()
+        run: ./artifacts/scenarios/Gooey.Scenarios.exe --chat-scroll
+
       # The benchmarks run in the JIT, as BenchmarkDotNet needs, so they are published for it and not for NativeAOT.
       - name: Publish the layout benchmarks
         if: success() || failure()

@@ -38,7 +38,7 @@ public sealed partial class Window
     /// <remarks>
     /// <para>
     /// The answer is what the last frame drew: the Element drawn last at the point wins, so stacking order and z-index
-    /// decide, and the rounded corner of a Box is not part of it. An Element with <see cref="Element.IsHitTestable"/>
+    /// decide, and the point must be inside the rounded corners of a Box. An Element with <see cref="Element.IsHitTestable"/>
     /// set to <see langword="false"/> is passed over. The part of an Element outside the clip of an ancestor, rounded
     /// corners included, is not hit, and neither is an item of a virtualized list that is not built. Hit testing walks the Elements drawn, allocates nothing and runs
     /// no code of an Element.

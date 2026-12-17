@@ -15,6 +15,9 @@ if (args.Contains("--styles"))
 if (args.Contains("--input-latency"))
     return InputLatencyRun.Run(!args.Contains("--hardware"));
 
+if (args.Contains("--chat-scroll"))
+    return ChatListScrollRun.Run(!args.Contains("--hardware"));
+
 if (args.Contains("--glyph-churn"))
     return GlyphChurnRun.Run(!args.Contains("--hardware"));
 

@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp;
 /// <summary>Runs the generators on a source text, the way the compiler runs it in an app.</summary>
 public static class GeneratorHarness
 {
-    /// <summary>The assemblies a test source may use: the runtime and the core package.</summary>
+    /// <summary>The assemblies a test source may use: the runtime, the core package and the built-in Components.</summary>
     private static readonly ImmutableArray<MetadataReference> _references = LoadReferences();
 
     /// <summary>Runs the generators on one source file.</summary>
@@ -46,7 +46,7 @@ public static class GeneratorHarness
             .. paths
                 .Where(static path => Path.GetFileName(path) is var name
                     && (name.StartsWith("System.", StringComparison.Ordinal)
-                        || name is "mscorlib.dll" or "netstandard.dll" or "Gooey.dll"))
+                        || name is "mscorlib.dll" or "netstandard.dll" or "Gooey.dll" or "Gooey.Components.dll"))
                 .Select(static path => MetadataReference.CreateFromFile(path)),
         ];
     }
