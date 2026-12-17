@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Gooey\Gooey.csproj" />
+    <ProjectReference Include="..\..\src\Gooey.Components\Gooey.Components.csproj" />
     <ProjectReference Include="..\..\src\Gooey.Testing\Gooey.Testing.csproj" />
   </ItemGroup>
 

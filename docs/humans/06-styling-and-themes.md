@@ -157,7 +157,7 @@ The function runs when the Theme is provided and again each time the enclosing T
 
 ## Styles per Part and state
 
-A Part is a named region of a Component, such as a Button's Root or Label. A `PartStyle` says what the Part looks like as Tokens: a fill, a corner radius, a text color and a font, for idle and for each `InteractionState` (hover, pressed, focused, disabled, inactive window). It is declared once, in a static field, and shared by every Element of the Part.
+A Part is a named region of a Component, such as a Button's Root or Label. A `PartStyle` says what the Part looks like as Tokens: a fill, a corner radius, a text color and a font, for idle and for each `InteractionState` (hover, pressed, focused, focus-visible, disabled, inactive window). It is declared once, in a static field, and shared by every Element of the Part.
 
 ```csharp
 static readonly PartStyle ButtonRoot = PartStyle.Create("Button.Root")
@@ -243,12 +243,18 @@ Values are resolved when a Text is created and when a value above it changes: se
 
 ## Example
 
-```csharp
-// Planned API for Style Variants; Tokens and Themes above are real.
-var theme = Theme.Create(registry).Derive().With(accent, Color.Parse("#2E7D32")).With(radius, 10f);
+A Button of the Gooey Theme, in the `danger` Style Variant, that runs a Command. `ButtonVariants` lists the Variants, so a typo does not compile, and a Theme that inherits from the Gooey Theme restyles them by setting Tokens (see [12 Built-in Components](12-built-in-components.md)).
 
-Button.Create(new() { Label = "Delete", Variant = "danger", OnInvoke = Commands.Message.Delete });
+```csharp
+var theme = GooeyTheme.Theme.Derive().With(GooeyTokens.Accent, CssColor.ParseColor("#2E7D32")).With(GooeyTokens.RadiusMd, 10f);
+var environment = EnvironmentValues.Empty.WithTheme(theme);
+
+window.Mount(Button.Create, new ButtonProps("Delete") { Variant = ButtonVariants.Danger, OnInvoke = CommandInvocation.Of<DeleteMessage>() });
 ```
+
+### Focus and focus-visible
+
+An Element that has focus gets `InteractionState.Focused`. The focus ring is drawn for `InteractionState.FocusVisible` only, which the `Focusable` Behavior sets together with `Focused` when the keyboard was used last (or the Element takes text), as `:focus-visible` does in CSS. A click therefore focuses a Button without drawing a ring, and Tab draws one. Both states follow the usual priority: `FocusVisible` wins over `Focused`, which wins over `InactiveWindow`, and `Disabled`, `Pressed` and `Hover` win over all three.
 
 ## The Gooey Theme
 

@@ -285,7 +285,7 @@ public sealed class KeyboardFocusTests
         await Assert.That(changes[2]).IsEqualTo(((ElementId?)parent.Id, (ElementId?)null));
     }
 
-    /// <summary>Checks that the Focused state is set on the focused Element's Styler once the keyboard is used, and not after a pointer press, so the Part Style of the focus ring, which fills with the focus ring Token, applies and ends with focus.</summary>
+    /// <summary>Checks that the FocusVisible state is set on the focused Element's Styler once the keyboard is used, and not after a pointer press, so the Part Style of the focus ring, which fills with the focus ring Token, applies and ends with focus.</summary>
     [Test]
     public async Task The_focus_ring_part_style_applies_while_the_element_has_focus()
     {
@@ -293,7 +293,7 @@ public sealed class KeyboardFocusTests
         using var scene = new FakeFontScene(gpu, EnvironmentValues.Empty.WithTheme(GooeyTheme.Theme));
         var ringPart = PartStyle.Create("Test.FocusRing")
             .WithFill(GooeyTokens.Background)
-            .WithFill(InteractionState.Focused, GooeyTokens.FocusRing);
+            .WithFill(InteractionState.FocusVisible, GooeyTokens.FocusRing);
         var ringWidth = GooeyTheme.Theme.Get(GooeyTokens.SizeFocusRingWidth, ThemeVariant.Light);
         Box control = default;
         Box ring = default;
