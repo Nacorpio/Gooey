@@ -61,6 +61,15 @@ public readonly struct InputEvent : IUnion
     /// <summary>Gets the case the Input Event holds.</summary>
     public InputEventKind Kind => _kind;
 
+    /// <summary>Gets the <see cref="System.Diagnostics.Stopwatch"/> timestamp at which the platform received the Input Event, or <c>0</c> when it holds nothing or the platform did not stamp it.</summary>
+    public long Timestamp => _kind switch
+    {
+        InputEventKind.Pointer => _pointer.Timestamp,
+        InputEventKind.Wheel => _wheel.Timestamp,
+        InputEventKind.Key => _key.Timestamp,
+        _ => 0,
+    };
+
     /// <summary>Gets what the Input Event holds, boxed, or <see langword="null"/> when it holds nothing. Prefer <see cref="TryGetValue(out PointerInput)"/>, which does not box.</summary>
     public object? Value => _kind switch
     {

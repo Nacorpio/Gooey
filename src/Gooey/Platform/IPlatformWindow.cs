@@ -38,6 +38,13 @@ public interface IPlatformWindow : IDisposable
     /// <param name="delay">The time from now, which may be zero, or <see cref="Timeout.InfiniteTimeSpan"/> to cancel the request.</param>
     public void RequestFrameAfter(TimeSpan delay);
 
+    /// <summary>Sets the shape of the mouse cursor over the client area, until it is set again.</summary>
+    /// <remarks>The window calls it when the Element under the mouse changes, and only when the shape differs from the last one. A window with no cursor ignores it, which is the default.</remarks>
+    /// <param name="shape">The shape.</param>
+    public void SetCursor(Input.CursorShape shape)
+    {
+    }
+
     /// <summary>Changes the size of the client area.</summary>
     /// <param name="size">The new client size, in physical pixels.</param>
     public void Resize(PixelSize size);

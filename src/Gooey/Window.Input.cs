@@ -38,7 +38,7 @@ public sealed partial class Window
     /// <remarks>
     /// <para>
     /// The answer is what the last frame drew: the Element drawn last at the point wins, so stacking order and z-index
-    /// decide, and the rounded corner of a Box is not part of it. An Element with <see cref="Element.IsHitTestable"/>
+    /// decide, and the point must be inside the rounded corners of a Box. An Element with <see cref="Element.IsHitTestable"/>
     /// set to <see langword="false"/> is passed over. The part of an Element outside the clip of an ancestor, rounded
     /// corners included, is not hit, and neither is an item of a virtualized list that is not built. Hit testing walks the Elements drawn, allocates nothing and runs
     /// no code of an Element.
@@ -133,7 +133,8 @@ public sealed partial class Window
         var log = _recordingRoute;
         log?.Begin(input, target);
 
-        if (Elements.HandlerElementCount == 0)
+        var router = input.Kind == InputEventKind.Key ? _keyRouter : null;
+        if (Elements.HandlerElementCount == 0 && router?.Set is null)
         {
             log?.End(false);
 
@@ -160,6 +161,9 @@ public sealed partial class Window
             }
         }
 
+        if (router?.Set is not null && !context.IsHandled && input.TryGetValue(out KeyInput key))
+            router.Begin(key, route, count, ref context);
+
         for (var i = count - 1; i >= 0 && !context.IsHandled; i--)
         {
             if (Elements.HandlersOf(route[i]) is not { } handlers)
@@ -176,6 +180,8 @@ public sealed partial class Window
             }
         }
 
+        router?.End(ref context);
+
         log?.End(context.IsHandled);
 
         return context.IsHandled;
@@ -190,6 +196,7 @@ public sealed partial class Window
 
         if (input.Kind == InputEventKind.Key)
         {
+            CancelPointerOnEscape(input);
             OnKey(input);
 
             return;

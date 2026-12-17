@@ -285,7 +285,7 @@ public sealed class KeyboardFocusTests
         await Assert.That(changes[2]).IsEqualTo(((ElementId?)parent.Id, (ElementId?)null));
     }
 
-    /// <summary>Checks that the Focused state is set on the focused Element's Styler, so the Part Style of the focus ring, which fills with the focus ring Token, applies and ends with focus.</summary>
+    /// <summary>Checks that the FocusVisible state is set on the focused Element's Styler once the keyboard is used, and not after a pointer press, so the Part Style of the focus ring, which fills with the focus ring Token, applies and ends with focus.</summary>
     [Test]
     public async Task The_focus_ring_part_style_applies_while_the_element_has_focus()
     {
@@ -293,7 +293,7 @@ public sealed class KeyboardFocusTests
         using var scene = new FakeFontScene(gpu, EnvironmentValues.Empty.WithTheme(GooeyTheme.Theme));
         var ringPart = PartStyle.Create("Test.FocusRing")
             .WithFill(GooeyTokens.Background)
-            .WithFill(InteractionState.Focused, GooeyTokens.FocusRing);
+            .WithFill(InteractionState.FocusVisible, GooeyTokens.FocusRing);
         var ringWidth = GooeyTheme.Theme.Get(GooeyTokens.SizeFocusRingWidth, ThemeVariant.Light);
         Box control = default;
         Box ring = default;
@@ -313,12 +313,16 @@ public sealed class KeyboardFocusTests
 
         scene.SendPointer(PointerEventKind.Press, new Point(20f, 20f));
         scene.RenderFrames();
+        var afterPress = gpu.LastFrame.Quads.ToArray()[0].Color;
+        scene.PressKey(Key.A);
+        scene.RenderFrames();
         var focused = gpu.LastFrame.Quads.ToArray()[0].Color;
         scene.Window.ClearFocus();
         scene.RenderFrames();
 
         await Assert.That(control.IsFocused).IsFalse();
         await Assert.That(idle).IsEqualTo(GooeyTheme.Theme.Get(GooeyTokens.Background, ThemeVariant.Light));
+        await Assert.That(afterPress).IsEqualTo(idle);
         await Assert.That(focused).IsEqualTo(GooeyTheme.Theme.Get(GooeyTokens.FocusRing, ThemeVariant.Light));
         await Assert.That(gpu.LastFrame.Quads.ToArray()[0].Color).IsEqualTo(idle);
         await Assert.That(ring.Bounds.Width).IsEqualTo(20f + (2f * ringWidth));
@@ -337,11 +341,13 @@ public sealed class KeyboardFocusTests
         parent.AddBehavior(new Keys([], "parent") { Quiet = true });
         child.AddBehavior(counting);
         counting.Quiet = true;
-        for (var i = 0; i < 100; i++)
+        var warmRounds = 0;
+        AllocationWarmUp.Run(_ =>
         {
             scene.PressKey(Key.A);
             scene.SendText("a");
-        }
+            warmRounds++;
+        });
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 1000; i++)
@@ -354,7 +360,7 @@ public sealed class KeyboardFocusTests
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         await Assert.That(allocated).IsEqualTo(0L);
-        await Assert.That(counting.Count).IsEqualTo(300 + 5000);
+        await Assert.That(counting.Count).IsEqualTo((3 * warmRounds) + 5000);
     }
 
     /// <summary>Helper: opens a window with a parent and a child.</summary>

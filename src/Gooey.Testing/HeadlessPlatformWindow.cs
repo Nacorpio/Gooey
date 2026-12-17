@@ -64,9 +64,16 @@ internal sealed class HeadlessPlatformWindow(HeadlessPlatform platform, PixelSiz
         _wakeAt = platform.Time.GetTimestamp() + (long)timestamps;
     }
 
+    /// <inheritdoc/>
+    public void SetCursor(CursorShape shape) => platform.Cursor = shape;
+
     /// <summary>Gives the window an Input Event, as the platform does on the UI thread.</summary>
     /// <param name="input">The Input Event.</param>
     public void Send(in InputEvent input) => events.OnInput(input);
+
+    /// <summary>Tells the window that it became the active window, or stopped being it, as the platform does on the UI thread.</summary>
+    /// <param name="isActive"><see langword="true"/> when the window is the active window now.</param>
+    public void SetActive(bool isActive) => events.OnActivationChanged(isActive);
 
     /// <inheritdoc/>
     public void Resize(PixelSize size)

@@ -259,6 +259,13 @@ public sealed class WheelScrollingTests
             scene.RenderFrames();
         }
 
+        AllocationWarmUp.Run(i =>
+        {
+            scene.SendWheel(at, 0f, i % 2 == 0 ? -37f : 37f);
+            scene.RenderFrames();
+            _ = scene.Window.HitTest(at);
+        });
+
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 60; i++)
         {

@@ -237,8 +237,7 @@ public sealed class PointerStateTests
             },
             0);
         scene.RenderFrames();
-        for (var i = 0; i < 200; i++)
-            scene.SendPointer(PointerEventKind.Move, new Point(i % 64, (i / 64) % 48));
+        AllocationWarmUp.Run(i => scene.SendPointer(PointerEventKind.Move, new Point(i % 64, (i / 64) % 48)));
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         var started = System.Diagnostics.Stopwatch.GetTimestamp();

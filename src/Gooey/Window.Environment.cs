@@ -10,7 +10,7 @@ public sealed partial class Window
     /// <remarks>
     /// <para>
     /// The window provides a <see cref="CommandRegistry"/> of its own, its <see cref="Gooey.FrameQueue"/>, its <see cref="Gooey.AnimationClock"/>,
-    /// the <see cref="IPictureDecoder"/> of its platform and itself, as <see cref="Window"/>. A value of one of these types in <see cref="WindowOptions.Environment"/> replaces the
+    /// the <see cref="IPictureDecoder"/>, the <see cref="Input.IGestureSettings"/> and the <see cref="TimeProvider"/> of its platform, and itself, as <see cref="Window"/>. A value of one of these types in <see cref="WindowOptions.Environment"/> replaces the
     /// window's, for example to share one Command registry between the windows of an app.
     /// </para>
     /// </remarks>
@@ -33,6 +33,8 @@ public sealed partial class Window
             .WithDefault(FrameQueue)
             .WithDefault(AnimationClock)
             .WithDefault(_platform.PictureDecoder)
+            .WithDefault(_platform.Gestures)
+            .WithDefault(_platform.Time)
             .WithDefault(this);
     }
 }

@@ -26,7 +26,7 @@ namespace Gooey.Input;
 /// styler.Set(InteractionState.Disabled, true);   // The Element shows its disabled Style and ignores the pointer.
 /// </code>
 /// </example>
-public sealed class PointerStateBehavior : Behavior
+public sealed class PointerStateBehavior : Behavior, IEnabledObserver
 {
     /// <summary>The Styler whose state the Behavior sets.</summary>
     private readonly PartStyler _styler;
@@ -94,6 +94,19 @@ public sealed class PointerStateBehavior : Behavior
 
     /// <inheritdoc/>
     public override void OnPointerExit(in PointerInput pointer) => _styler.Set(InteractionState.Hover, false);
+
+    /// <inheritdoc/>
+    /// <remarks>Disabling the Element sets <see cref="InteractionState.Disabled"/>, and ends a press in progress and clears Hover.</remarks>
+    public void OnEnabledChanged(bool isEnabled)
+    {
+        _styler.Set(InteractionState.Disabled, !isEnabled);
+        if (isEnabled)
+            return;
+
+        _styler.Set(InteractionState.Hover, false);
+        if (_isPressed)
+            EndPress();
+    }
 
     /// <inheritdoc/>
     protected override void OnDetached() => _isPressed = false;

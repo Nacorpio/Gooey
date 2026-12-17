@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace Gooey;
@@ -35,7 +36,7 @@ namespace Gooey;
 public sealed class PartStyle
 {
     /// <summary>The number of values a property can have: one for the idle Style and one for each state.</summary>
-    private const int Slots = 6;
+    private const int Slots = 7;
 
     /// <summary>The states in the order they win, from the highest priority down.</summary>
     private static readonly InteractionState[] _priority =
@@ -43,9 +44,16 @@ public sealed class PartStyle
         InteractionState.Disabled,
         InteractionState.Pressed,
         InteractionState.Hover,
+        InteractionState.FocusVisible,
         InteractionState.Focused,
         InteractionState.InactiveWindow,
     ];
+
+    /// <summary>For each combination of states, the mask of the states it holds, by position in <see cref="_priority"/>.</summary>
+    private static readonly byte[] _priorityMask = BuildPriorityMasks();
+
+    /// <summary>The slot of each position in <see cref="_priority"/>.</summary>
+    private static readonly byte[] _prioritySlot = BuildPrioritySlots();
 
     /// <summary>The tables made for each Theme, until the Theme is collected.</summary>
     private readonly ConditionalWeakTable<Theme, TableSet> _tables = new();
@@ -271,14 +279,92 @@ public sealed class PartStyle
         var cornerRadius = Read(_cornerRadius, theme, variant, overlay?._cornerRadius);
         var textColor = Read(_textColor, theme, variant, overlay?._textColor);
         var font = Read(_font, theme, variant, overlay?._font);
-        var styles = new ResolvedStyle[PartStyleTable.Combinations];
-        for (var combination = 0; combination < styles.Length; combination++)
+        var fillPresent = Present(fill);
+        var radiusPresent = Present(cornerRadius);
+        var textPresent = Present(textColor);
+        var fontPresent = Present(font);
+
+        // Most combinations of states look alike, so a table keeps each distinct Style once and an index of 64 bytes into them.
+        var index = new byte[PartStyleTable.Combinations];
+        Span<int> keys = stackalloc int[PartStyleTable.Combinations];
+        var distinct = 0;
+        for (var combination = 0; combination < index.Length; combination++)
         {
-            var state = (InteractionState)combination;
-            styles[combination] = new(Pick(fill, state), Pick(cornerRadius, state), Pick(textColor, state), Pick(font, state));
+            var key = Winner(fillPresent, combination) | (Winner(radiusPresent, combination) << 3) | (Winner(textPresent, combination) << 6) | (Winner(fontPresent, combination) << 9);
+            var found = keys[..distinct].IndexOf(key);
+            if (found < 0)
+            {
+                found = distinct;
+                keys[distinct++] = key;
+            }
+
+            index[combination] = (byte)found;
         }
 
-        return new(styles);
+        var styles = new ResolvedStyle[distinct];
+        for (var i = 0; i < styles.Length; i++)
+        {
+            var key = keys[i];
+            styles[i] = new(fill[key & 7], cornerRadius[(key >> 3) & 7], textColor[(key >> 6) & 7], font[(key >> 9) & 7]);
+        }
+
+        return new(index, styles);
+    }
+
+    /// <summary>Finds which states of the priority order have a value.</summary>
+    /// <typeparam name="T">The type of the property.</typeparam>
+    /// <param name="values">The values by slot.</param>
+    /// <returns>A mask with bit <c>i</c> set when the state at position <c>i</c> of the priority order sets a value.</returns>
+    private static int Present<T>(T?[] values)
+        where T : struct
+    {
+        var present = 0;
+        for (var i = 0; i < _priority.Length; i++)
+        {
+            if (values[Slot(_priority[i])] is not null)
+                present |= 1 << i;
+        }
+
+        return present;
+    }
+
+    /// <summary>Finds the slot that wins for a combination of states.</summary>
+    /// <param name="present">The mask of <see cref="Present{T}"/>.</param>
+    /// <param name="combination">The combination of states, by their bits.</param>
+    /// <returns>The slot of the state that wins, or <c>0</c>, the idle slot, when none of the states set the property.</returns>
+    private static int Winner(int present, int combination)
+    {
+        var matching = _priorityMask[combination] & present;
+
+        return matching == 0 ? 0 : _prioritySlot[BitOperations.TrailingZeroCount(matching)];
+    }
+
+    /// <summary>Makes the mask of the priority order for each combination of states.</summary>
+    /// <returns>For each combination, a mask with bit <c>i</c> set when the state at position <c>i</c> of the priority order is in it.</returns>
+    private static byte[] BuildPriorityMasks()
+    {
+        var masks = new byte[PartStyleTable.Combinations];
+        for (var combination = 0; combination < masks.Length; combination++)
+        {
+            for (var i = 0; i < _priority.Length; i++)
+            {
+                if (((InteractionState)combination & _priority[i]) != 0)
+                    masks[combination] |= (byte)(1 << i);
+            }
+        }
+
+        return masks;
+    }
+
+    /// <summary>Makes the slot of each position of the priority order.</summary>
+    /// <returns>The slots.</returns>
+    private static byte[] BuildPrioritySlots()
+    {
+        var slots = new byte[_priority.Length];
+        for (var i = 0; i < slots.Length; i++)
+            slots[i] = (byte)Slot(_priority[i]);
+
+        return slots;
     }
 
     /// <summary>Reads the Tokens of one property.</summary>
@@ -301,23 +387,6 @@ public sealed class PartStyle
         }
 
         return values;
-    }
-
-    /// <summary>Picks the value of a property for a combination of states.</summary>
-    /// <typeparam name="T">The type of the property.</typeparam>
-    /// <param name="values">The values by slot.</param>
-    /// <param name="state">The combination of states.</param>
-    /// <returns>The value of the state that wins, else the idle value, else <see langword="null"/>.</returns>
-    private static T? Pick<T>(T?[] values, InteractionState state)
-        where T : struct
-    {
-        foreach (var candidate in _priority)
-        {
-            if ((state & candidate) != 0 && values[Slot(candidate)] is { } value)
-                return value;
-        }
-
-        return values[0];
     }
 
     /// <summary>Copies the Tokens of a property with one more.</summary>
@@ -350,6 +419,7 @@ public sealed class PartStyle
         InteractionState.Focused => 3,
         InteractionState.Disabled => 4,
         InteractionState.InactiveWindow => 5,
+        InteractionState.FocusVisible => 6,
         _ => throw new ArgumentException($"A Style is set for Idle or for one state, and {state} is more than one.", nameof(state)),
     };
 

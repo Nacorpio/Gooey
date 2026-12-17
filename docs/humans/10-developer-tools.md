@@ -105,6 +105,37 @@ foreach (var frame in recording.Frames.Where(static frame => frame.Missed))
     Console.WriteLine($"Frame {frame.Record.FrameNumber}: {frame.Record.UiTime.TotalMilliseconds:F1} ms on the UI thread");
 ```
 
+## Input latency
+
+Each `FrameRecord` has an `InputLatency`: the time from the platform receiving the oldest Input Event the frame contains until the render thread finished presenting the frame. It is the key-to-photon or pointer-to-photon latency of that frame, measured with the `Stopwatch` timestamp the platform puts on every Input Event when it receives it. A frame that contains no Input Event, such as an animation frame, has `TimeSpan.Zero`.
+
+```mermaid
+flowchart LR
+    Receive["Platform receives the event<br/>(Stopwatch timestamp)"] --> Dispatch["UI thread dispatches it<br/>Behaviors change Elements"]
+    Dispatch --> Build["UI thread builds the frame packet"]
+    Build --> Present["Render thread presents the frame"]
+    Present --> Latency["InputLatency =<br/>present - oldest receipt"]
+```
+
+When several events arrive before one frame, the frame reports the latency of the oldest, so a burst shows the worst wait a user saw. An event that changes nothing asks for no frame and is not counted toward a later one. Recording a frame allocates nothing.
+
+```csharp
+Span<FrameRecord> frames = stackalloc FrameRecord[64];
+var count = window.Timeline.CopyRecent(frames);
+
+var latencies = new List<double>();
+foreach (var frame in frames[..count])
+{
+    if (frame.InputLatency > TimeSpan.Zero)
+        latencies.Add(frame.InputLatency.TotalMilliseconds);
+}
+
+latencies.Sort();
+Console.WriteLine($"median {latencies[latencies.Count / 2]:F1} ms, worst {latencies[^1]:F1} ms");
+```
+
+CI runs the input latency Scenario (`Gooey.Scenarios.exe --input-latency`), which sends 1,000 key presses and 1,000 pointer moves to a dense 1920 x 1080 window, each followed by the frame it changes, and prints the median and the 99th percentile of each. `eng/Measure-InputLatency.ps1` repeats it in 11 processes, takes the median of the 99th percentiles, and fails when it is more than `inputLatency.pairedTolerance` slower than the base commit on the same machine, or more than the tolerance past the runner's baseline in `eng/performance-baselines.json`. A runner with no baseline yet only gets a warning, so its first runs can record one. Read the 99th percentile first: a median of a few milliseconds with a 99th percentile several times larger means some frames wait for a long layout, a shape or a glyph upload.
+
 ## The Inspector
 
 The Inspector works like the developer tools in Chromium-based browsers such as Brave. It shows the Element tree of a running app, and a **Property Grid** in which you can change an Element's properties and see the result at once.

@@ -30,6 +30,9 @@ public interface IPlatform
     /// <summary>Gets the time source that Animation Clocks read, and that the windows of this platform measure their delays on. The default is <see cref="TimeProvider.System"/>.</summary>
     public TimeProvider Time => TimeProvider.System;
 
+    /// <summary>Gets the double click time, the drag distance and the other thresholds of gestures, which every window of the platform provides in its Environment. The default is <see cref="Input.GestureSettings.Default"/>.</summary>
+    public Input.IGestureSettings Gestures => Input.GestureSettings.Default;
+
     /// <summary>Creates a hidden window on the calling thread.</summary>
     /// <param name="options">The title and client size of the window.</param>
     /// <param name="events">The receiver of the window's events.</param>

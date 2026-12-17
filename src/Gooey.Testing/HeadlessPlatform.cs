@@ -60,6 +60,12 @@ public sealed partial class HeadlessPlatform : IPlatform
     /// <inheritdoc/>
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
+    /// <summary>Gets or sets the thresholds of gestures. The default is <see cref="GestureSettings.Default"/>.</summary>
+    public IGestureSettings Gestures { get; init; } = GestureSettings.Default;
+
+    /// <summary>Gets the shape of the cursor the windows set last, which is <see cref="CursorShape.Arrow"/> until one sets another.</summary>
+    public CursorShape Cursor { get; internal set; }
+
     /// <summary>Gets the time until the earliest delayed request of a window is due, zero when one is due now, or <see langword="null"/> when no window waits for one.</summary>
     public TimeSpan? TimeUntilNextWake
     {
@@ -155,6 +161,14 @@ public sealed partial class HeadlessPlatform : IPlatform
     /// <param name="isPrecise"><see langword="true"/> to send exact pixels, as a trackpad does. The default is <see langword="false"/>.</param>
     public void SendWheel(Point position, float deltaX, float deltaY, KeyModifiers modifiers = KeyModifiers.None, PointerDevice device = PointerDevice.Mouse, bool isPrecise = false) =>
         SendInput(new InputEvent(new WheelInput(position, deltaX, deltaY, device, isPrecise, modifiers, Stopwatch.GetTimestamp())));
+
+    /// <summary>Tells every window that it became the active window, or stopped being it, as an operating system would on the UI thread.</summary>
+    /// <param name="isActive"><see langword="true"/> when the windows are active now.</param>
+    public void SetActive(bool isActive)
+    {
+        foreach (var window in _windows)
+            window.SetActive(isActive);
+    }
 
     /// <summary>Runs one frame for each window that requested one, or whose delayed request is due.</summary>
     public void RunPendingFrames()

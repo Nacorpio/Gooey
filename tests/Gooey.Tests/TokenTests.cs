@@ -98,7 +98,7 @@ public sealed class TokenTests
                 return setup.AddBox(new Rect(0f, 0f, 1f, 1f), Color.Black);
             },
             0);
-        Read(kept!, token, 8);
+        AllocationWarmUp.Run(_ => Read(kept!, token, 1_000));
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         var sum = Read(kept!, token, 10_000);

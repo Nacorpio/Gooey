@@ -88,6 +88,12 @@ public static class GooeyTokens
     /// <summary>The color that fills a destructive action.</summary>
     public static readonly Token<Color> Danger = Registry.Declare("color.danger", Hex("#DC2626"), "The color that fills a destructive action.");
 
+    /// <summary>The danger color while the pointer is over it.</summary>
+    public static readonly Token<Color> DangerHover = Registry.Declare("color.danger-hover", Hex("#B91C1C"), "The danger color while the pointer is over it.");
+
+    /// <summary>The danger color while it is pressed.</summary>
+    public static readonly Token<Color> DangerPressed = Registry.Declare("color.danger-pressed", Hex("#991B1B"), "The danger color while it is pressed.");
+
     /// <summary>The danger color where it is the color of text or an icon, such as an error message.</summary>
     public static readonly Token<Color> DangerText = Registry.Declare("color.danger-text", Hex("#B91C1C"), "The danger color where it is the color of text or an icon, such as an error message.");
 
@@ -114,6 +120,9 @@ public static class GooeyTokens
 
     /// <summary>The face of a disabled control.</summary>
     public static readonly Token<Color> ControlDisabled = Registry.Declare("color.control-disabled", Hex("#F4F4F5"), "The face of a disabled control.");
+
+    /// <summary>No color at all, for a Part that shows what is behind it until a state fills it, such as a ghost button or an unfocused focus ring.</summary>
+    public static readonly Token<Color> Transparent = Registry.Declare("color.transparent", Hex("#00000000"), "No color at all, for a Part that shows what is behind it until a state fills it, such as a ghost button or an unfocused focus ring.");
 
     /// <summary>The color behind selected text.</summary>
     public static readonly Token<Color> Selection = Registry.Declare("color.selection", Hex("#B4D5FE"), "The color behind selected text.");
@@ -264,6 +273,8 @@ public static class GooeyTokens
         Registry.RequireContrast(TextOnAccent, AccentHover);
         Registry.RequireContrast(TextOnAccent, AccentPressed);
         Registry.RequireContrast(TextOnDanger, Danger);
+        Registry.RequireContrast(TextOnDanger, DangerHover);
+        Registry.RequireContrast(TextOnDanger, DangerPressed);
         Registry.RequireContrast(AccentText, Background);
         Registry.RequireContrast(AccentText, Surface);
         Registry.RequireContrast(DangerText, Background);
