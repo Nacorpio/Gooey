@@ -344,12 +344,12 @@ public sealed class FocusNavigationTests
         Focusable(toolbar, 10f);
         Focusable(row, 40f);
         Focusable(row, 50f);
-        for (var i = 0; i < 100; i++)
+        AllocationWarmUp.Run(i =>
         {
             scene.PressKey(Key.Tab);
             scene.PressKey(Key.Right);
             scene.SetActive(i % 2 == 0);
-        }
+        });
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 1000; i++)

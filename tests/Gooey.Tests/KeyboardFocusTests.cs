@@ -341,11 +341,13 @@ public sealed class KeyboardFocusTests
         parent.AddBehavior(new Keys([], "parent") { Quiet = true });
         child.AddBehavior(counting);
         counting.Quiet = true;
-        for (var i = 0; i < 100; i++)
+        var warmRounds = 0;
+        AllocationWarmUp.Run(_ =>
         {
             scene.PressKey(Key.A);
             scene.SendText("a");
-        }
+            warmRounds++;
+        });
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 1000; i++)
@@ -358,7 +360,7 @@ public sealed class KeyboardFocusTests
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         await Assert.That(allocated).IsEqualTo(0L);
-        await Assert.That(counting.Count).IsEqualTo(300 + 5000);
+        await Assert.That(counting.Count).IsEqualTo((3 * warmRounds) + 5000);
     }
 
     /// <summary>Helper: opens a window with a parent and a child.</summary>

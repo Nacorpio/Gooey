@@ -190,11 +190,11 @@ public sealed class ButtonTests
         scene.RenderFrames();
         var first = Center(buttons[100]);
         var second = Center(buttons[101]);
-        for (var i = 0; i < 20; i++)
+        AllocationWarmUp.Run(i =>
         {
             scene.SendPointer(PointerEventKind.Move, i % 2 == 0 ? first : second);
             scene.RenderFrames();
-        }
+        });
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 200; i++)
@@ -212,8 +212,7 @@ public sealed class ButtonTests
     {
         using var scene = new FakeFontScene(new RecordingGpuBackend(), Gooey.Scenarios.ButtonScenario.CreateEnvironment(Family), size: Gooey.Scenarios.ButtonScenario.WindowSize);
         var scenario = new Gooey.Scenarios.ButtonScenario(scene.Window, input => scene.Send(input), scene.RenderFrames);
-        for (var i = 0; i < 600; i++)
-            scenario.HoverNext();
+        AllocationWarmUp.Run(_ => scenario.HoverNext());
 
         var presented = scene.Window.Timeline.FramesPresented;
         var before = GC.GetAllocatedBytesForCurrentThread();

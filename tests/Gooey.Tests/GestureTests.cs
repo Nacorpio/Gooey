@@ -305,7 +305,7 @@ public sealed class GestureTests
         gestures.Clicked += (in GestureInput _) => count++;
         gestures.DragMoved += (in GestureInput _) => count++;
         scene.RenderFrames();
-        Round(scene);
+        AllocationWarmUp.Run(_ => Round(scene));
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 100; i++)
