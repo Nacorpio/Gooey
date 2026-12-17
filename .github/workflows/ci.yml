@@ -150,6 +150,21 @@ jobs:
 
           ./eng/Measure-InputLatency.ps1 @arguments
 
+      # Hovering one of 540 Buttons stays within its Performance Budget and allocates nothing (ADR-0012). Only the first run of a base commit with the Scenario can be compared with.
+      - name: Measure the Button Scenario against the base commit
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          $arguments = @{ Executable = 'artifacts/scenarios/Gooey.Scenarios.exe'; Runner = 'github-windows-2025' }
+          $project = "$env:RUNNER_TEMP/base/scenarios/Gooey.Scenarios/Gooey.Scenarios.csproj"
+          if ((Test-Path $project) -and (Test-Path "$env:RUNNER_TEMP/base/scenarios/Gooey.Scenarios/ButtonRun.cs")) {
+            dotnet publish $project --configuration Release --runtime win-x64 --output artifacts/base-button-scenarios
+            if ($LASTEXITCODE -ne 0) { throw "Publishing the Scenarios of the base commit failed." }
+            $arguments.BaseExecutable = 'artifacts/base-button-scenarios/Gooey.Scenarios.exe'
+          }
+
+          ./eng/Measure-Button.ps1 @arguments
+
       # Restyling 5,000 stateful Boxes allocates nothing on the UI thread or the render thread (ADR-0005); the Scenario exits with 1 when it does.
       - name: Check that restyling allocates nothing
         if: success() || failure()

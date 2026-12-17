@@ -4,7 +4,7 @@ using Gooey.Testing;
 
 namespace Gooey.Scenarios;
 
-/// <summary>Runs the Button Scenario and checks that hovering a dense screen of Buttons stays within its Performance Budget and allocates nothing (ADR-0012).</summary>
+/// <summary>Runs the Button Scenario and checks that hovering a dense screen of Buttons allocates nothing, and reports the frame time that eng/Measure-Button.ps1 judges against the Performance Budget (ADR-0012).</summary>
 public static class ButtonRun
 {
     /// <summary>The frames that are not measured, which rasterize the glyphs, build the tables and grow the buffers.</summary>
@@ -13,12 +13,9 @@ public static class ButtonRun
     /// <summary>The frames that are measured.</summary>
     private const int MeasuredFrames = 1000;
 
-    /// <summary>The Performance Budget: the 99th percentile of the time the UI thread and the render thread take for a frame, in milliseconds.</summary>
-    private const double BudgetMilliseconds = 8.0;
-
     /// <summary>Runs the Scenario in a headless window of Direct3D 12.</summary>
     /// <param name="useWarp">Whether to render on the WARP software adapter.</param>
-    /// <returns>The exit code: <c>0</c> when every move presented a frame, no frame allocated and the 99th percentile is within the budget.</returns>
+    /// <returns>The exit code: <c>0</c> when every move presented a frame, and no frame allocated.</returns>
     [SupportedOSPlatform("windows10.0.19045")]
     public static int Run(bool useWarp)
     {
@@ -63,12 +60,6 @@ public static class ButtonRun
         if (bytes != 0)
         {
             Console.Error.WriteLine($"The frames allocated {bytes} bytes; a Button must allocate nothing once mounted.");
-            failures++;
-        }
-
-        if (p99 > BudgetMilliseconds)
-        {
-            Console.Error.WriteLine($"The 99th percentile frame time of {p99:F3} ms is over the budget of {BudgetMilliseconds:F1} ms.");
             failures++;
         }
 
