@@ -76,6 +76,15 @@
     "pairedTolerance": 0.25,
     "baselines": {}
   },
+  "button": {
+    "description": "99th percentile frame time of the Button Scenario (ADR-0012): the pointer moves onto the next of 540 Buttons of the Gooey Theme in a dense 1920 x 1080 window, 1,000 moves after 1,100 warm-up moves, and the time the UI thread and the render thread take for each frame. Run by the Scenarios app with --button, which also fails on any allocated byte, or on a move that presents no frame. It has no script yet and no recorded baseline: it needs Windows.",
+    "budgetMilliseconds": 8,
+    "tolerance": 0.25,
+    "pairedTolerance": 0.25,
+    "allocatedBytes": 0,
+    "allocatedBytesReason": "A Button changes the fill of its face and the color of its label when the state changes, and both are written in place, so hovering allocates nothing once the Buttons are mounted.",
+    "baselines": {}
+  },
   "layout": {
     "description": "Mean time of one frame that lays out a dense tree again, in microseconds, and the bytes it allocates (ADR-0012). Measured by the BenchmarkDotNet benchmarks of benchmarks/Gooey.Benchmarks with eng/Measure-Layout.ps1, over fake monospace fonts and a backend that draws nothing, so that layout is measured and not DirectWrite or a GPU. Each baseline is the median of the means of the counted rounds. HitTestBenchmarks.HitTest (64 hit tests in a dense tree of 5,000 nested, clipped Elements) and DispatchBenchmarks.Move (64 pointer moves through Interceptors and Behaviors) were added with core-framework ticket 57 and are held to the zero-byte gate below, but have no timing baseline yet: record it from the first CI runs on github-windows-2025, which the script prints.",
     "tolerance": 0.25,

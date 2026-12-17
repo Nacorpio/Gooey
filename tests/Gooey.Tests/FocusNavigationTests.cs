@@ -217,7 +217,7 @@ public sealed class FocusNavigationTests
         await Assert.That(textAfterPress).IsEqualTo((true, true));
     }
 
-    /// <summary>Checks that the Styler gets Focused only while the ring shows, and InactiveWindow while the window is not active, with focus kept.</summary>
+    /// <summary>Checks that the Styler gets Focused and FocusVisible while the ring shows, and InactiveWindow while the window is not active, with focus kept.</summary>
     [Test]
     public async Task An_inactive_window_keeps_focus_and_sets_the_inactive_window_state_until_it_is_activated()
     {
@@ -234,10 +234,10 @@ public sealed class FocusNavigationTests
         var reactivated = styler.State;
         scene.Window.ClearFocus();
 
-        await Assert.That(focused).IsEqualTo(InteractionState.Focused);
-        await Assert.That(inactive).IsEqualTo(InteractionState.Focused | InteractionState.InactiveWindow);
+        await Assert.That(focused).IsEqualTo(InteractionState.Focused | InteractionState.FocusVisible);
+        await Assert.That(inactive).IsEqualTo(InteractionState.Focused | InteractionState.FocusVisible | InteractionState.InactiveWindow);
         await Assert.That(stillFocused).IsTrue();
-        await Assert.That(reactivated).IsEqualTo(InteractionState.Focused);
+        await Assert.That(reactivated).IsEqualTo(InteractionState.Focused | InteractionState.FocusVisible);
         await Assert.That(styler.State).IsEqualTo(InteractionState.Idle);
         await Assert.That(scene.Window.IsActive).IsTrue();
     }
@@ -253,7 +253,7 @@ public sealed class FocusNavigationTests
         scene.SetActive(false);
         control.Focus();
 
-        await Assert.That(styler.State).IsEqualTo(InteractionState.InactiveWindow);
+        await Assert.That(styler.State).IsEqualTo(InteractionState.Focused | InteractionState.InactiveWindow);
     }
 
     /// <summary>Checks that deactivating the window cancels the pointer capture, so a press that cannot be released ends.</summary>

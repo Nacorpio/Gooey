@@ -35,7 +35,7 @@ namespace Gooey;
 public sealed class PartStyle
 {
     /// <summary>The number of values a property can have: one for the idle Style and one for each state.</summary>
-    private const int Slots = 6;
+    private const int Slots = 7;
 
     /// <summary>The states in the order they win, from the highest priority down.</summary>
     private static readonly InteractionState[] _priority =
@@ -43,6 +43,7 @@ public sealed class PartStyle
         InteractionState.Disabled,
         InteractionState.Pressed,
         InteractionState.Hover,
+        InteractionState.FocusVisible,
         InteractionState.Focused,
         InteractionState.InactiveWindow,
     ];
@@ -350,6 +351,7 @@ public sealed class PartStyle
         InteractionState.Focused => 3,
         InteractionState.Disabled => 4,
         InteractionState.InactiveWindow => 5,
+        InteractionState.FocusVisible => 6,
         _ => throw new ArgumentException($"A Style is set for Idle or for one state, and {state} is more than one.", nameof(state)),
     };
 

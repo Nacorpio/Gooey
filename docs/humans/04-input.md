@@ -129,14 +129,14 @@ window.FocusChanged += (Window _, in FocusChange change) => Log(change.Previous,
 button.Blur();                        // window.ClearFocus() clears whatever has it.
 ```
 
-`FocusChanged` is a delegate with a struct argument, so raising it allocates nothing. A Behavior that implements `IFocusObserver` is told when its own Element gains or loses focus. `AddFocusable` does both steps for the usual case: it makes the Element focusable and attaches a `Focusable` Behavior that sets `InteractionState.Focused` on a `PartStyler`.
+`FocusChanged` is a delegate with a struct argument, so raising it allocates nothing. A Behavior that implements `IFocusObserver` is told when its own Element gains or loses focus. `AddFocusable` does both steps for the usual case: it makes the Element focusable and attaches a `Focusable` Behavior that sets `InteractionState.Focused` and `InteractionState.FocusVisible` on a `PartStyler`.
 
 The focus ring is a Part, not code. A Part Style has no outline, so the ring is a Box that sits behind the control and is larger by the ring width, and whose Part Style fills with `color.focus-ring` in the Focused state. Setting the state writes one property of one Element, as for hover, and nothing runs per frame.
 
 ```csharp
 static readonly PartStyle FocusRing = PartStyle.Create("Button.FocusRing")
     .WithFill(GooeyTokens.Background)                          // Idle: blends into what is behind it.
-    .WithFill(InteractionState.Focused, GooeyTokens.FocusRing);
+    .WithFill(InteractionState.FocusVisible, GooeyTokens.FocusRing);
 
 var ring = setup.AddBox(new Rect(0f, 0f, 120f + 4f, 32f + 4f), Color.Black);
 var control = ring.AddBox(new Rect(2f, 2f, 120f, 32f), Color.White);   // 2 is size.focus-ring-width.
@@ -194,7 +194,7 @@ public static Box Dialog(ComponentSetup setup)
 }
 ```
 
-The focus ring follows how the user is working. It shows after a key was pressed, and it hides after a pointer press, because a mouse user does not need to be told what they clicked. An Element that takes text, marked with `AcceptsText`, always shows it, because the user types into it. A `Focusable` Behavior sets `InteractionState.Focused` only while the ring shows, and `Window.IsFocusVisible` tells the same. A custom Behavior implements `IFocusObserver.OnFocusVisibleChanged` to follow it.
+The focus ring follows how the user is working. It shows after a key was pressed, and it hides after a pointer press, because a mouse user does not need to be told what they clicked. An Element that takes text, marked with `AcceptsText`, always shows it, because the user types into it. A `Focusable` Behavior sets `InteractionState.Focused` while the Element has focus and `InteractionState.FocusVisible` with it only while the ring shows, and `Window.IsFocusVisible` tells the same. A custom Behavior implements `IFocusObserver.OnFocusVisibleChanged` to follow it.
 
 The window tells when it is the active window. On Windows the platform window forwards `WM_ACTIVATE` and `WM_NCACTIVATE` to `IPlatformWindowEvents.OnActivationChanged`, and a headless test calls `SetActive`. Deactivating the window cancels the pointer capture, so a Behavior that began a press gets a `Cancel` report. The focused Element keeps focus. A `Focusable` sets `InteractionState.InactiveWindow` on its Styler, and clears it when the window is activated; `IFocusObserver.OnWindowActiveChanged` lets a Behavior of your own do the same. `InteractionState.Disabled` follows `IsEnabled` in the same way: `PointerStateBehavior` and `Focusable` implement `IEnabledObserver`, and disabling an Element tells those of every Element inside it.
 
