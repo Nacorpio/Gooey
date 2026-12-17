@@ -15,6 +15,26 @@ if (args.Contains("--styles"))
 if (args.Contains("--button"))
     return ButtonRun.Run(!args.Contains("--hardware"));
 
+if (args.Contains("--icon-button"))
+{
+    return DenseRun.Run(!args.Contains("--hardware"), IconButtonScenario.WindowSize, IconButtonScenario.CreateEnvironment(), static (window, send, render) =>
+    {
+        var scenario = new IconButtonScenario(window, send, render);
+
+        return scenario.HoverNext;
+    }, "an Icon Button");
+}
+
+if (args.Contains("--toggle"))
+{
+    return DenseRun.Run(!args.Contains("--hardware"), ToggleScenario.WindowSize, ToggleScenario.CreateEnvironment(), static (window, send, render) =>
+    {
+        var scenario = new ToggleScenario(window, send, render);
+
+        return scenario.ClickNext;
+    }, "a Checkbox, a Switch or a Toggle Button");
+}
+
 if (args.Contains("--input-latency"))
     return InputLatencyRun.Run(!args.Contains("--hardware"));
 

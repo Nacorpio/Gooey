@@ -21,3 +21,4 @@
 *.exe binary
 *.nupkg binary
 *.snk binary
+*.ttf binary

@@ -17,4 +17,16 @@ public enum AutomationRole : byte
 
     /// <summary>The Element is a link that goes somewhere when it is invoked.</summary>
     Link,
+
+    /// <summary>The Element is a picture, such as an icon that carries meaning alone.</summary>
+    Image,
+
+    /// <summary>The Element is a button that is pressed or not, and stays so until it is invoked again.</summary>
+    ToggleButton,
+
+    /// <summary>The Element is a box that is checked, unchecked or, for some, mixed.</summary>
+    Checkbox,
+
+    /// <summary>The Element is a switch that is on or off.</summary>
+    Switch,
 }

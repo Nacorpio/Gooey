@@ -47,6 +47,15 @@ public static class Button
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(props);
 
+        return Build(setup, props).Ring;
+    }
+
+    /// <summary>Adds the Elements of a Button, and gives the Behavior and the Stylers a Component built on the Button needs.</summary>
+    /// <param name="setup">Adds the Elements of the Component and registers its cleanup.</param>
+    /// <param name="props">The values the caller gives the Button.</param>
+    /// <returns>The parts of the Button.</returns>
+    internal static Built Build(ComponentSetup setup, ButtonProps props)
+    {
         var ringWidth = setup.Read(GooeyTokens.SizeFocusRingWidth);
         var iconSize = setup.Read(GooeyTokens.SizeIcon);
 
@@ -56,27 +65,35 @@ public static class Button
         var face = ring.AddBox(default, Color.Black);
         Element faceElement = face;
 
-        if (props.Icon is { } icon)
+        var ringStyler = setup.Style(ring, ButtonParts.FocusRing);
+        var faceStyler = setup.Style(face, ButtonParts.Root, props.Variant);
+        var stateful = new List<PartStyler>(3) { faceStyler };
+
+        if (props.Icon is not null || props.IconName is not null)
         {
             var slot = faceElement.AddGroup();
             slot.Layout = new FlexLayout { Alignment = LayoutAlignment.Center, Justification = LayoutDistribution.Center };
             slot.SetLayoutValue(FlexLayout.MinWidth, iconSize);
             slot.SetLayoutValue(FlexLayout.MinHeight, iconSize);
-            icon(slot);
+            props.Icon?.Invoke(slot);
+            if (props.IconName is { } iconName)
+                stateful.Add(Icon.AddGlyph(setup, slot, iconName, iconSize, ButtonParts.Glyph, props.Variant));
         }
 
-        var label = face.AddText(default, props.Label, setup.Read(GooeyTokens.FontBody), Color.Black);
+        var hasLabel = props.Label.Length > 0;
+        if (hasLabel)
+        {
+            var label = face.AddText(default, props.Label, setup.Read(GooeyTokens.FontBody), Color.Black);
+            stateful.Add(setup.Style(label, ButtonParts.Label, props.Variant));
+        }
 
-        var ringStyler = setup.Style(ring, ButtonParts.FocusRing);
-        var faceStyler = setup.Style(face, ButtonParts.Root, props.Variant);
-        var labelStyler = setup.Style(label, ButtonParts.Label, props.Variant);
-
-        var metrics = new Metrics(face, setup.Watch(GooeyTokens.SizeControlHeight), setup.Watch(GooeyTokens.SizeHitTargetMinimum), setup.Watch(GooeyTokens.Space3), setup.Watch(GooeyTokens.Space1));
+        var metrics = new Metrics(face, hasLabel, setup.Watch(GooeyTokens.SizeControlHeight), setup.Watch(GooeyTokens.SizeHitTargetMinimum), setup.Watch(GooeyTokens.Space3), setup.Watch(GooeyTokens.Space1));
         metrics.Follow(ring);
 
-        ring.AddHoverable(faceStyler, labelStyler);
-        var pressable = ring.AddPressable(faceStyler, labelStyler);
-        ring.AddBehavior(new Focusable([ringStyler, faceStyler, labelStyler]));
+        var stylers = stateful.ToArray();
+        ring.AddHoverable(stylers);
+        var pressable = ring.AddPressable(stylers);
+        ring.AddBehavior(new Focusable([ringStyler, .. stylers]));
 
         pressable.Role = AutomationRole.Button;
         pressable.Name = props.Name ?? props.Label;
@@ -94,19 +111,28 @@ public static class Button
 
         var initial = props.InitialState & ~InteractionState.Disabled;
         ringStyler.State |= initial & (InteractionState.Focused | InteractionState.FocusVisible | InteractionState.InactiveWindow);
-        faceStyler.State |= initial;
-        labelStyler.State |= initial;
+        foreach (var styler in stylers)
+            styler.State |= initial;
         if (props.IsDisabled || (props.InitialState & InteractionState.Disabled) != 0)
             ((Element)ring).IsEnabled = false;
 
-        return ring;
+        return new Built(ring, pressable, stylers);
     }
+
+    /// <summary>What a Button is made of, for a Component built on it, such as a Toggle Button.</summary>
+    /// <param name="Ring">The outermost Element, the focus ring.</param>
+    /// <param name="Pressable">The Behavior that invokes the Button.</param>
+    /// <param name="Stylers">The Stylers of the face, the glyph and the label, in that order, without the ones the Button has none of.</param>
+    internal sealed record Built(Box Ring, Pressable Pressable, PartStyler[] Stylers);
 
     /// <summary>Sizes the face and its content from the Tokens, again when the Density or the Theme changes them.</summary>
     private sealed class Metrics
     {
         /// <summary>The face.</summary>
         private readonly Box _face;
+
+        /// <summary>Whether the Button has a label; without one the face is a square that holds an icon.</summary>
+        private readonly bool _hasLabel;
 
         /// <summary>The height of a control.</summary>
         private readonly Signal<float> _height;
@@ -122,13 +148,15 @@ public static class Button
 
         /// <summary>Creates the sizing of a face, and applies it.</summary>
         /// <param name="face">The face.</param>
+        /// <param name="hasLabel">Whether the Button has a label.</param>
         /// <param name="height">The height of a control.</param>
         /// <param name="minimum">The least height and width of anything that takes input.</param>
         /// <param name="padding">The room between the edge of the face and its content.</param>
         /// <param name="gap">The room between the icon and the label.</param>
-        public Metrics(Box face, Signal<float> height, Signal<float> minimum, Signal<float> padding, Signal<float> gap)
+        public Metrics(Box face, bool hasLabel, Signal<float> height, Signal<float> minimum, Signal<float> padding, Signal<float> gap)
         {
             _face = face;
+            _hasLabel = hasLabel;
             _height = height;
             _minimum = minimum;
             _padding = padding;
@@ -149,12 +177,13 @@ public static class Button
         private void Apply()
         {
             var minimum = _minimum.Value;
-            _face.Bounds = new Rect(0f, 0f, 0f, Math.Max(_height.Value, minimum));
-            ((Element)_face).SetLayoutValue(FlexLayout.MinWidth, minimum);
+            var height = Math.Max(_height.Value, minimum);
+            _face.Bounds = new Rect(0f, 0f, 0f, height);
+            ((Element)_face).SetLayoutValue(FlexLayout.MinWidth, _hasLabel ? minimum : height);
             _face.Layout = new FlexLayout
             {
                 ColumnGap = _gap.Value,
-                Padding = new LayoutInsets(_padding.Value, 0f, _padding.Value, 0f),
+                Padding = _hasLabel ? new LayoutInsets(_padding.Value, 0f, _padding.Value, 0f) : default,
                 Alignment = LayoutAlignment.Center,
                 Justification = LayoutDistribution.Center,
             };

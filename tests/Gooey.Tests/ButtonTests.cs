@@ -136,7 +136,7 @@ public sealed class ButtonTests
         await Assert.That(props.Automation).IsEqualTo(new AutomationDeclaration(AutomationRole.Button, "Delete file", AutomationStates.Disabled));
         await Assert.That(new ButtonProps("Save").Automation).IsEqualTo(new AutomationDeclaration(AutomationRole.Button, "Save", AutomationStates.None));
         await Assert.That(string.Join(",", ButtonParts.Transitions.Select(static transition => $"{transition.Part}:{transition.Property}:{transition.Duration.Name}")))
-            .IsEqualTo("Button.Root:fill:motion.fast,Button.Label:text-color:motion.fast,Button.FocusRing:fill:motion.fast");
+            .IsEqualTo("Button.Root:fill:motion.fast,Button.Label:text-color:motion.fast,Button.FocusRing:fill:motion.fast,Button.Glyph:text-color:motion.fast");
     }
 
     /// <summary>Checks that the icon Slot sits before the label, which is on the left for left-to-right and on the right for right-to-left.</summary>

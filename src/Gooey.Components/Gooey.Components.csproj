@@ -12,6 +12,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The names of the Lucide icons and their code points, read by the default icon set. -->
+    <EmbeddedResource Include="Fonts\lucide-names.txt" LogicalName="Gooey.Components.lucide-names.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Lucide icon font (ISC license) is copied beside the app, where Icon registers it with the font system. -->
+    <Content Include="Fonts\lucide.ttf;Fonts\LICENSE-lucide.txt" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Fonts" PackageCopyToOutput="true" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Gooey\Gooey.csproj" />
     <!-- Generates the registry entries of the Commands declared here; this assembly never references the generators at run time. -->
     <ProjectReference Include="..\Gooey.Generators\Gooey.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
