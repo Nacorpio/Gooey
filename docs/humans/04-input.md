@@ -48,7 +48,7 @@ var element = window.HitTest(new Point(120f, 40f));   // The Element the user se
 glass.IsHitTestable = false;   // A shadow or a label lets input through to what is below it.
 ```
 
-An Element with `IsHitTestable` set to `false` is passed over, and the Elements inside it are still hit where they are. A transparent Element that takes input is hit like any other. Because the answer comes from the last frame that was drawn, it matches what the user sees: an Element that was added since is hit from the frame that draws it, and one that was removed is not hit at once. Hit testing walks an array of integers and allocates nothing; Behaviors and Interceptors (the route of the diagram above) come next and are not built yet.
+An Element with `IsHitTestable` set to `false` is passed over, and the Elements inside it are still hit where they are. A transparent Element that takes input is hit like any other. Because the answer comes from the last frame that was drawn, it matches what the user sees: an Element that was added since is hit from the frame that draws it, and one that was removed is not hit at once. Hit testing walks an array of integers and allocates nothing. What happens to the Element it finds is the route of the diagram above, described next.
 
 In a test, `HeadlessWindow.SendPointer` gives the window the same reports a platform would, and `window.PointerTarget` says what the last report was over.
 
@@ -96,10 +96,12 @@ field.Intercept<KeyInput>(static (in KeyInput key, ref InputContext context) =>
 
 public sealed class Types : KeyBehavior
 {
+    private readonly StringBuilder _typed = new();
+
     protected override void OnKey(in KeyInput key, ref InputContext context)
     {
         if (key.Kind == KeyEventKind.Character)
-            Append(key.Character);   // A System.Text.Rune.
+            _typed.Append(key.Character);   // A System.Text.Rune.
     }
 }
 ```
@@ -152,7 +154,7 @@ A Command is a named intent, such as `message.send`, independent of the input th
 [Command("message.send", Risk = CommandRisk.Destructive)]
 public sealed partial record SendMessage(string? Text = null);
 
-// An Interceptor that blocks presses while offline. Only pointer reports exist so far; key presses arrive with the keyboard.
+// An Interceptor that blocks presses while offline.
 composer.Intercept<PointerInput>(static (in PointerInput pointer, ref InputContext context) =>
 {
     if (pointer.Kind == PointerEventKind.Press && !(context.Environment.TryGet<Connection>(out var link) && link.IsOnline))
@@ -164,7 +166,7 @@ The Command declaration and the registry exist today. The source generator gives
 
 ```csharp
 var registry = new CommandRegistry();
-registry.Register<SendMessage>(command => composer.Send(command.Text));
+registry.Register<SendMessage>(command => chat.Send(command.Text));
 
 // How a Key Binding, the command palette or an Agent reaches the same handler.
 registry.Invoke("message.send", new(new Dictionary<string, object?> { ["Text"] = "Hello" }));
@@ -291,3 +293,22 @@ list.AddBehavior(new MyScrolling());
 ```
 
 Shift turns a vertical distance into a horizontal one, and Ctrl leaves the event to other Behaviors, which can zoom. Tests send wheel events with `SendWheel` on `HeadlessWindow` and `HeadlessPlatform`. Scrolling a virtualized list of 100,000 items by wheel allocates nothing per frame.
+
+## How CI holds the input budgets
+
+The allocation rules above are gates, not intentions. The `performance` job of CI runs three checks (ADR-0012):
+
+- **Hit-test and dispatch benchmarks.** `HitTestBenchmarks.HitTest` tests 64 points in a tree of 5,000 nested, clipped Elements, and `DispatchBenchmarks.Move` sends 64 pointer moves through Interceptors and Behaviors on that tree. Both must allocate 0 bytes, like every layout benchmark, and are judged for time against `eng/performance-baselines.json` and against the base commit.
+- **The Chat List scroll Scenario.** `Gooey.Scenarios.exe --chat-scroll` scrolls a virtualized list of 100,000 messages by wheel and by pointer movement. It fails when any step allocates a byte on the UI thread or the render thread.
+- **Idle input.** The same Scenario runs steps without any input. It fails when one presents a frame or allocates.
+
+```mermaid
+flowchart LR
+    Warm["Warm-up steps<br/>build rows, grow buffers"] --> Wheel["Wheel down and up<br/>every step presents a frame"]
+    Wheel --> Move["Pointer sweep<br/>hover changes present frames"]
+    Move --> Idle["Idle steps<br/>no frame, no bytes"]
+    Wheel --> Gate{"0 bytes<br/>in every step?"}
+    Move --> Gate
+    Idle --> Gate
+    Gate -- no --> Fail["Exit code 1, CI fails"]
+```

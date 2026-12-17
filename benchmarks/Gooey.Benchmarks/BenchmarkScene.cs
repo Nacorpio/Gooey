@@ -28,6 +28,9 @@ public sealed class BenchmarkScene : IDisposable
         Window.Flush();
     }
 
+    /// <inheritdoc cref="HeadlessPlatform.SendPointer"/>
+    public void SendPointer(Gooey.Input.PointerEventKind kind, Point position) => _platform.SendPointer(kind, position);
+
     /// <inheritdoc/>
     public void Dispose() => Window.Dispose();
 
