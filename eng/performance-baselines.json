@@ -95,7 +95,19 @@
     "pairedTolerance": 0.25,
     "allocatedBytes": 0,
     "allocatedBytesReason": "A Button changes the fill of its face and the color of its label when the state changes, and both are written in place, so hovering allocates nothing once the Buttons are mounted.",
-    "baselines": {}
+    "baselines": {
+      "github-windows-2025": {
+        "milliseconds": 1.84,
+        "tolerance": 0.5,
+        "recorded": "2026-12-17",
+        "commit": "6750d2a",
+        "adapter": "WARP",
+        "machine": {
+          "runner": "GitHub-hosted windows-2025, image win25-vs2026 20261213.340.1, no GPU, so Direct3D 12 falls back to the WARP software adapter"
+        },
+        "notes": "The mean of the medians of three CI runs of pull request 23: 2.172 ms (commit 5d56b23), 1.823 and 1.538 ms (commit 6750d2a). Single runs ranged from 1.5 to 2.6 ms, so the tolerance is wide, and three measurements are a thin baseline. The budget of 8 ms is a placeholder that this baseline shows to be loose: tighten it once more runs agree."
+      }
+    }
   },
   "layout": {
     "description": "Mean time of one frame that lays out a dense tree again, in microseconds, and the bytes it allocates (ADR-0012). Measured by the BenchmarkDotNet benchmarks of benchmarks/Gooey.Benchmarks with eng/Measure-Layout.ps1, over fake monospace fonts and a backend that draws nothing, so that layout is measured and not DirectWrite or a GPU. Each baseline is the median of the means of the counted rounds. HitTestBenchmarks.HitTest (64 hit tests in a dense tree of 5,000 nested, clipped Elements) and DispatchBenchmarks.Move (64 pointer moves through Interceptors and Behaviors) were added with core-framework ticket 57 and are held to the zero-byte gate below.",
