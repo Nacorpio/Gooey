@@ -243,7 +243,7 @@ Values are resolved when a Text is created and when a value above it changes: se
 
 ## Example
 
-A Button of the Gooey Theme, in the `danger` Style Variant, that runs a Command. `ButtonVariants` lists the Variants, so a typo does not compile, and a Theme that inherits from the Gooey Theme restyles them by setting Tokens (see [12 Built-in Components](12-built-in-components.md)).
+A Button of the Gooey Theme, in the `danger` Style Variant, that runs a Command. `ButtonVariants` lists the Variants, so a typo does not compile, and a Theme that inherits from the Gooey Theme restyles them by setting Tokens (see [12 Built-in Components](12-built-in-components.md)). A Style Variant can also be the value of a control: `Toggleable` sets the Variant `ToggleVariants.Checked` or `Mixed` on the Stylers of a Checkbox or a Switch as its Signal changes, so a Part Style declares what a box looks like when it is on next to what it looks like when it is hovered.
 
 ```csharp
 var theme = GooeyTheme.Theme.Derive().With(GooeyTokens.Accent, CssColor.ParseColor("#2E7D32")).With(GooeyTokens.RadiusMd, 10f);
@@ -284,7 +284,7 @@ The Gooey Theme is data: its colors are a JSON file in the package, loaded by th
 | --- | --- | --- |
 | Color roles | `color.` | `background`, `surface`, `surface-raised`, `overlay`, `border`, `border-strong`, the `text` family, `accent` with `-hover`, `-pressed`, `-subtle` and `-text`, `danger`, `success` and `warning` with their `-text` colors, `control` with its states, `selection` and `focus-ring`. |
 | Spacing | `space.` | A scale from `space.0` to `space.8`, in pixels, for the normal Density. |
-| Sizes | `size.` | Control height, the hit target minimum, icon size, border width and focus ring width. |
+| Sizes | `size.` | Control height, the hit target minimum, icon size, the sizes of a checkbox and a switch, border width and focus ring width. |
 | Radii | `radius.` | `none`, `sm`, `md`, `lg` and `full`. |
 | Type ramp | `font.` | `caption`, `body`, `subtitle`, `title`, `heading`, `mono` and `icon`, the icon font that a Theme can replace to change the icon set. |
 | Elevation | `elevation.` | `low`, `medium` and `high`, each with an offset, a blur and a color. |

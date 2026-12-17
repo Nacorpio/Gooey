@@ -19,7 +19,7 @@ namespace Gooey.Components;
 /// var button = window.Mount(Button.Create, props);
 /// </code>
 /// </example>
-/// <param name="Label">The text of the Button.</param>
+/// <param name="Label">The text of the Button, which may be empty for a Button that holds only an icon, which then needs a <see cref="Name"/>.</param>
 public sealed record ButtonProps(string Label)
 {
     /// <summary>Gets the Style Variant of the Button. The default is <see cref="ButtonVariants.Secondary"/>.</summary>
@@ -28,6 +28,10 @@ public sealed record ButtonProps(string Label)
     /// <summary>Gets what fills the icon Slot before the label, which receives the Element of the Slot, or <see langword="null"/> for no icon. The default is <see langword="null"/>.</summary>
     /// <remarks>It runs while the Button is mounted, and adds any Element to the Slot, such as an <c>Image</c> or the glyph of the icon font.</remarks>
     public Action<Element>? Icon { get; init; }
+
+    /// <summary>Gets the name of an icon, from the icon set, that fills the icon Slot in the color of the label, or <see langword="null"/> for none. The default is <see langword="null"/>.</summary>
+    /// <remarks>The glyph follows every state and Style Variant of the Button, which an Element added by <see cref="Icon"/> does not. With an empty label, the Button is a square that holds only the icon, as <see cref="IconButton"/> is.</remarks>
+    public string? IconName { get; init; }
 
     /// <summary>Gets the Command that runs when the Button is invoked, or <see langword="null"/> for none. The default is <see langword="null"/>.</summary>
     public CommandInvocation? OnInvoke { get; init; }

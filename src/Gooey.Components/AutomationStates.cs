@@ -15,4 +15,10 @@ public enum AutomationStates : byte
 
     /// <summary>The Element has keyboard focus.</summary>
     Focused = 4,
+
+    /// <summary>The Element is on: a Toggle Button is pressed in, a Checkbox is checked, a Switch is on.</summary>
+    Checked = 8,
+
+    /// <summary>The Element is neither checked nor unchecked, as a Checkbox is when it stands for a group of which only some are checked.</summary>
+    Mixed = 16,
 }

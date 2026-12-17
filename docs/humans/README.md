@@ -21,7 +21,7 @@ Diagrams use [Mermaid](https://mermaid.js.org/), which GitHub, Visual Studio Cod
 | [09 Extending Gooey](09-extending-gooey.md) | Every place where you can replace or override Gooey's behavior |
 | [10 Developer tools](10-developer-tools.md) | Hot Reload, the Inspector and its Property Grid, and the Element Reviewer |
 | [11 Markdown parsing](11-markdown-parsing.md) | How the Markdown Parser reads streaming text and re-parses only the open block |
-| [12 Built-in Components](12-built-in-components.md) | The Button, and the public Behaviors Pressable, Hoverable and Focusable that every built-in Component is made of |
+| [12 Built-in Components](12-built-in-components.md) | The Button, Icon, Icon Button, Toggle Button, Checkbox and Switch, and the public Behaviors Pressable, Hoverable, Toggleable and Focusable that they are made of |
 
 ## Three ideas to keep in mind
 

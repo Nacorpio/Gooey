@@ -78,6 +78,10 @@ public sealed class Pressable : Behavior, IEnabledObserver, IFocusObserver
     /// <summary>Occurs when the Element is invoked by the pointer, Enter, Space or <see cref="Invoke"/>.</summary>
     public event Action? Invoked;
 
+    /// <summary>Gets or sets whether Enter invokes the Element. The default is <see langword="true"/>.</summary>
+    /// <remarks>A Checkbox and a Switch set it to <see langword="false"/>, as native ones are toggled by Space only, so Enter reaches a default button or a form.</remarks>
+    public bool InvokesOnEnter { get; set; } = true;
+
     /// <summary>Gets or sets what the Element is for the Automation Tree. The default is <see cref="AutomationRole.Button"/>.</summary>
     public AutomationRole Role { get; set; } = AutomationRole.Button;
 
@@ -228,14 +232,14 @@ public sealed class Pressable : Behavior, IEnabledObserver, IFocusObserver
 
         switch (key.Key)
         {
-            case Key.Enter when key.Kind == KeyEventKind.Down:
+            case Key.Enter when InvokesOnEnter && key.Kind == KeyEventKind.Down:
                 context.Handle();
                 _isEnterDown = true;
                 if (!key.IsRepeat)
                     Invoke();
 
                 break;
-            case Key.Enter when key.Kind == KeyEventKind.Up && _isEnterDown:
+            case Key.Enter when InvokesOnEnter && key.Kind == KeyEventKind.Up && _isEnterDown:
                 context.Handle();
                 _isEnterDown = false;
 

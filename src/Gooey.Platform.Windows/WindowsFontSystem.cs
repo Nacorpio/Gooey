@@ -19,6 +19,10 @@ namespace Gooey.Platform.Windows;
 /// UI threads may share it, and it keeps each family it has found, so a family is looked up once per process.
 /// </para>
 /// <para>
+/// A family the system collection lacks is looked up in <see cref="FontFiles"/>, so a package can ship a font file
+/// instead of installing it.
+/// </para>
+/// <para>
 /// A face is a color font when its <c>COLR</c> table layers color glyphs (version 0, with a <c>CPAL</c> table), as Segoe
 /// UI Emoji does. Fonts that keep color glyphs only as bitmaps, SVG or <c>COLR</c> version 1 paint graphs are not. The ink
 /// of a color glyph holds its layers, which are what is drawn, also where the font has a version 1 paint for it too.
@@ -70,10 +74,12 @@ public sealed unsafe class WindowsFontSystem : IFontSystem
 
         lock (_gate)
         {
-            if (!_faces.TryGetValue(family, out face))
+            if (!_faces.TryGetValue(family, out face) || (face is null && FontFiles.TryGet(family, out _)))
             {
-                face = FindFile(family) is { } file ? Load(family, file) : null;
-                _faces.Add(family, face);
+                // An installed family wins over a registered file, and a file registered after a miss is still found.
+                var file = FindFile(family) ?? (FontFiles.TryGet(family, out var registered) ? registered : null);
+                face = file is { } found ? Load(family, found) : null;
+                _faces[family] = face;
             }
 
             return face is not null;

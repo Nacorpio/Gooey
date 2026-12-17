@@ -3,10 +3,11 @@ namespace Gooey.Components;
 /// <summary>The Parts of a <see cref="Button"/>, the Part Styles that style them and the Transitions between their states.</summary>
 /// <remarks>
 /// <para>
-/// A Button has three Parts, each an Element. <see cref="FocusRing"/> is the outermost Box and is the focus ring, which
+/// A Button has four Parts, each an Element. <see cref="FocusRing"/> is the outermost Box and is the focus ring, which
 /// is filled with <c>color.focus-ring</c> in <see cref="InteractionState.FocusVisible"/> only, so a click shows no ring
 /// and keyboard navigation does. <see cref="Root"/> is the face inside it, and <see cref="Label"/> is the text. The
-/// optional icon sits in a Slot before the label and has no Style of its own.
+/// optional icon sits in a Slot before the label, which has no Style of its own; the glyph of an icon named by
+/// <see cref="ButtonProps.IconName"/> is the Part <see cref="Glyph"/>.
 /// </para>
 /// <para>
 /// <see cref="Root"/> and <see cref="Label"/> declare the Style Variants of <see cref="ButtonVariants"/>. Every state
@@ -49,11 +50,27 @@ public static class ButtonParts
             .WithFill(InteractionState.Disabled, GooeyTokens.Transparent));
 
     /// <summary>Gets the Part Style of the label of the Button, with the text color of each of the Style Variants of <see cref="ButtonVariants"/>.</summary>
-    public static PartStyle Label { get; } = PartStyle.Create("Button.Label")
+    public static PartStyle Label { get; } = CreateText("Button.Label").WithFont(GooeyTokens.FontBody);
+
+    /// <summary>Gets the Part Style of the glyph of an icon named by <see cref="ButtonProps.IconName"/>, which has the text colors of <see cref="Label"/> and keeps the icon font.</summary>
+    public static PartStyle Glyph { get; } = CreateText("Button.Glyph");
+
+    /// <summary>Gets the Transitions the Button declares: the face, the label and the focus ring change over a short time, which a Theme sets with <c>motion.fast</c>.</summary>
+    public static IReadOnlyList<StyleTransition> Transitions { get; } =
+    [
+        new("Button.Root", "fill", GooeyTokens.MotionFast),
+        new("Button.Label", "text-color", GooeyTokens.MotionFast),
+        new("Button.FocusRing", "fill", GooeyTokens.MotionFast),
+        new("Button.Glyph", "text-color", GooeyTokens.MotionFast),
+    ];
+
+    /// <summary>Makes a Part Style that sets only the text color of a Button's text, with a color for each Style Variant.</summary>
+    /// <param name="name">The name of the Part.</param>
+    /// <returns>The Part Style.</returns>
+    private static PartStyle CreateText(string name) => PartStyle.Create(name)
         .WithTextColor(GooeyTokens.Text)
         .WithTextColor(InteractionState.Disabled, GooeyTokens.TextDisabled)
         .WithTextColor(InteractionState.InactiveWindow, GooeyTokens.TextMuted)
-        .WithFont(GooeyTokens.FontBody)
         .WithVariant(ButtonVariants.Secondary, static variant => variant)
         .WithVariant(ButtonVariants.Primary, static variant => variant
             .WithTextColor(GooeyTokens.TextOnAccent)
@@ -62,12 +79,4 @@ public static class ButtonParts
             .WithTextColor(GooeyTokens.TextOnDanger)
             .WithTextColor(InteractionState.InactiveWindow, GooeyTokens.TextOnDanger))
         .WithVariant(ButtonVariants.Ghost, static variant => variant);
-
-    /// <summary>Gets the Transitions the Button declares: the face, the label and the focus ring change over a short time, which a Theme sets with <c>motion.fast</c>.</summary>
-    public static IReadOnlyList<StyleTransition> Transitions { get; } =
-    [
-        new("Button.Root", "fill", GooeyTokens.MotionFast),
-        new("Button.Label", "text-color", GooeyTokens.MotionFast),
-        new("Button.FocusRing", "fill", GooeyTokens.MotionFast),
-    ];
 }

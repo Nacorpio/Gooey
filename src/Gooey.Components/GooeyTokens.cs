@@ -166,6 +166,15 @@ public static class GooeyTokens
     /// <summary>The width and height of an icon.</summary>
     public static readonly Token<float> SizeIcon = Registry.Declare("size.icon", 16f, "The width and height of an icon.");
 
+    /// <summary>The width and height of the box of a checkbox, inside its border.</summary>
+    public static readonly Token<float> SizeCheckbox = Registry.Declare("size.checkbox", 16f, "The width and height of the box of a checkbox, inside its border.");
+
+    /// <summary>The width of the track of a switch.</summary>
+    public static readonly Token<float> SizeSwitchWidth = Registry.Declare("size.switch-width", 32f, "The width of the track of a switch.");
+
+    /// <summary>The height of the track of a switch, which is also the diameter its thumb has before the room around it is taken off.</summary>
+    public static readonly Token<float> SizeSwitchHeight = Registry.Declare("size.switch-height", 18f, "The height of the track of a switch, which is also the diameter its thumb has before the room around it is taken off.");
+
     /// <summary>The width of a thin border.</summary>
     public static readonly Token<float> SizeBorderWidth = Registry.Declare("size.border-width", 1f, "The width of a thin border.");
 
