@@ -97,7 +97,7 @@ using var window = new Window(platform, gpu, options);
 window.FlightRecorder!.Saved += path => log.Warning("Missed a frame, saved {Path}", path);
 ```
 
-A file has a `version` and is read back with `FlightRecording.Read`. The version changes only when a member changes meaning or is removed. A file never holds more frames than the Frame Timeline keeps, (512 by default), so a very high frame rate shortens `Duration`.
+A file has a `version` and is read back with `FlightRecording.Read`. Each frame holds its `inputLatencyTicks`, the input latency below (`0` for a frame with no Input Event), so a stutter can be matched with the key or pointer input that led to it; a file saved before that member existed reads with no latency. The version changes only when a member changes meaning or is removed. A file never holds more frames than the Frame Timeline keeps, (512 by default), so a very high frame rate shortens `Duration`.
 
 ```csharp
 var recording = FlightRecording.Read(path);

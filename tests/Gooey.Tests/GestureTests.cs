@@ -152,6 +152,46 @@ public sealed class GestureTests
         await Assert.That(string.Join(",", log)).IsEqualTo("drag-start 10,0,drag-cancel 0,0");
     }
 
+    /// <summary>Checks that the Cancel report bubbles from the Element that holds the pointer to its ancestors, so a drag an ancestor follows ends too.</summary>
+    [Test]
+    public async Task Cancelling_the_pointer_bubbles_to_the_ancestors_of_the_holder()
+    {
+        using var scene = new FakeFontScene(new RecordingGpuBackend(), time: new ManualTimeProvider());
+        var parent = scene.Window.AddBox(new Rect(0f, 0f, 60f, 60f), Color.White);
+        var child = parent.AddBox(new Rect(0f, 0f, 40f, 40f), Color.Black);
+        child.AddBehavior(new GestureBehavior());
+        var seen = new List<PointerEventKind>();
+        parent.AddBehavior(new RecordsPointer(seen));
+        scene.RenderFrames();
+
+        scene.SendPointer(PointerEventKind.Press, _inside);
+        scene.Window.CancelPointerCapture();
+
+        await Assert.That(seen).Contains(PointerEventKind.Cancel);
+        await Assert.That(scene.Window.CapturedElement).IsNull();
+    }
+
+    /// <summary>Checks that an ancestor with its own gestures ends a drag it follows when a descendant holds the pointer and the pointer is lost.</summary>
+    [Test]
+    public async Task A_cancel_ends_the_drag_an_ancestor_follows_while_a_descendant_holds_the_pointer()
+    {
+        using var scene = new FakeFontScene(new RecordingGpuBackend(), time: new ManualTimeProvider());
+        var parent = scene.Window.AddBox(new Rect(0f, 0f, 60f, 60f), Color.White);
+        var child = parent.AddBox(new Rect(0f, 0f, 40f, 40f), Color.Black);
+        child.AddBehavior(new GestureBehavior());
+        var gestures = parent.AddBehavior(new GestureBehavior());
+        var log = new List<string>();
+        gestures.DragStarted += (in GestureInput _) => log.Add("drag-start");
+        gestures.DragCanceled += (in GestureInput _) => log.Add("drag-cancel");
+        scene.RenderFrames();
+
+        scene.SendPointer(PointerEventKind.Press, _inside);
+        scene.SendPointer(PointerEventKind.Move, _nearby);
+        scene.Window.CancelPointerCapture();
+
+        await Assert.That(string.Join(",", log)).IsEqualTo("drag-start,drag-cancel");
+    }
+
     /// <summary>Checks that a press cancelled before it moved reports nothing and does not make a click.</summary>
     [Test]
     public async Task A_cancelled_press_is_not_a_click()
@@ -361,5 +401,13 @@ public sealed class GestureTests
         scene.RenderFrames();
 
         return scene;
+    }
+
+    /// <summary>A Behavior that records the kind of each pointer report that reaches its Element.</summary>
+    /// <param name="seen">Where the kinds are written.</param>
+    private sealed class RecordsPointer(List<PointerEventKind> seen) : PointerBehavior
+    {
+        /// <inheritdoc/>
+        protected override void OnPointer(in PointerInput pointer, ref InputContext context) => seen.Add(pointer.Kind);
     }
 }

@@ -168,6 +168,93 @@ public sealed class KeyBindingSetTests
         await Assert.That(set.Problems.Count).IsEqualTo(1);
     }
 
+    /// <summary>Checks that a binding of the user layer replaces a default binding of the same chord, without a conflict.</summary>
+    [Test]
+    public async Task A_user_binding_replaces_a_default_binding_of_the_same_chord()
+    {
+        var registry = TwoCommands();
+        var defaults = KeyBindingSet.Load("""[{ "key": "Ctrl+R", "command": "item.rename" }]""", registry);
+        var user = KeyBindingSet.Load("""[{ "key": "Ctrl+R", "command": "item.delete" }]""", registry);
+
+        var layered = KeyBindingSet.Layer(registry, defaults, user);
+        layered.TryResolve(KeyChord.Parse("Ctrl+R"), null, out var binding);
+
+        await Assert.That(binding!.Command).IsEqualTo("item.delete");
+        await Assert.That(layered.Problems.Count).IsEqualTo(0);
+    }
+
+    /// <summary>Checks that default bindings the user did not touch keep working.</summary>
+    [Test]
+    public async Task Default_bindings_the_user_did_not_change_still_resolve()
+    {
+        var registry = TwoCommands();
+        var defaults = KeyBindingSet.Load("""[{ "key": "Ctrl+R", "command": "item.rename" }, { "key": "Ctrl+D", "command": "item.delete" }]""", registry);
+        var user = KeyBindingSet.Load("""[{ "key": "Ctrl+R", "command": "item.delete" }]""", registry);
+
+        var layered = KeyBindingSet.Layer(registry, defaults, user);
+
+        await Assert.That(layered.TryResolve(KeyChord.Parse("Ctrl+D"), null, out var kept)).IsTrue();
+        await Assert.That(kept!.Command).IsEqualTo("item.delete");
+    }
+
+    /// <summary>Checks that a user chord that starts, or extends, a default chord in the same scope takes it over.</summary>
+    [Test]
+    public async Task A_user_chord_that_overlaps_a_default_chord_takes_it_over()
+    {
+        var registry = TwoCommands();
+        var defaults = KeyBindingSet.Load("""[{ "key": "Ctrl+K Ctrl+R", "command": "item.rename" }]""", registry);
+        var user = KeyBindingSet.Load("""[{ "key": "Ctrl+K", "command": "item.delete" }]""", registry);
+
+        var layered = KeyBindingSet.Layer(registry, defaults, user);
+
+        await Assert.That(layered.TryResolve(KeyChord.Parse("Ctrl+K"), null, out var binding)).IsTrue();
+        await Assert.That(binding!.Command).IsEqualTo("item.delete");
+        await Assert.That(layered.TryResolve(KeyChord.Parse("Ctrl+K Ctrl+R"), null, out _)).IsFalse();
+        await Assert.That(layered.IsPrefix(KeyChord.Parse("Ctrl+K"), null)).IsFalse();
+        await Assert.That(layered.Problems.Count).IsEqualTo(0);
+    }
+
+    /// <summary>Checks that a user binding in one scope leaves a default binding of the same chord in another scope alone.</summary>
+    [Test]
+    public async Task A_user_binding_in_a_scope_leaves_the_default_in_another_scope()
+    {
+        var registry = TwoCommands();
+        var defaults = KeyBindingSet.Load("""[{ "key": "Enter", "command": "item.rename" }]""", registry);
+        var user = KeyBindingSet.Load("""[{ "key": "Enter", "command": "item.delete", "scope": "composer" }]""", registry);
+
+        var layered = KeyBindingSet.Layer(registry, defaults, user);
+        layered.TryResolve(KeyChord.Parse("Enter"), "composer", out var inScope);
+        layered.TryResolve(KeyChord.Parse("Enter"), null, out var everywhere);
+
+        await Assert.That(inScope!.Command).IsEqualTo("item.delete");
+        await Assert.That(everywhere!.Command).IsEqualTo("item.rename");
+    }
+
+    /// <summary>Checks that the problems of both layers are kept, and that a conflict inside the user layer is still reported.</summary>
+    [Test]
+    public async Task Layering_keeps_the_problems_of_each_layer()
+    {
+        var registry = TwoCommands();
+        var defaults = KeyBindingSet.Load("""[{ "key": "Ctrl+R", "command": "missing.command" }]""", registry);
+        var user = KeyBindingSet.Load("""[{ "key": "Ctrl+D", "command": "item.delete" }, { "key": "Ctrl+D", "command": "item.rename" }]""", registry);
+
+        var layered = KeyBindingSet.Layer(registry, defaults, user);
+
+        await Assert.That(layered.Problems.Count).IsEqualTo(2);
+        await Assert.That(layered.TryResolve(KeyChord.Parse("Ctrl+D"), null, out var binding)).IsTrue();
+        await Assert.That(binding!.Command).IsEqualTo("item.delete");
+    }
+
+    /// <summary>Helper: a registry with two Commands.</summary>
+    /// <returns>The registry.</returns>
+    private static CommandRegistry TwoCommands()
+    {
+        var registry = Registry();
+        registry.Register<DeleteItem>(static _ => { });
+
+        return registry;
+    }
+
     /// <summary>Creates a registry with the test Commands.</summary>
     /// <returns>The registry.</returns>
     private static CommandRegistry Registry()
@@ -178,3 +265,7 @@ public sealed class KeyBindingSetTests
         return registry;
     }
 }
+
+/// <summary>Deletes an item from a list.</summary>
+[Command("item.delete", Risk = CommandRisk.Reversible)]
+public sealed partial record DeleteItem;

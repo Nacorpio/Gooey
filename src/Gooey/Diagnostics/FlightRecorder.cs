@@ -203,6 +203,7 @@ public sealed class FlightRecorder : IDisposable
             writer.WriteNumber("renderAllocatedBytes", frame.RenderAllocatedBytes);
             writer.WriteNumber("presentedTimestamp", frame.PresentedTimestamp);
             writer.WriteNumber("shapedTextElements", frame.ShapedTextElements);
+            writer.WriteNumber("inputLatencyTicks", frame.InputLatency.Ticks);
             writer.WriteStartObject("pictures");
             writer.WriteNumber("uploads", frame.Pictures.Uploads);
             writer.WriteNumber("uploadedBytes", frame.Pictures.UploadedBytes);

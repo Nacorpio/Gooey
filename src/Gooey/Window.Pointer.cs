@@ -39,7 +39,9 @@ public sealed partial class Window
     /// <remarks>
     /// <para>
     /// The Element gets a <see cref="PointerEventKind.Cancel"/> report, so a Behavior can end a press that will never be
-    /// released. A platform calls it when the window loses the active state. It does nothing when no Element holds the pointer.
+    /// released. The report goes along the route of any other report, so it bubbles to the ancestors of the Element and a
+    /// Behavior of an ancestor, such as a drag that follows a descendant, ends too. A platform calls it when the window loses
+    /// the active state. It does nothing when no Element holds the pointer.
     /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The method is called from a thread other than the UI thread.</exception>
@@ -56,7 +58,7 @@ public sealed partial class Window
             return;
 
         var cancel = _lastPointer with { Kind = PointerEventKind.Cancel, Button = PointerButtons.None, Buttons = PointerButtons.None, PointerId = _capturePointerId };
-        DispatchTo(new InputEvent(cancel), owner);
+        Dispatch(new InputEvent(cancel), owner);
     }
 
     /// <summary>Gives the pointer of the Input Event that is being dispatched to an Element, unless another Element holds it.</summary>
@@ -194,22 +196,5 @@ public sealed partial class Window
     {
         if (_hasCapture && input.TryGetValue(out KeyInput key) && key is { Kind: KeyEventKind.Down, Key: Key.Escape })
             CancelPointerCapture();
-    }
-
-    /// <summary>Sends an Input Event to the Behaviors of one Element only, with no Interceptors and no bubbling.</summary>
-    /// <param name="input">The Input Event.</param>
-    /// <param name="element">The Element, which may have been removed.</param>
-    private void DispatchTo(in InputEvent input, ElementId element)
-    {
-        if (Elements.HandlersOf(element) is not { } handlers)
-            return;
-
-        var context = new InputContext(this, element) { Current = element, Phase = InputPhase.Target };
-        foreach (var behavior in handlers.Behaviors)
-        {
-            behavior.Handle(input, ref context);
-            if (!Elements.IsAlive(element))
-                break;
-        }
     }
 }

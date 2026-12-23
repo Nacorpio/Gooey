@@ -9,6 +9,10 @@ namespace Gooey.Diagnostics;
 /// removed; a reader refuses a version it does not know, and a newer version of Gooey may add members that this
 /// version ignores.
 /// </para>
+/// <para>
+/// A frame holds <c>inputLatencyTicks</c>, the time from the oldest Input Event of the frame to its present, which is
+/// <c>0</c> when the frame has no Input Event. A file saved before the member existed reads with no latency.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code language="csharp">
@@ -113,7 +117,8 @@ public sealed class FlightRecording
                 glyphs.GetProperty("extraPasses").GetInt32(),
                 glyphs.GetProperty("pages").GetInt32(),
                 glyphs.GetProperty("textureBytes").GetInt64(),
-                glyphs.GetProperty("stagingBytes").GetInt64()));
+                glyphs.GetProperty("stagingBytes").GetInt64()),
+            frame.TryGetProperty("inputLatencyTicks", out var latency) ? TimeSpan.FromTicks(latency.GetInt64()) : TimeSpan.Zero);
 
         return new(record, frame.GetProperty("missed").GetBoolean());
     }

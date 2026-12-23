@@ -23,7 +23,7 @@ namespace Gooey.Input;
 /// <see cref="IGestureSettings"/> in the Environment of the Element, which the platform provides. Time comes from the
 /// <see cref="TimeProvider"/> in the Environment, which a test replaces with a <c>ManualTimeProvider</c>. The Behavior takes
 /// the pointer with <see cref="InputContext.CapturePointer"/> and follows one pointer at a time. When a descendant already holds the pointer,
-/// the Behavior still sees the reports that bubble up, but not a <see cref="PointerEventKind.Cancel"/> that is sent to the holder only.
+/// the Behavior still sees the reports that bubble up, including a <see cref="PointerEventKind.Cancel"/>, which bubbles from the holder.
 /// It lets every event continue to the ancestors, and allocates nothing while it recognizes a gesture.
 /// </para>
 /// </remarks>
