@@ -37,6 +37,9 @@ public sealed class KeyBindingSet
     /// <summary>The problems found while loading.</summary>
     private readonly List<KeyBindingProblem> _problems = [];
 
+    /// <summary>The bindings that were accepted, in the order they were added.</summary>
+    private readonly List<KeyBinding> _bindings = [];
+
     /// <summary>Creates a set of the given Key Bindings, checked against the Commands in a registry.</summary>
     /// <param name="bindings">The Key Bindings.</param>
     /// <param name="registry">The registry whose Commands the bindings may name.</param>
@@ -51,6 +54,41 @@ public sealed class KeyBindingSet
 
     /// <summary>Gets the problems found in the bindings.</summary>
     public IReadOnlyList<KeyBindingProblem> Problems => _problems;
+
+    /// <summary>Gets the bindings that resolve, in the order they were added.</summary>
+    public IReadOnlyList<KeyBinding> Bindings => _bindings;
+
+    /// <summary>Layers the Key Bindings of a user over default Key Bindings.</summary>
+    /// <param name="registry">The registry whose Commands the bindings may name.</param>
+    /// <param name="defaults">The default bindings, which an app ships.</param>
+    /// <param name="user">The bindings of the user, which win over the defaults.</param>
+    /// <returns>A set with the bindings of <paramref name="user"/> and the bindings of <paramref name="defaults"/> that no user binding takes over.</returns>
+    /// <remarks>
+    /// A default binding is dropped, without a problem, when a user binding in the same scope has its chord, starts it or extends it.
+    /// A default in another scope is kept. The problems of both sets are kept, those of <paramref name="user"/> first.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static KeyBindingSet Layer(CommandRegistry registry, KeyBindingSet defaults, KeyBindingSet user)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(defaults);
+        ArgumentNullException.ThrowIfNull(user);
+
+        var set = new KeyBindingSet([], registry);
+        foreach (var binding in user._bindings)
+            set.Add(binding, registry);
+
+        foreach (var binding in defaults._bindings)
+        {
+            if (set.FindConflict(binding.Scope ?? GlobalScope, binding.Chord) is null)
+                set.Add(binding, registry);
+        }
+
+        set._problems.InsertRange(0, user._problems);
+        set._problems.InsertRange(user._problems.Count, defaults._problems);
+
+        return set;
+    }
 
     /// <summary>Loads a set of Key Bindings from a JSON array.</summary>
     /// <param name="json">The JSON array of bindings.</param>
@@ -169,6 +207,7 @@ public sealed class KeyBindingSet
         }
 
         _resolved.Add(new(scope, binding.Chord), binding);
+        _bindings.Add(binding);
 
         var strokes = binding.Chord.Strokes;
         for (var length = 1; length < strokes.Count; length++)

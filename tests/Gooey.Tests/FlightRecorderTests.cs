@@ -1,5 +1,6 @@
 using Gooey;
 using Gooey.Diagnostics;
+using Gooey.Input;
 using Gooey.Rendering;
 using Gooey.Testing;
 
@@ -121,6 +122,46 @@ public sealed class FlightRecorderTests
         await Assert.That(Directory.GetFiles(folder.Path).Length).IsEqualTo(1);
     }
 
+    /// <summary>Checks that the input latency of a frame is written to the file and read back.</summary>
+    [Test]
+    public async Task A_file_holds_the_input_latency_of_each_frame()
+    {
+        using var folder = new TempFolder();
+        using var scene = new FakeFontScene(new RecordingGpuBackend());
+        var box = scene.Window.AddBox(new Rect(0f, 0f, 8f, 8f), Color.Black);
+        scene.Window.Root.AddBehavior(new FlipsOnKey(box));
+        Render(scene, box, 1);
+        using var recorder = new FlightRecorder(scene.Window.Timeline, Options(folder) with { FrameBudget = TimeSpan.FromTicks(1) });
+        var saved = Expect(recorder);
+
+        scene.PressKey(Key.A);
+        Thread.Sleep(30);
+        scene.RenderFrames();
+        var recording = FlightRecording.Read(await saved);
+        scene.Window.Timeline.TryGetLatest(out var latest);
+
+        await Assert.That(latest.InputLatency).IsGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(30));
+        await Assert.That(recording.Frames[^1].Record.InputLatency).IsEqualTo(latest.InputLatency);
+        await Assert.That(recording.Frames[0].Record.InputLatency).IsEqualTo(TimeSpan.Zero);
+    }
+
+    /// <summary>Checks that a file saved before frames held their input latency still reads, with no latency.</summary>
+    [Test]
+    public async Task A_file_without_input_latency_reads_with_none()
+    {
+        var json = """
+            { "version": 1, "savedAt": "2026-01-01T00:00:00+00:00", "frameBudgetTicks": 1, "frames": [
+              { "frameNumber": 1, "missed": true, "uiTicks": 5, "uiAllocatedBytes": 0, "renderTicks": 5, "renderAllocatedBytes": 0,
+                "presentedTimestamp": 9, "shapedTextElements": 0,
+                "pictures": { "uploads": 0, "uploadedBytes": 0, "textures": 0, "textureBytes": 0, "stagingBytes": 0 },
+                "glyphs": { "rasterized": 0, "evicted": 0, "uploadedBytes": 0, "extraPasses": 0, "pages": 0, "textureBytes": 0, "stagingBytes": 0 } } ] }
+            """u8;
+
+        var recording = FlightRecording.Parse(json);
+
+        await Assert.That(recording.Frames[0].Record.InputLatency).IsEqualTo(TimeSpan.Zero);
+    }
+
     /// <summary>Checks that a file with a version the reader does not know, or that is no recording, is refused.</summary>
     [Test]
     public async Task A_file_that_is_not_a_known_recording_is_refused()
@@ -212,5 +253,14 @@ public sealed class FlightRecorderTests
             if (Directory.Exists(Path))
                 Directory.Delete(Path, true);
         }
+    }
+
+    /// <summary>A Behavior that changes a box when a key is pressed, so the key asks for a frame.</summary>
+    /// <param name="box">The box.</param>
+    private sealed class FlipsOnKey(Box box) : KeyBehavior
+    {
+        /// <inheritdoc/>
+        protected override void OnKey(in KeyInput key, ref InputContext context) =>
+            box.Fill = box.Fill == Color.Black ? Color.White : Color.Black;
     }
 }

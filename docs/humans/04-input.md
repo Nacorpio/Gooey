@@ -297,6 +297,13 @@ window.KeyBindings = KeyBindingSet.Load(json, window.Environment.Get<CommandRegi
 
 - **Scopes.** A binding with a `scope` applies while the focused Element, or an Element above it, has a `KeyScopeBehavior` of that name. The innermost scope wins, and a scoped binding wins over a global one. A scoped binding runs before the Behaviors; a global binding runs after them, so a Behavior that handles a key keeps priority. The key is handled when a binding takes it, and the character it would type is dropped.
 - **Chords.** While the strokes pressed so far are the start of a longer chord, the window waits and takes the key. `window.PendingChord` holds the strokes so far (`null` when none) and `PendingChordChanged` says when to show or hide a hint. A key that does not continue the chord cancels it and is not delivered; so does `window.KeyChordTimeout` (one second by default), measured on the Animation Clock.
+- **User bindings over defaults.** An app ships default bindings and the user adds their own. `KeyBindingSet.Layer(registry, defaults, user)` makes one set in which a user binding replaces a default binding in the same scope whose chord it equals, starts or extends, without a problem. Defaults the user did not touch, and defaults in other scopes, stay. The problems of both sets are kept, so a bad user entry is still reported.
+
+  ```csharp
+  var registry = window.Environment.Get<CommandRegistry>();
+  window.KeyBindings = KeyBindingSet.Layer(registry, KeyBindingSet.Load(defaultJson, registry), KeyBindingSet.Load(userJson, registry));
+  ```
+
 - **Text input.** While an Element with a `TextInputBehavior` has focus, the keys of typing (letters, digits, punctuation, Space, Enter, Backspace, Delete, arrows, without Ctrl, Alt or Meta) are not taken by a binding, unless the binding sets `"allowInTextInput": true`. Ctrl, Alt and Meta shortcuts and the function keys still run.
 - **Failures.** A binding that names a Command the window's registry does not have, or a Command that throws, is reported through `window.CommandFailed` with a `CommandFailure` (the binding, `UnknownCommand` or `Failed`, and the exception). Nothing is thrown into input handling.
 
@@ -333,7 +340,7 @@ stateDiagram-v2
 
 - **Enter and exit.** The window remembers the Elements the mouse is over, from the root to the deepest one. When a report changes them, it calls `OnPointerExit` on the Behaviors of each Element that was left, deepest first, then `OnPointerEnter` on those that were entered. An Element is entered once while the pointer moves between its descendants, so a button is hovered while the pointer is over its label. The two calls are virtual methods of `Behavior`, so any Behavior can follow hover, and they run no Interceptors and do not bubble. Only the mouse hovers; touch and pen set Pressed only.
 - **Capture.** A press makes the Behavior call `context.CapturePointer()`. Until the last button is released, every report of that pointer goes to that Element wherever the pointer is, so the press ends on it. While away, the Element is not hovered. The first Element to capture keeps the pointer; an Element that presses inside another one still sees the release, because the release bubbles.
-- **Capture lost.** When the system cancels input, or the platform calls `Window.CancelPointerCapture()` as the window is deactivated, the Element gets a `PointerEventKind.Cancel` report and its Behavior clears Pressed. `Window.CapturedElement` names the holder.
+- **Capture lost.** When the system cancels input, or the platform calls `Window.CancelPointerCapture()` as the window is deactivated, the Element gets a `PointerEventKind.Cancel` report and its Behavior clears Pressed. The report goes along the route of other pointer reports, so it bubbles to the ancestors of the holder, and an ancestor that follows a drag a descendant started ends it too. `Window.CapturedElement` names the holder.
 - **Disabled.** While the Styler has `InteractionState.Disabled`, the Behavior sets neither state and does not capture.
 - **Invalidation.** A change of state records an `InvalidationReason.InteractionStateChanged` cause that names the Element, and only when the state changed, so moving within an Element records nothing. Tracking hover allocates nothing, also over 5,000 Elements.
 
