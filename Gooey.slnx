@@ -21,6 +21,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Gooey.Ai.Smoke/Gooey.Ai.Smoke.csproj" />
+    <Project Path="samples/Gooey.Markdown.Smoke/Gooey.Markdown.Smoke.csproj" />
     <Project Path="samples/Gooey.Smoke/Gooey.Smoke.csproj" />
   </Folder>
 </Solution>
