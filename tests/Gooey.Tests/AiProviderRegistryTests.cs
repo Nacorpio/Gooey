@@ -127,7 +127,7 @@ public sealed class AiProviderRegistryTests
     {
         var names = string.Join(",", Enum.GetNames<AiErrorKind>().Order());
 
-        await Assert.That(names).IsEqualTo("Authentication,Cancelled,ContentBlocked,ContextTooLong,InvalidRequest,ProviderUnavailable,QuotaExceeded,RateLimited,Timeout,Unknown");
+        await Assert.That(names).IsEqualTo("Authentication,Cancelled,ContentBlocked,ContextTooLong,InvalidRequest,InvalidResponse,ProviderUnavailable,QuotaExceeded,RateLimited,Timeout,Unknown");
     }
 
     /// <summary>Checks that a normalized error carries the provider's own code and the retry delay.</summary>
