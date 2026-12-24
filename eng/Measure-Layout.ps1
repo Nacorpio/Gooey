@@ -124,13 +124,15 @@ foreach ($name in $names) {
         $failures += "$name allocated $($bytes -join ', ') bytes per frame, and the gate is $($layout.allocatedBytes)."
     }
 
+    $baseMedian = $null
     if ($BaseExecutable) {
         # A benchmark that the base commit does not have has nothing to be compared with.
         $baseRows = @($base | ForEach-Object { $_[$name] })
         if ($baseRows.Count -eq $times.Count -and $baseRows -notcontains $null) {
             $baseTimes = [double[]] @($baseRows | ForEach-Object { $_.Microseconds })
             $slowdown = Get-Slowdown $baseTimes $times
-            $row += ", base median {0:F1} us, slowdown {1:P1}" -f (Get-Median $baseTimes), $slowdown
+            $baseMedian = Get-Median $baseTimes
+            $row += ", base median {0:F1} us, slowdown {1:P1}" -f $baseMedian, $slowdown
             if ($slowdown -gt $layout.pairedTolerance) {
                 $failures += ("{0} is {1:P1} slower than at the base commit on the same machine, past the limit of {2:P0}." -f $name, $slowdown, $layout.pairedTolerance)
             }
@@ -141,7 +143,11 @@ foreach ($name in $names) {
     if ($null -ne $expected) {
         $limit = $expected * (1 + $tolerance)
         $row += ", baseline {0:F1} us, limit {1:F1} us" -f $expected, $limit
-        if ($median -gt $limit) {
+        if ($median -gt $limit -and $null -ne $baseMedian -and $baseMedian -gt $limit) {
+            # The base commit, measured on the same machine in the same job, is past the limit too, so this machine is slow and the change is not the cause. The paired comparison above decides.
+            $row += " (past the limit, but so is the base commit on this machine)"
+        }
+        elseif ($median -gt $limit) {
             $failures += ("{0} took {1:F1} us, past the limit of {2:F1} us for runner '{3}'." -f $name, $median, $limit, $Runner)
         }
     }
