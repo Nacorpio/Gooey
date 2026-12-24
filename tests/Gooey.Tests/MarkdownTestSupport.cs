@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Gooey.Markdown;
 
 /// <summary>One example of the CommonMark specification.</summary>
@@ -10,7 +11,7 @@ using Gooey.Markdown;
 internal sealed record SpecExample(int Number, string Section, string Markdown, string Html);
 
 /// <summary>Helpers that the Markdown tests share: the specification examples, a tree dump and a block-only HTML renderer.</summary>
-internal static class MarkdownTestSupport
+internal static partial class MarkdownTestSupport
 {
     /// <summary>The line that opens an example in the specification.</summary>
     private const string ExampleStart = "```````````````````````````````` example";
@@ -90,6 +91,40 @@ internal static class MarkdownTestSupport
 
         return renderer.Output.ToString();
     }
+
+    /// <summary>Reduces HTML to its block structure: the sequence of block tags and the text of code blocks, with all inline markup and paragraph text left out.</summary>
+    /// <param name="html">The HTML of the specification, or the HTML that <see cref="RenderBlocks"/> wrote.</param>
+    /// <returns>The block tags in order, with each code block's content between them.</returns>
+    public static string BlockSignature(string html)
+    {
+        var builder = new StringBuilder();
+        var index = 0;
+        foreach (Match match in BlockTag().Matches(html))
+        {
+            if (match.Index < index)
+                continue;
+
+            var name = match.Groups["name"].Value;
+            if (!match.Groups["close"].Success && name == "pre")
+            {
+                var end = html.IndexOf("</pre>", match.Index, StringComparison.Ordinal);
+                var open = html.IndexOf('>', html.IndexOf("<code", match.Index, StringComparison.Ordinal)) + 1;
+                builder.Append("<pre>").Append(html.AsSpan(open, html.LastIndexOf("</code>", end, StringComparison.Ordinal) - open)).Append("</pre>");
+                index = end + "</pre>".Length;
+                continue;
+            }
+
+            builder.Append('<').Append(match.Groups["close"].Value).Append(name == "ol" && match.Value.Contains("start") ? match.Value[1..^1] : name).Append('>');
+            index = match.Index + match.Length;
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>Matches the tags that open or close a block.</summary>
+    /// <returns>The regular expression.</returns>
+    [GeneratedRegex(@"<(?<close>/?)(?<name>p|h[1-6]|hr|pre|blockquote|ul|ol|li)\b[^>]*>")]
+    private static partial Regex BlockTag();
 
     /// <summary>Writes one block and its children.</summary>
     /// <param name="builder">The text so far.</param>

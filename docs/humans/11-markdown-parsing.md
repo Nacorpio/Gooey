@@ -24,7 +24,7 @@ The parser keeps the stack of open blocks between calls. A line first goes to th
 - While `IsClosed` is `false`, the block can grow. Once it is `true`, nothing about the block changes, including its `Text` string.
 - A setext underline turns the open paragraph above it into a heading in place, so identity survives.
 - A paragraph that holds only link reference definitions is removed from its parent when it closes; its definitions are in `Definitions`.
-- Appending to an open block whose buffer has room allocates nothing.
+- Appending to an open block whose buffer has room allocates nothing, whether the token ends a line or not. Opening a block (one object and a buffer), closing it (the final `Text` string) and growing a buffer allocate, because a block keeps its identity. `Content` and `PendingText` are spans and allocate nothing; `Text` on an open block builds a new string each time.
 
 ## Example
 
@@ -43,4 +43,6 @@ foreach (var block in parser.Blocks)
 
 The parser returns blocks with raw text. Emphasis, links, code spans and entities are not parsed yet, and a fenced block's info string and a link definition keep their entities as written. Link labels are folded with a simple invariant case mapping, not full Unicode case folding.
 
-The CommonMark examples are in `tests/Gooey.Tests/Markdown/`. The tests check that parsing in one piece, in two pieces split at every position, and one character at a time give the same tree.
+CI publishes `samples/Gooey.Markdown.Smoke` under NativeAOT and runs it: it checks the one-piece and one-character parses against each other and that streaming allocates nothing.
+
+The CommonMark examples are in `tests/Gooey.Tests/Markdown/`. The block structure of 584 of the 655 is compared with the specification, the rest holding HTML blocks or raw HTML; 255 of them are compared in full, including paragraph text. The tests check that parsing in one piece, in two pieces split at every position, and one character at a time give the same tree.

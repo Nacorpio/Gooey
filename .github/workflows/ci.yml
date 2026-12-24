@@ -65,6 +65,15 @@ jobs:
           ./artifacts/ai-smoke/Gooey.Ai.Smoke.exe
           if ($LASTEXITCODE -ne 0) { throw "The AI smoke app exited with code $LASTEXITCODE." }
 
+      # The app parses a document in one piece and one character at a time, and fails when streaming into an open paragraph allocates.
+      - name: Publish and run the NativeAOT Markdown smoke app
+        shell: pwsh
+        run: |
+          dotnet publish samples/Gooey.Markdown.Smoke/Gooey.Markdown.Smoke.csproj --configuration Release --runtime win-x64 --output artifacts/markdown-smoke
+          if ($LASTEXITCODE -ne 0) { throw "The Markdown smoke app did not publish." }
+          ./artifacts/markdown-smoke/Gooey.Markdown.Smoke.exe
+          if ($LASTEXITCODE -ne 0) { throw "The Markdown smoke app exited with code $LASTEXITCODE." }
+
       - name: Check that a NativeAOT publish contains no Hot Reload code
         shell: pwsh
         run: ./eng/Test-HotReloadTrimmed.ps1
