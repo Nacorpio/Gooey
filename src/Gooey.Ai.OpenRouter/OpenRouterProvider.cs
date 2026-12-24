@@ -125,6 +125,8 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        await EnsureStructuredOutputAsync(request, cancellationToken).ConfigureAwait(false);
+
         using var message = await CreateRequestAsync(HttpMethod.Post, "chat/completions", cancellationToken).ConfigureAwait(false);
         message.Content = JsonContent.Create(ToWire(request, stream: false), OpenRouterJsonContext.Default.WireChatRequest);
 
@@ -139,10 +141,11 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
             throw new AiException(new AiError(AiErrorKind.Unknown, "OpenRouter answered without a choice."));
 
         var choice = choices[0];
+        var text = choice.Message?.Content ?? "";
 
         var usage = wire.Usage;
-        return new AiChatResponse(
-            choice.Message?.Content ?? "",
+        var result = new AiChatResponse(
+            text,
             MapFinishReason(choice.FinishReason),
             usage is null
                 ? default
@@ -154,6 +157,37 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
                     usage.Cost),
             wire.Model ?? request.Model,
             wire.Id);
+
+        // A reply that stopped to call a tool has no text to check. A reply that was cut off by the length limit is invalid JSON, and says so.
+        if (request.ResponseFormat is { } format && result.FinishReason != AiFinishReason.ToolCalls && !format.TryValidate(text, out var reason))
+        {
+            throw new AiException(new AiError(AiErrorKind.InvalidResponse, $"The reply does not match the schema '{format.Name}': {reason}"));
+        }
+
+        return result;
+    }
+
+    /// <summary>Rejects a request for structured output when the model is known not to support it.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">A token that cancels the lookup of the models.</param>
+    /// <exception cref="AiException">The catalog lists the model without <see cref="AiCapabilities.StructuredOutput"/>.</exception>
+    /// <remarks>A model that the catalog does not list is let through, because an alias or a new model may support it.</remarks>
+    private async ValueTask EnsureStructuredOutputAsync(AiChatRequest request, CancellationToken cancellationToken)
+    {
+        if (request.ResponseFormat is null)
+            return;
+
+        var models = await ListModelsAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var model in models)
+        {
+            if (string.Equals(model.Id, request.Model, StringComparison.Ordinal))
+            {
+                if (!model.Supports(AiCapabilities.StructuredOutput))
+                    throw new AiException(new AiError(AiErrorKind.InvalidRequest, $"The model '{request.Model}' does not support structured output."));
+
+                return;
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -171,6 +205,8 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
     /// <returns>The events of the reply.</returns>
     private async IAsyncEnumerable<AiStreamEvent> StreamCoreAsync(AiChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        await EnsureStructuredOutputAsync(request, cancellationToken).ConfigureAwait(false);
+
         using var message = await CreateRequestAsync(HttpMethod.Post, "chat/completions", cancellationToken).ConfigureAwait(false);
         message.Content = JsonContent.Create(ToWire(request, stream: true), OpenRouterJsonContext.Default.WireChatRequest);
         message.Headers.Accept.ParseAdd("text/event-stream");
@@ -203,6 +239,17 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
         foreach (var message in request.Messages)
             wire.Messages.Add(new WireMessage { Role = RoleName(message.Role), Content = message.Text });
 
+        if (request.ResponseFormat is { } format)
+        {
+            wire.ResponseFormat = new WireResponseFormat
+            {
+                JsonSchema = new WireJsonSchema { Name = format.Name, Strict = format.Strict, Schema = format.Schema },
+            };
+
+            // Without this, OpenRouter may route to a host that ignores the schema.
+            wire.Provider = new WireRouting { RequireParameters = true };
+        }
+
         if (request.GetOptions<OpenRouterOptions>() is not { } options)
             return wire;
 
@@ -220,7 +267,7 @@ public sealed class OpenRouterProvider : IAiChatProvider, IAiStreamingProvider
                 Only = routing.Only is null ? null : [.. routing.Only],
                 Ignore = routing.Ignore is null ? null : [.. routing.Ignore],
                 AllowFallbacks = routing.AllowFallbacks,
-                RequireParameters = routing.RequireParameters,
+                RequireParameters = routing.RequireParameters ?? (request.ResponseFormat is null ? null : true),
                 Zdr = routing.ZeroDataRetention,
                 Sort = routing.Sort is { } sort ? SortName(sort) : null,
             };

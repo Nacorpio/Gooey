@@ -32,4 +32,7 @@ public enum AiErrorKind
 
     /// <summary>The caller cancelled the request.</summary>
     Cancelled,
+
+    /// <summary>The provider answered, but the answer is not what the request asked for, for example output that does not match the requested JSON Schema.</summary>
+    InvalidResponse,
 }
