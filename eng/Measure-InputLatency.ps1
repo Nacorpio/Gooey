@@ -149,6 +149,12 @@ if (-not $baseline) {
     return
 }
 
+# The base commit, measured on the same machine in the same job, is past the limit too, so this machine is slow and the change is not the cause. The paired comparison above decides.
+if ($median -gt $limit -and $BaseExecutable -and (Get-Median $baseSamples) -gt $limit) {
+    Write-Notice "The 99th percentile input latency of $($median.ToString('F3')) ms is past the limit of $($limit.ToString('F3')) ms for runner '$Runner', but so is the base commit on this machine."
+    return
+}
+
 if ($median -gt $limit) {
     throw ("The 99th percentile input latency of {0:F3} ms regressed past the limit of {1:F3} ms for runner '{2}'." -f $median, $limit, $Runner)
 }
