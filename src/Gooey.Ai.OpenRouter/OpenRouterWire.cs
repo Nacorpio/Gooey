@@ -32,6 +32,32 @@ internal sealed class WireChatRequest
 
     /// <summary>Gets or sets the <c>session_id</c> field.</summary>
     public string? SessionId { get; set; }
+
+    /// <summary>Gets or sets the <c>response_format</c> field.</summary>
+    public WireResponseFormat? ResponseFormat { get; set; }
+}
+
+/// <summary>The <c>response_format</c> object of a request.</summary>
+internal sealed class WireResponseFormat
+{
+    /// <summary>Gets or sets the <c>type</c> field.</summary>
+    public string Type { get; set; } = "json_schema";
+
+    /// <summary>Gets or sets the <c>json_schema</c> field.</summary>
+    public WireJsonSchema? JsonSchema { get; set; }
+}
+
+/// <summary>The <c>json_schema</c> object of a response format.</summary>
+internal sealed class WireJsonSchema
+{
+    /// <summary>Gets or sets the <c>name</c> field.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>Gets or sets the <c>strict</c> field.</summary>
+    public bool Strict { get; set; }
+
+    /// <summary>Gets or sets the <c>schema</c> field.</summary>
+    public JsonElement Schema { get; set; }
 }
 
 /// <summary>One message of a request or a response.</summary>

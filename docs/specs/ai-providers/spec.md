@@ -65,7 +65,7 @@ A provider implements every capability interface it supports; callers ask the re
 - **`ChatMessage`**: role (`System`, `User`, `Assistant`, `Tool`) and content parts (text, image, file), tool calls, and tool call id.
 - **`ChatStreamEvent`**: a `[Union]` struct (per `AGENTS.md`, no boxing) with the cases `TextDelta`, `ReasoningDelta`, `ToolCallDelta`, `Usage`, `Completed` (with finish reason) and `Failed` (with an `AiError`).
 - **`AiUsage`**: input, output, cached and reasoning tokens, and cost when the provider reports it.
-- **`AiError`**: one normalized kind per failure (`Authentication`, `RateLimited` with `RetryAfter`, `QuotaExceeded`, `ContextTooLong`, `ContentBlocked`, `ProviderUnavailable`, `Timeout`, `InvalidRequest`, `Cancelled`, `Unknown`) plus the provider's own code and message, so apps handle failures the same way for every provider.
+- **`AiError`**: one normalized kind per failure (`Authentication`, `RateLimited` with `RetryAfter`, `QuotaExceeded`, `ContextTooLong`, `ContentBlocked`, `ProviderUnavailable`, `Timeout`, `InvalidRequest`, `InvalidResponse`, `Cancelled`, `Unknown`) plus the provider's own code and message, so apps handle failures the same way for every provider.
 - **`DecisionRequest` and `DecisionResponse`**: a state and named typed questions (yes or no, choice, score, region), answered with values, confidence and probabilities.
 
 ## How it connects to Gooey

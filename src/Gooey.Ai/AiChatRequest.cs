@@ -11,6 +11,9 @@ public sealed record AiChatRequest(string Model, IReadOnlyList<AiChatMessage> Me
     /// <summary>Gets or sets how random the reply is, from 0 for the most predictable, or <see langword="null"/> to let the provider decide. The default is <see langword="null"/>.</summary>
     public float? Temperature { get; init; }
 
+    /// <summary>Gets or sets the format the reply must have, such as a JSON Schema, or <see langword="null"/> for free text. The default is <see langword="null"/>.</summary>
+    public AiResponseFormat? ResponseFormat { get; init; }
+
     /// <summary>Gets or sets the settings that only some providers understand. A provider ignores the options of other providers. The default is an empty list.</summary>
     public IReadOnlyList<IAiRequestOptions> Options { get; init; } = [];
 
