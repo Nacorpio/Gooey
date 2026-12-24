@@ -52,7 +52,22 @@ registry.ScaleWithDensity(space4);                        // 8 becomes 6 at comp
 registry.ScaleWithDensity(controlHeight, hitTargetMinimum); // 28 becomes 24, not 21, at compact.
 ```
 
-A Theme sets what a Density does. The built-in multipliers are `0.75` for compact and `1.25` for roomy; a Theme changes one with `WithDensityScale`, or sets one Token outright for one Density, which wins over the multiplier. A Theme that inherits from another uses its multipliers and values. A `Density` made with a new name, such as `new Density("ultra-compact")`, scales by `1` until a Theme gives it a multiplier.
+A Theme sets what a Density does. The built-in multipliers are `0.75` for compact and `1.25` for roomy; a Theme changes one with `WithDensityScale`, or sets one Token outright for one Density, which wins over the multiplier. A Theme that inherits from another uses its multipliers and values. A `Density` made with a new name and never registered scales by `1` until a Theme gives it a multiplier.
+
+### Registering a Density
+
+`registry.Densities` holds the three built-in Densities and every one an app, Extension or Theme registers. A Density is data: a stable name, a display name, the Density it is based on, a scale and explicit Token values.
+
+```csharp
+var result = registry.Densities.Register(new DensityDefinition("ultra-compact", "Ultra compact")
+{
+    BasedOn = Density.Compact,
+    Scale = 0.6f,
+    Overrides = { ["size.control-height"] = 26f },
+});
+```
+
+Every Theme resolves a registered Density, including a Theme made before it: the value is the explicit value of the Density, else the base's value times the scale (never below the Token's least value). A Theme can still tune it with `WithDensityScale` or `With(density, token, value)`, and a Theme that retunes a base changes every Density built on it. Registering never throws for a bad definition: `result.Messages` names each problem (an unknown Token, a value below an accessibility minimum, a cycle in the bases, a wrong type or a duplicate name), and an invalid Density resolves as its base, or as normal when its base is missing or loops back.
 
 ```csharp
 var theme = GooeyTheme.Theme

@@ -253,24 +253,15 @@ public sealed class Theme
 
     /// <summary>Gets the multiplier this Theme uses for a Density.</summary>
     /// <param name="density">The Density.</param>
-    /// <returns>The multiplier this Theme or a base Theme sets, else <c>0.75</c> for compact, <c>1.25</c> for roomy and <c>1</c> for every other.</returns>
-    public float GetDensityScale(Density density)
-    {
-        for (var theme = this; theme is not null; theme = theme.Base)
-        {
-            if (theme._density.TryGetScale(density, out var scale))
-                return scale;
-        }
-
-        return Density.DefaultScale(density);
-    }
+    /// <returns>The multiplier this Theme or a base Theme sets; else, for a registered Density, the multiplier of its base times its scale; else <c>0.75</c> for compact, <c>1.25</c> for roomy and <c>1</c> for every other.</returns>
+    public float GetDensityScale(Density density) => GetDensityScale(density, 0);
 
     /// <summary>Reads the value of a Token in this Theme, in a Variant and a Density.</summary>
     /// <typeparam name="T">The type of the Token's value.</typeparam>
     /// <param name="token">The Token.</param>
     /// <param name="variant">The Variant.</param>
     /// <param name="density">The Density.</param>
-    /// <returns>The value this Theme or a base Theme sets for the Token in the Density; else, for a Token that follows Density, the value in the Variant multiplied by the multiplier of the Density and not below its least value; else the value in the Variant.</returns>
+    /// <returns>The value this Theme or a base Theme sets for the Token in the Density; else the value the Density sets for the Token; else, for a Token that follows Density, the value in the Variant multiplied by the multiplier of the Density and not below its least value, where a registered Density multiplies the value of its base by its scale; else the value in the Variant.</returns>
     /// <remarks>
     /// <para>
     /// Reading allocates nothing.
@@ -285,6 +276,51 @@ public sealed class Theme
 
         VerifyOwns(token);
 
+        return Resolve(token, variant, density, 0);
+    }
+
+    /// <summary>Gets the multiplier this Theme uses for a Density, following the bases of registered Densities.</summary>
+    /// <param name="density">The Density.</param>
+    /// <param name="depth">How many bases were followed.</param>
+    /// <returns>The multiplier.</returns>
+    private float GetDensityScale(Density density, int depth)
+    {
+        if (TryGetOwnScale(density, out var scale))
+            return scale;
+
+        if (depth < DensityRegistry.MaximumDepth && _registry.Densities.Find(density) is { } entry)
+            return GetDensityScale(entry.BasedOn, depth + 1) * entry.Scale;
+
+        return Density.DefaultScale(density);
+    }
+
+    /// <summary>Finds the multiplier that this Theme or a base Theme sets for a Density.</summary>
+    /// <param name="density">The Density.</param>
+    /// <param name="scale">The multiplier.</param>
+    /// <returns><see langword="true"/> when a Theme sets one.</returns>
+    private bool TryGetOwnScale(Density density, out float scale)
+    {
+        for (var theme = this; theme is not null; theme = theme.Base)
+        {
+            if (theme._density.TryGetScale(density, out scale))
+                return true;
+        }
+
+        scale = 1f;
+
+        return false;
+    }
+
+    /// <summary>Reads the value of a Token in a Variant and a Density.</summary>
+    /// <typeparam name="T">The type of the Token's value.</typeparam>
+    /// <param name="token">The Token.</param>
+    /// <param name="variant">The Variant.</param>
+    /// <param name="density">The Density.</param>
+    /// <param name="depth">How many bases were followed.</param>
+    /// <returns>The value.</returns>
+    private T Resolve<T>(Token<T> token, ThemeVariant variant, Density density, int depth)
+        where T : notnull
+    {
         for (var theme = this; theme is not null; theme = theme.Base)
         {
             if (theme._density.TryGetValue(density, token.Index, out var explicitValue))
@@ -292,10 +328,31 @@ public sealed class Theme
         }
 
         var value = Read(Table(variant), token);
-        if (density == Density.Normal || typeof(T) != typeof(float) || !_registry.TryGetScaled(token.Index, out var minimum))
+        if (density == Density.Normal)
             return value;
 
-        var scaled = Unsafe.As<T, float>(ref value) * GetDensityScale(density);
+        var entry = depth < DensityRegistry.MaximumDepth ? _registry.Densities.Find(density) : null;
+        if (entry is not null && entry.TryGetValue(token.Index, out var densityValue))
+            return (T)densityValue;
+
+        if (typeof(T) != typeof(float) || !_registry.TryGetScaled(token.Index, out var minimum))
+            return entry is null ? value : Resolve(token, variant, entry.BasedOn, depth + 1);
+
+        float scaled;
+        if (entry is null)
+        {
+            scaled = Unsafe.As<T, float>(ref value) * GetDensityScale(density, depth);
+        }
+        else if (TryGetOwnScale(density, out var own))
+        {
+            scaled = Unsafe.As<T, float>(ref value) * own;
+        }
+        else
+        {
+            var inherited = Resolve(token, variant, entry.BasedOn, depth + 1);
+            scaled = Unsafe.As<T, float>(ref inherited) * entry.Scale;
+        }
+
         if (minimum >= 0 && Table(variant)[minimum] is float least)
             scaled = Math.Max(scaled, least);
         else if (minimum >= 0)

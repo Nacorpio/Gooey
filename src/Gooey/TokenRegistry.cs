@@ -31,6 +31,12 @@ public sealed class TokenRegistry
     /// <summary>The Tokens that follow Density, each with the position of the Token that is the least it may scale to, or <c>-1</c>. The array is replaced, never changed.</summary>
     private volatile (int Token, int Minimum)[] _scaled = [];
 
+    /// <summary>Creates a registry with no Tokens and only the built-in Densities.</summary>
+    public TokenRegistry() => Densities = new DensityRegistry(this);
+
+    /// <summary>Gets the Densities that apps, Extensions and Themes registered, next to the built-in ones.</summary>
+    public DensityRegistry Densities { get; }
+
     /// <summary>Gets the Tokens in the order they were declared.</summary>
     /// <remarks>The list does not change; a Token declared later is in the list that is read after it.</remarks>
     public IReadOnlyList<IToken> Tokens => _tokens;
